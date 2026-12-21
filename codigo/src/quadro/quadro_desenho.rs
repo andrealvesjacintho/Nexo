@@ -187,7 +187,7 @@ impl App {
     }
     // Varre o deslocamento da borracha para alcançar também traços finos entre dois eventos.
     pub(super) fn erase(&mut self, a: Point, b: Point) {
-        let tol = 5. / self.camera.zoom;
+        let tol = 5. / (self.camera.zoom / self.ui_scale);
         let steps = (((a - b).length() / tol).ceil() as usize).clamp(1, 4096);
         let ids: Vec<_> = self
             .board()

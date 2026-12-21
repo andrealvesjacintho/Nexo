@@ -74,6 +74,7 @@ pub struct Settings {
     // Preferências locais, independentes do arquivo do quadro.
     pub discord: bool,
     pub discord_title: bool,
+    pub ui_percent: u32,
     pub grid: bool,
     pub grain: bool,
     pub physics: bool,
@@ -86,6 +87,7 @@ impl Default for Settings {
             recent: vec![],
             discord: false,
             discord_title: false,
+            ui_percent: 100,
             grid: false,
             grain: true,
             physics: true,

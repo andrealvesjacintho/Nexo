@@ -207,9 +207,14 @@ impl Graphics {
 
     // Ajusta a escala gráfica ao monitor.
     pub fn set_dpi(&mut self, dpi: u32) {
-        self.scale = dpi as f32 / 96.;
+        self.set_ui_dpi(dpi as f32);
+    }
+
+    // Preserva as frações de DPI dos passos de 10%.
+    pub fn set_ui_dpi(&mut self, dpi: f32) {
+        self.scale = dpi / 96.;
         unsafe {
-            self.context.SetDpi(dpi as f32, dpi as f32);
+            self.context.SetDpi(dpi, dpi);
         }
     }
     // Obtém as dimensões corrigidas pelo DPI.

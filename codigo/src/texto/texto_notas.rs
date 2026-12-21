@@ -87,7 +87,7 @@ impl App {
         let g = &self.graphics;
         let mut c = rgb(t.background.rgb);
         c.a = t.background.alpha;
-        let z = self.camera.zoom as f32;
+        let z = (self.camera.zoom / self.ui_scale) as f32;
         if t.note == 3 {
             let w = r.right - r.left;
             let h = r.bottom - r.top;

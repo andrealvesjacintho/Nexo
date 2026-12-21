@@ -146,7 +146,7 @@ impl App {
         for r in self.ropes.values_mut() {
             r.visible = false;
         }
-        let zoom = self.camera.zoom;
+        let zoom = self.camera.zoom / self.ui_scale;
         for c in board.cords.iter().filter(|c| c.rope) {
             let (Some(&a), Some(&b)) = (anchors.get(&c.from), anchors.get(&c.to)) else {
                 continue;

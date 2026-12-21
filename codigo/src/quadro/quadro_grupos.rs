@@ -113,7 +113,7 @@ impl App {
         match gesture {
             Gesture::Rotate { start, id, .. } => {
                 let d = world - f.center;
-                if d.length() * self.camera.zoom < 2. {
+                if d.length() * (self.camera.zoom / self.ui_scale) < 2. {
                     return true;
                 }
                 let base = before.image(*id).unwrap().group_angle;

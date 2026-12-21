@@ -132,6 +132,8 @@ pub struct App {
     missing: Option<String>,
     pub open_url: Option<String>,
     pub graphics: Graphics,
+    ui_scale: f64,
+    zoom_click: Option<Point>,
     pub camera: Camera,
     editor: Editor,
     selected: BTreeSet<Id>,
@@ -220,6 +222,8 @@ impl App {
             missing: None,
             open_url: None,
             graphics,
+            ui_scale: 1.,
+            zoom_click: None,
             camera: Camera::default(),
             editor: Editor::default(),
             selected: BTreeSet::new(),
@@ -281,17 +285,36 @@ impl App {
 
         Ok(app)
     }
+    // A escala da interface não entra no quadro salvo nem na exportação.
+    fn ui_limit(&self) -> u32 {
+        let g = &self.graphics;
+        let room = (g.width as f64 / 800.).min(g.height as f64 / 460.);
+        ((room / crate::window::monitor_scale() * 10.).floor() as u32 * 10).clamp(100, 150)
+    }
+
+    pub fn apply_ui_zoom(&mut self) {
+        let percent = self.settings.ui_percent.clamp(80, self.ui_limit());
+        let scale = percent as f64 / 100.;
+        self.cursor = self.cursor * (self.ui_scale / scale);
+        self.ui_scale = scale;
+        self.graphics.set_ui_dpi(crate::window::ui_dpi(percent));
+    }
+
+    fn logical_camera(&self) -> Camera {
+        Camera { zoom: self.camera.zoom / self.ui_scale, ..self.camera }
+    }
+
     // Obtém o tamanho lógico da vista.
     pub fn view(&self) -> Point {
         self.graphics.logical_size()
     }
     // Projeta a posição do quadro na tela.
     fn screen(&self, p: Point) -> Point {
-        self.camera.screen(p, self.view())
+        self.logical_camera().screen(p, self.view())
     }
     // Converte o ponto da tela para coordenadas do quadro.
     fn world(&self, p: Point) -> Point {
-        self.camera.world(p, self.view())
+        self.logical_camera().world(p, self.view())
     }
     // Obtém o quadro em uso.
     fn board(&self) -> &Board {
@@ -415,7 +438,7 @@ impl App {
                 self.camera.zoom = goal.clamp(0.01, 4.);
             } else {
                 self.camera
-                    .zoom_at(goal / self.camera.zoom, z.at, self.view());
+                    .zoom_at(goal / self.camera.zoom, z.at * self.ui_scale, self.view() * self.ui_scale);
             }
             if t >= 1. {
                 self.tween = None;
@@ -485,7 +508,7 @@ impl App {
     }
     // Projeta posição e tamanho do elemento na tela.
     fn image_bounds(&self, image: &Image) -> (Point, Point) {
-        (self.screen(image.position), image.size * self.camera.zoom)
+        (self.screen(image.position), image.size * (self.camera.zoom / self.ui_scale))
     }
     // Usa a mesma geometria no desenho, no clique e na máscara.
     fn screen_frame(&self, i: &Image) -> Frame {
@@ -497,9 +520,9 @@ impl App {
         self.board().images.iter().rev().find_map(|image| {
             let pin = image.pin.as_ref()?;
             let anchor = self.screen(self.board().anchor(image)?);
-            let scale = pin.size * self.camera.zoom / Pin::WIDTH;
+            let scale = pin.size * (self.camera.zoom / self.ui_scale) / Pin::WIDTH;
             let head = anchor + (Pin::HEAD - Pin::TIP) * scale;
-            let neck = anchor + pin.neck_offset() * self.camera.zoom;
+            let neck = anchor + pin.neck_offset() * (self.camera.zoom / self.ui_scale);
             ((p - anchor).length() <= 6.
                 || (p - head).length() <= (221. * scale).max(5.)
                 || segment_distance(p, anchor, neck) <= (132. * scale).max(5.)
@@ -527,14 +550,19 @@ impl App {
     }
     // Compartilha os limites de desenho e clique do menu lateral.
     fn settings_rect(&self) -> BoxF {
-        let y = (self.sidebar() + 60.).min((self.view().y as f32 - 358.).max(0.));
-        rect(80., y, 230., 350.)
+        let y = (self.sidebar() + 60.).min((self.view().y as f32 - 396.).max(0.));
+        rect(80., y, 230., 388.)
     }
     // Encaminha o clique aos controles e informa se foi consumido.
     fn controls(&mut self, p: Point) -> bool {
         if self.focus {
             return false;
         }
+        // Um clique repetido não deve acionar o controle que deslizou sob o mouse.
+        if self.menu && self.zoom_click.is_some_and(|q| (p - q).length() <= 5.) {
+            return true;
+        }
+        self.zoom_click = None;
         let v = self.view();
         let top = self.sidebar();
         if inside(p, rect(16., top, 54., self.step_tool() * 12. + 14.)) {
@@ -577,12 +605,30 @@ impl App {
             if inside(p, r) {
                 let i = (p.y - r.top as f64 - 38.) / 38.;
                 if i >= 0. {
+                    if i >= 8. && p.x < 200. { return true; }
                     match i as usize {
                         0 => self.settings.grid ^= true,
                         1 => self.settings.grain ^= true,
                         2 => self.settings.physics ^= true,
                         3 => self.settings.discord ^= true,
                         4 => self.settings.discord_title ^= true,
+                        8 => {
+                            let current = (self.ui_scale * 100.).round() as u32;
+                            let next = if p.x < 229. {
+                                (current - 10).max(80)
+                            } else if p.x < 275. {
+                                100
+                            } else {
+                                (current + 10).min(self.ui_limit())
+                            };
+                            if next != current {
+                                self.settings.ui_percent = next;
+                                self.apply_ui_zoom();
+                                self.zoom_click = Some(p * (current as f64 / next as f64));
+                                write_settings(&self.library.folder, &self.settings);
+                            }
+                            return true;
+                        }
                         7 => {
                             self.show_png();
                             return true;
@@ -627,7 +673,7 @@ impl App {
                 *self.selected.first()?,
                 Frame {
                     center: self.screen(f.center),
-                    half: f.half * self.camera.zoom,
+                    half: f.half * (self.camera.zoom / self.ui_scale),
                     ..f
                 },
             ));
@@ -650,7 +696,7 @@ impl App {
             .image(id)?
             .pin
             .as_ref()
-            .map_or(34., |p| (p.size * self.camera.zoom * 0.78 + 12.).max(34.));
+            .map_or(34., |p| (p.size * (self.camera.zoom / self.ui_scale) * 0.78 + 12.).max(34.));
         Some((id, top, top + f.turn(Point::new(0., -gap))))
     }
     // Caixa original para desenhar a moldura e localizar as alças no referencial local.
@@ -760,7 +806,7 @@ impl App {
         if self.selected.is_empty() || self.dragging() {
             return;
         }
-        match self.local_copy(Point::new(24., 24.) / self.camera.zoom) {
+        match self.local_copy(Point::new(24., 24.) / (self.camera.zoom / self.ui_scale)) {
             Ok(fragment) => self.insert_fragment(fragment),
             Err(e) => self.error(e),
         }
@@ -904,7 +950,7 @@ impl App {
         {
             if let Some(c) = self.board().cords.iter().find(|c| c.id == id)
                 && !c.rope
-                && (p - (a + b) / 2. - c.bend * self.camera.zoom).length() <= 9.
+                && (p - (a + b) / 2. - c.bend * (self.camera.zoom / self.ui_scale)).length() <= 9.
             {
                 self.gesture = Some(Gesture::Adjust {
                     before: self.board().clone(),
@@ -1031,6 +1077,9 @@ impl App {
     }
     // Atualiza o ponteiro e encaminha gestos ativos.
     pub fn move_cursor(&mut self, p: Point, free_resize: bool) {
+        if self.zoom_click.is_some_and(|q| (p - q).length() > 5.) {
+            self.zoom_click = None;
+        }
         self.tip.motion(
             self.cloud_open()
                 || (!self.home()
@@ -1105,7 +1154,7 @@ impl App {
             return;
         }
         if let Some(Gesture::Draw { points, .. }) = &mut self.gesture {
-            if (*points.last().unwrap() - world).length() * self.camera.zoom >= 0.6 {
+            if (*points.last().unwrap() - world).length() * (self.camera.zoom / self.ui_scale) >= 0.6 {
                 points.push(world);
             }
             return;
@@ -1119,7 +1168,7 @@ impl App {
         if let Some(Gesture::Rotate { before, id, start }) = &self.gesture {
             let original = before.image(*id).unwrap();
             let d = world - original.frame().center;
-            if d.length() * self.camera.zoom >= 2. {
+            if d.length() * (self.camera.zoom / self.ui_scale) >= 2. {
                 let delta = (d.y.atan2(d.x) - start).to_degrees();
                 let mut angle = original.angle() + delta;
                 if shift {
@@ -1147,13 +1196,14 @@ impl App {
                     }
                 }
             } else if let Some((a, b)) = self.endpoints(id) {
-                let bend = (p - (a + b) / 2.) / self.camera.zoom;
+                let bend = (p - (a + b) / 2.) / (self.camera.zoom / self.ui_scale);
                 if let Some(c) = self.editor.board.cords.iter_mut().find(|c| c.id == id) {
                     c.bend = bend;
                 }
             }
             return;
         }
+        let logical_camera = self.logical_camera();
         match self.gesture.as_mut() {
             Some(Gesture::Vector {
                 id, fixed, from, ..
@@ -1188,7 +1238,7 @@ impl App {
                     - i.size / 2.;
             }
             Some(Gesture::Pan(last)) => {
-                self.camera.pan(p - *last);
+                self.camera.pan((p - *last) * self.ui_scale);
                 *last = p;
             }
             Some(Gesture::Duplicate {
@@ -1199,7 +1249,7 @@ impl App {
                 ..
             }) => {
                 let mut delta = world - *start;
-                if pending.is_some() && delta.length() * self.camera.zoom < 3. {
+                if pending.is_some() && delta.length() * (self.camera.zoom / self.ui_scale) < 3. {
                     return;
                 }
                 if let Some(fragment) = pending.take() {
@@ -1298,8 +1348,8 @@ impl App {
                 self.selected = base.clone();
                 if (p - *start).length() > 3. {
                     for i in &self.editor.board.images {
-                        let a = self.camera.screen(i.position, view);
-                        let frame = Frame::new(a, i.size * self.camera.zoom, i.angle());
+                        let a = logical_camera.screen(i.position, view);
+                        let frame = Frame::new(a, i.size * (self.camera.zoom / self.ui_scale), i.angle());
                         if !i.locked
                             && frame.intersects(
                                 Point::new(r.left as _, r.top as _),
@@ -1362,7 +1412,7 @@ impl App {
                 if drag {
                     let id = self.writing.as_ref().unwrap().id;
                     let i = self.editor.board.image_mut(id).unwrap();
-                    i.size.x = ((p.x - start.x).abs() / self.camera.zoom).max(18.);
+                    i.size.x = ((p.x - start.x).abs() / (self.camera.zoom / self.ui_scale)).max(18.);
                     Arc::make_mut(i.text.as_mut().unwrap()).auto_size = 2;
                     self.fit_text(id);
                     self.persist(Assets::new());
@@ -1590,7 +1640,7 @@ impl App {
             48 => {
                 if let Some(goal) = fit_board(self.board(), None, None, self.view(), self.focus) {
                     target.center = goal.center;
-                    target.zoom = target.zoom.min(goal.zoom);
+                    target.zoom = target.zoom.min(goal.zoom * self.ui_scale);
                 } else {
                     target.recenter();
                 }
@@ -1604,6 +1654,7 @@ impl App {
                     return;
                 };
                 target = goal;
+                target.zoom = (target.zoom * self.ui_scale).clamp(0.01, 4.);
             }
             _ => return,
         }
@@ -1918,4 +1969,30 @@ impl App {
             40.,
         ))
     }
+}
+
+#[test]
+fn zoom_interface_limite() -> Result<()> {
+    // Repete o clique no mesmo pixel depois que o menu mudou de tamanho.
+    crate::media::spawn(|| {
+        let dir = tempfile::tempdir_in("target")?;
+        let g = Graphics::new(Default::default(), 1920, 1080)?;
+        let mut app = App::renderer(g, dir.path().to_owned(), true)?;
+        app.menu = true;
+        app.settings.ui_percent = 140;
+        app.apply_ui_zoom();
+        let plus = Point::new(289., app.settings_rect().top as f64 + 361.);
+        let pixel = plus * app.ui_scale;
+        assert!(app.controls(plus));
+        assert_eq!(app.settings.ui_percent, 150);
+        assert!(app.controls(pixel / app.ui_scale));
+        assert_eq!(app.settings.ui_percent, 150);
+        assert_eq!(read_settings(dir.path()).ui_percent, 150);
+        let y = app.settings_rect().top as f64 + 361.;
+        assert!(app.controls(Point::new(289., y)));
+        assert_eq!(app.settings.ui_percent, 150);
+        assert!(app.controls(Point::new(252., y)));
+        assert_eq!(app.settings.ui_percent, 100);
+        Ok(())
+    }).recv()?
 }

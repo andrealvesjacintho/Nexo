@@ -91,12 +91,12 @@ impl App {
     // A caixa vazia de uma diagonal ou de um polígono não intercepta itens ao fundo.
     pub(super) fn vector_hit(&self, i: &Image, q: Point, p: Point, s: Point) -> bool {
         if let Some(d) = &i.drawing {
-            return d.touches(i, self.world(q), 5. / self.camera.zoom);
+            return d.touches(i, self.world(q), 5. / (self.camera.zoom / self.ui_scale));
         }
         let Some(f) = i.shape else {
             return Frame::new(p, s, i.angle()).inset(q) >= -1e-8;
         };
-        let tol = 4. + f.width as f64 * self.camera.zoom / 2.;
+        let tol = 4. + f.width as f64 * (self.camera.zoom / self.ui_scale) / 2.;
         let (a, b) = f.ends(p, s);
         segment_distance(q, a, b) <= tol
     }

@@ -314,7 +314,7 @@ impl App {
             return;
         };
         let pad = padding(text);
-        let z = self.camera.zoom as f32;
+        let z = (self.camera.zoom / self.ui_scale) as f32;
         let edit = self.writing.as_ref().filter(|w| w.id == i.id);
         let max = if edit.is_some() { limit(&l, i) } else { 0. };
         let scroll = edit.map_or(0., |w| w.scroll.min(max));

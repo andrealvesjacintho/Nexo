@@ -41,7 +41,7 @@ impl App {
         }
         g.begin();
         if self.settings.grid {
-            let mut step = 28. * self.camera.zoom;
+            let mut step = 28. * (self.camera.zoom / self.ui_scale);
             while step < 16. {
                 step *= 2.;
             }
@@ -78,7 +78,7 @@ impl App {
                 if let Some(d) = &image.drawing {
                     let _ = d.render(g, p, s, image.opacity);
                 } else if let Some(f) = image.shape {
-                    self.draw_vector(f, p, s, image.opacity, self.camera.zoom);
+                    self.draw_vector(f, p, s, image.opacity, self.camera.zoom / self.ui_scale);
                 } else if image.text.is_some() {
                     self.draw_text_box(image, bounds);
                 } else if let Some(bitmap) = self.bitmaps.get(&image.asset) {
@@ -95,7 +95,7 @@ impl App {
         // Prévia no mesmo plano do elemento definitivo, antes das conexões.
         if let Some(Gesture::Draw { points, ink, width }) = &self.gesture {
             let (p, s, d) = crate::model::Drawing::build(points, *ink, *width);
-            let _ = d.render(g, self.screen(p), s * self.camera.zoom, 1.);
+            let _ = d.render(g, self.screen(p), s * (self.camera.zoom / self.ui_scale), 1.);
         }
         if let Some(Gesture::TextBox(start)) = self.gesture {
             g.outline(area(start, self.cursor), rgb(0xa8c7ed), 1.);
@@ -173,7 +173,7 @@ impl App {
         for image in &self.board().images {
             if let Some(pin) = &image.pin {
                 let anchor = anchors[&image.id];
-                let size = pin.size * self.camera.zoom;
+                let size = pin.size * (self.camera.zoom / self.ui_scale);
                 if !hit(anchor, -size, -size, v.x + size * 2.0, v.y + size * 2.0) {
                     continue;
                 }
@@ -329,6 +329,15 @@ impl App {
             } else {
                 0xffffff
             };
+            // O percentual central restaura a escala padrão.
+            let y = r.top + 342.;
+            let percent = (self.ui_scale * 100.).round() as u32;
+            self.theme.text(g, "Zoom da interface", rect(96., y, 104., 38.), 4, 0xffffff);
+            // Reutiliza os PNGs de menos e mais, centralizados nas áreas de clique.
+            for (x, icon, enabled) in [(214.5, 8, percent > 80), (289.5, 7, percent < self.ui_limit())] {
+                g.icon(x, y + 19., icon, if enabled { 0xffffff } else { 0x676767 });
+            }
+            self.theme.text(g, &format!("{percent}%"), rect(229., y, 46., 38.), 6, 0xffffff);
             g.icon(110., r.top + 323., 16, tint);
             self.theme.text(
                 g,

@@ -68,7 +68,7 @@ impl App {
     fn crop_frame(&self, id: Id) -> Frame {
         let mut f = self.board().image(id).unwrap().full_photo();
         f.center = self.screen(f.center);
-        f.half = f.half * self.camera.zoom;
+        f.half = f.half * (self.camera.zoom / self.ui_scale);
         f
     }
     fn crop_actions(&self, f: Frame) -> BoxF {

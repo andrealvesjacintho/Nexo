@@ -486,7 +486,7 @@ impl App {
         self.tween = None;
         let next = self.board().next_id;
         let assets = self.assets.clone();
-        let camera = self.camera;
+        let camera = self.logical_camera();
         let view = self.view();
         self.library.job = Some(media::spawn(move || {
             let fragment = Fragment::decode(&raw)

@@ -20,6 +20,7 @@ use windows::{
 thread_local! {
 // Preservar estilo, posição normal e estado maximizado antes da tela cheia.
 static FULL:Cell<Option<(i32,i32,WINDOWPLACEMENT)>>=const{Cell::new(None)};
+static UI_PERCENT:Cell<u32>=const{Cell::new(100)};
 static DPI:Cell<u32>=const{Cell::new(96)};
 static PAINT:Cell<bool>=const{Cell::new(false)};
 static MOTION:Cell<Option<Point>>=const{Cell::new(None)};
@@ -83,6 +84,16 @@ fn fullscreen(hwnd: HWND) -> windows::core::Result<()> {
         Ok(())
     }
 }
+// Mantém o mouse e o desenho na mesma unidade lógica.
+pub fn ui_dpi(percent: u32) -> f32 {
+    UI_PERCENT.set(percent);
+    DPI.get() as f32 * percent as f32 / 100.
+}
+
+pub fn monitor_scale() -> f64 {
+    DPI.get() as f64 / 96.
+}
+
 // Normaliza o DPI do monitor.
 fn dpi_value(raw: u32) -> u32 {
     // Ajuste de DPI apenas no modo de depuração, sem alterar o sistema.
@@ -97,7 +108,7 @@ fn dpi_value(raw: u32) -> u32 {
 }
 // Converte pixels em unidades lógicas.
 fn logical(p: Point) -> Point {
-    p * (96. / DPI.get() as f64)
+    p * (96. / DPI.get() as f64 * (100. / UI_PERCENT.get() as f64))
 }
 // Extrai coordenadas físicas da mensagem Win32.
 fn physical_point(lparam: LPARAM) -> Point {
@@ -466,7 +477,8 @@ unsafe fn run_window() -> Result<()> {
         DPI.set(dpi_value(GetDpiForWindow(hwnd)));
         let mut graphics = Graphics::editor(hwnd, bounds.right as u32, bounds.bottom as u32)?;
         graphics.set_dpi(DPI.get());
-        let app = App::open(graphics, path, dir)?;
+        let mut app = App::open(graphics, path, dir)?;
+        app.apply_ui_zoom();
         APP.with(|slot| *slot.borrow_mut() = Some(app));
         DragAcceptFiles(hwnd, true);
 
@@ -566,7 +578,7 @@ unsafe extern "system" fn window_proc(
                 DPI.set(dpi);
                 MOTION.take();
                 change(hwnd, |app| {
-                    app.graphics.set_dpi(dpi);
+                    app.apply_ui_zoom();
                 });
                 if lparam.0 != 0 {
                     let r = *(lparam.0 as *const RECT);
@@ -589,6 +601,8 @@ unsafe extern "system" fn window_proc(
                         .resize(lparam.0 as u32 & 0xffff, (lparam.0 as u32 >> 16) & 0xffff)
                     {
                         app.error(e);
+                    } else {
+                        app.apply_ui_zoom();
                     }
                 });
                 LRESULT(0)
@@ -963,6 +977,12 @@ fn dpi_converts_mouse_and_canvas_uniformly() {
         DPI.set(dpi);
         let client = Point::new(180., 360.) * (dpi as f64 / 96.);
         assert_eq!(logical(client), Point::new(180., 360.));
+        // O mesmo ponto físico continua sob o cursor em qualquer escala.
+        for percent in (80..=150).step_by(10) {
+            let factor = ui_dpi(percent) as f64 / 96.;
+            assert!((logical(client) * factor - client).length() < 0.001);
+        }
+        ui_dpi(100);
     }
     DPI.set(96);
 }

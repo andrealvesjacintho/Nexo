@@ -108,11 +108,11 @@ impl App {
             }
         }
         let d = if c.rope {
-            Point::new(0., crate::rope::sag(a, b).min(164. * self.camera.zoom))
+            Point::new(0., crate::rope::sag(a, b).min(164. * (self.camera.zoom / self.ui_scale)))
         } else {
-            c.bend * self.camera.zoom
+            c.bend * (self.camera.zoom / self.ui_scale)
         };
-        let margin = 12. + c.width * self.camera.zoom;
+        let margin = 12. + c.width * (self.camera.zoom / self.ui_scale);
         let v = self.view();
         if a.x.max(b.x) + d.x.abs() < -margin
             || a.y.max(b.y) + d.y.abs() < -margin
@@ -135,7 +135,7 @@ impl App {
                 buf[n] = b;
                 return Some(&buf[..=n]);
             }
-            let depth = crate::rope::sag(self.world(a), self.world(b)) * self.camera.zoom;
+            let depth = crate::rope::sag(self.world(a), self.world(b)) * (self.camera.zoom / self.ui_scale);
             return Some(fill_path(buf, a, b, Point::new(0., depth), n));
         }
         Some(fill_path(buf, a, b, d, curve_segments(d)))
@@ -149,7 +149,7 @@ impl App {
                 .windows(2)
                 .any(|w| {
                     segment_distance(p, w[0], w[1])
-                        <= (c.width * self.camera.zoom / 2. + 3.).max(6.)
+                        <= (c.width * (self.camera.zoom / self.ui_scale) / 2. + 3.).max(6.)
                 })
                 .then_some(c.id)
         })
@@ -179,13 +179,13 @@ impl App {
                 };
                 hover::End {
                     center: anchors[&id],
-                    size: pin.size * self.camera.zoom,
+                    size: pin.size * (self.camera.zoom / self.ui_scale),
                     alpha: pin.opacity * alpha,
                 }
             });
             let masked = self.hover.borrow_mut().begin(g, c.id, c.opacity, ends);
             let selected = self.selection == Some(Selection::Cord(c.id));
-            let width = (c.width * self.camera.zoom) as f32;
+            let width = (c.width * (self.camera.zoom / self.ui_scale)) as f32;
             if selected {
                 for w in path.windows(2) {
                     g.line(w[0], w[1], rgb(0xffffff), width + 2.);
@@ -207,7 +207,7 @@ impl App {
                 }
             }
             if selected && !c.rope {
-                let p = (path[0] + path.last().copied().unwrap()) / 2. + c.bend * self.camera.zoom;
+                let p = (path[0] + path.last().copied().unwrap()) / 2. + c.bend * (self.camera.zoom / self.ui_scale);
                 g.dot(p.x as f32, p.y as f32, 6., 0xffffff);
                 g.dot(p.x as f32, p.y as f32, 3.5, 0x202020);
             }
@@ -238,10 +238,10 @@ impl App {
                         + if c.rope {
                             Point::new(
                                 0.,
-                                crate::rope::sag(self.world(a), self.world(b)) * self.camera.zoom,
+                                crate::rope::sag(self.world(a), self.world(b)) * (self.camera.zoom / self.ui_scale),
                             )
                         } else {
-                            c.bend * self.camera.zoom
+                            c.bend * (self.camera.zoom / self.ui_scale)
                         }
                         + Point::new(0., 34.),
                     c.color,
