@@ -1,0 +1,31 @@
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+nexo_conexoes.rs — Ancoragem, estilos e edição das cordas. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: curve_segments, fill_path, curve, anchors, tinted_pin, path_points, cord_at, draw_connections, bar, popup_rect, draw_styles, set_style, update_style, style_click, control_moves_midpoint
+corda_fisica.rs — Simulação do barbante em passos fixos. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: detail, sag, rest, new, anchor, sample, step, inertia_sleep_and_wake, interpolation_keeps_ends_and_responds_before_next_step, sudden_reversal_has_no_sharp_fold
+corda_textura.rs — Fibras procedurais sem textura externa. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: tile, fiber, sync_ropes, animate, texture_has_transparent_edges
+corda_transparencia.rs — Transparência radial das cordas. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: opacity, clear, advance, begin, update_hover, smooth_radius_and_fade
+
+0.3.4 — corda_transparencia.rs calcula área e raio, nexo_conexoes.rs compartilha a posição da barra com figuras. Fonte local, pedido da Etapa 4 e Cargo.lock.
+
+0.3.5 A — corda_transparencia.rs dispensa a condição do antigo menu de formas. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.5 B — corda_transparencia.rs avalia distância em coordenadas locais. nexo_conexoes.rs posiciona a barra fora da área girada. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.6 A — Corrige a opacidade junto ao nó e adiciona ícones e dicas às cópias automáticas. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.6 C — Agrupamento, bloqueio, cópia e migração segura v6. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.4.0 B — Integra os nove PNGs de icons2 e simplifica biblioteca, backup e barras. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 A — Ícones de desenho, tela cheia inicial e F11, posições por ícone, cores sem setinhas e painel único das notas. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 B — Barras compactas de pino e texto com transição de 180 ms e divisórias nas barras flutuantes. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.3 — Pino ligado de icons3, seis posições, confirmação ao clicar fora, transição senoidal e espaço uniforme na formatação. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.4 — Corrige botões com largura fracionária, compacta barras e limita brilho e opacidade. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Centralização pelo conteúdo, vetores sem novos pinos e espessura alinhada. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Ajuste visual local conforme captura do usuário. Botão de posição usa nexo.png. Menu inalterado. Check e barras042 passaram.
+
+0.5.2 — Posições do pino guardam apenas coordenadas.

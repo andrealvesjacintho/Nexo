@@ -1,0 +1,15 @@
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+.gitignore — Exclui produtos gerados do Git. Texto / . Fonte: projeto local e protocolo 1.0.
+GUIA_GERAL.txt — Ponto de retomada do projeto. Texto / .txt. Fonte: projeto local e protocolo 1.0.
+CHANGELOG.txt — Histórico de versões e migrações. Texto / .txt. Fonte: projeto local e protocolo 1.0.
+VERSAO.txt — Versão para conferência com o manifesto. Texto / .txt. Fonte: projeto local e protocolo 1.0.
+rust-toolchain.toml — Fixa a versão do compilador para reprodução. Texto / .toml. Fonte: projeto local e protocolo 1.0.
+configuracao.json — Configuração modelo da biblioteca, sem caminho pessoal. Texto / .json. Fonte: projeto local e protocolo 1.0.
+
+VERSAO.txt — versão 0.3.2 para os scripts.
+CHANGELOG.txt — registro da Etapa 2.
+GUIA_GERAL.txt — validação, biblioteca e próximo passo. Fonte: pedido e testes locais.
+
+README.md — instalação portátil e compilação da Etapa 6. .cargo/config.toml seleciona CRT estático.
+
+README.md — Uso portátil, compilação, estrutura e créditos da versão 0.5.2.

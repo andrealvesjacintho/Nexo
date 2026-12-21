@@ -1,0 +1,3 @@
+# Vincula o runtime MSVC ao executável e ao SQLite compilado pelo Cargo.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

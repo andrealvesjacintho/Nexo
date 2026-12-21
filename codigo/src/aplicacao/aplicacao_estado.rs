@@ -1,0 +1,1897 @@
+// Estado e gestos do quadro.
+use crate::ui::*;
+use crate::{
+    camera::{Camera, Point},
+    graphics::{Graphics, color, rect},
+    model::{Board, Editor, Frame, Id, Image, Pin},
+    storage::{Assets, State, Storage},
+    transfer::Fragment,
+};
+use anyhow::Result;
+use std::{collections::BTreeSet, time::Instant};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use windows::Win32::Graphics::Direct2D::ID2D1Bitmap1;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Selection {
+    Image(Id),
+    Cord(Id),
+}
+#[path = "../quadro/quadro_recorte.rs"]
+mod crop;
+#[path = "../quadro/quadro_desenho.rs"]
+mod drawing;
+enum Gesture {
+    Crop {
+        start: crate::model::Crop,
+        k: usize,
+    },
+    Draw {
+        points: Vec<Point>,
+        ink: crate::model::Ink,
+        width: f64,
+    },
+    Erase {
+        before: Board,
+        last: Point,
+    },
+    Rotate {
+        before: Board,
+        id: Id,
+        start: f64,
+    },
+    Vector {
+        before: Board,
+        id: Id,
+        fixed: Point,
+        from: bool,
+    },
+    TextBox(Point),
+    TextWidth {
+        before: Board,
+        id: Id,
+        left: bool,
+    },
+    Pan(Point),
+    Move {
+        before: Board,
+        start: Point,
+    },
+    Duplicate {
+        before: Board,
+        start: Point,
+        source: BTreeSet<Id>,
+        pending: Option<Fragment>,
+        origins: Vec<Point>,
+    },
+    Marquee {
+        start: Point,
+        base: BTreeSet<Id>,
+    },
+    Resize {
+        before: Board,
+        start: Point,
+        anchor: Point,
+    },
+    Adjust {
+        before: Board,
+        id: Id,
+        pin: bool,
+        grab: Point,
+    },
+    Connect(Id),
+    Relink {
+        id: Id,
+        from_end: bool,
+    },
+}
+
+// Interpolação reversível. O último quadro fixa a medida e encerra o redesenho.
+#[derive(Default)]
+struct Slide {
+    open: bool,
+    from: f32,
+    start: Option<Instant>,
+}
+impl Slide {
+    fn amount(&self) -> f32 {
+        let end = self.open as u8 as f32;
+        let Some(at) = self.start else { return end };
+        let t = (at.elapsed().as_secs_f32() / 0.180).min(1.);
+        // Ease-in-out senoidal com velocidade zero nas extremidades.
+        self.from + (end - self.from) * (1. - (std::f32::consts::PI * t).cos()) * 0.5
+    }
+    fn flip(&mut self) {
+        self.from = self.amount();
+        self.open = !self.open;
+        self.start = Some(Instant::now());
+    }
+    fn tick(&mut self) {
+        if self.start.is_some_and(|t| t.elapsed().as_millis() >= 180) {
+            self.start = None;
+        }
+    }
+}
+mod exportacao_png;
+pub struct App {
+    text_slide: Slide,
+    pin_slide: Slide,
+    pin_target: Option<Id>,
+    pin_sample: (u32, f64),
+    png: exportacao_png::Panel,
+    offscreen: bool,
+    paper: std::cell::RefCell<HashMap<(u8, u32), ID2D1Bitmap1>>,
+    tip: Tip,
+    typeset: typeset::Typeset,
+    writing: Option<writing::Writing>,
+    missing: Option<String>,
+    pub open_url: Option<String>,
+    pub graphics: Graphics,
+    pub camera: Camera,
+    editor: Editor,
+    selected: BTreeSet<Id>,
+    pens: [(crate::model::Ink, f64); 2],
+    tool: Tool,
+    cropper: Option<crop::Session>,
+    focus: bool,
+
+    settings: Settings,
+    menu: bool,
+    popup: u8,
+    picker: Option<picker::Picker>,
+    cord_menu: bool,
+    ropes: HashMap<Id, crate::rope::Rope>,
+    anchor_cache: std::cell::RefCell<HashMap<Id, Point>>,
+    hover: std::cell::RefCell<hover::Hover>,
+    clock: Instant,
+    acc: f64,
+    active: bool,
+    rope_brushes:
+        std::cell::RefCell<HashMap<u32, windows::Win32::Graphics::Direct2D::ID2D1BitmapBrush1>>,
+    tints: std::cell::RefCell<HashMap<u32, ID2D1Bitmap1>>,
+    theme: Theme,
+    tween: Option<Zoom>,
+    assets: Assets,
+    bitmaps: HashMap<Id, ID2D1Bitmap1>,
+    pin: ID2D1Bitmap1,
+    selection: Option<Selection>,
+    gesture: Option<Gesture>,
+    pub cursor: Point,
+    storage: Option<Storage>,
+    library: Library,
+    pub path: PathBuf,
+    message: Option<String>,
+    displayed_status: String,
+    save_fade: Slide,
+    last_save: Option<Instant>,
+}
+
+// Testa se o ponto atinge a região.
+fn hit(p: Point, x: f64, y: f64, w: f64, h: f64) -> bool {
+    p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h
+}
+// Calcula a distância ao segmento para detectar cliques.
+fn segment_distance(p: Point, a: Point, b: Point) -> f64 {
+    let d = b - a;
+    let length = d.x * d.x + d.y * d.y;
+    if length == 0.0 {
+        return (p - a).length();
+    }
+    let v = p - a;
+    let t = ((v.x * d.x + v.y * d.y) / length).clamp(0.0, 1.0);
+    (p - (a + d * t)).length()
+}
+impl App {
+    // Abre os recursos locais e propaga falhas de inicialização.
+    pub fn open(graphics: Graphics, path: PathBuf, folder: PathBuf) -> Result<Self> {
+        let mut app = Self::renderer(graphics, folder, false)?;
+        if path.as_os_str().is_empty() {
+            app.refresh();
+        } else {
+            app.request_open(path);
+        }
+        Ok(app)
+    }
+    // Constrói apenas o estado gráfico, sem abrir banco ou biblioteca.
+    fn renderer(graphics: Graphics, folder: PathBuf, offscreen: bool) -> Result<Self> {
+        let pin = graphics
+            .decode_bitmap(include_bytes!("../../../recursos/nexo_pino.png"))?
+            .0;
+        let settings = if offscreen {
+            Settings::default()
+        } else {
+            read_settings(&folder)
+        };
+        let paper = Default::default();
+        let app = Self {
+            png: Default::default(),
+            offscreen,
+            paper,
+            tip: Tip::default(),
+            typeset: typeset::Typeset::new()?,
+            writing: None,
+            missing: None,
+            open_url: None,
+            graphics,
+            camera: Camera::default(),
+            editor: Editor::default(),
+            selected: BTreeSet::new(),
+            pens: [
+                (
+                    crate::model::Ink {
+                        rgb: 0xf5f5f5,
+                        alpha: 1.,
+                    },
+                    4.,
+                ),
+                (
+                    crate::model::Ink {
+                        rgb: 0xffdf44,
+                        alpha: 0.42,
+                    },
+                    26.,
+                ),
+            ],
+            tool: Tool::Select,
+            focus: false,
+            cropper: None,
+
+            settings,
+            menu: false,
+            popup: 0,
+            text_slide: Slide::default(),
+            pin_slide: Slide::default(),
+            pin_target: None,
+            pin_sample: (0, 0.),
+            picker: None,
+            cord_menu: false,
+            ropes: HashMap::new(),
+            anchor_cache: Default::default(),
+            hover: Default::default(),
+            clock: Instant::now(),
+            acc: 0.,
+            active: false,
+            rope_brushes: Default::default(),
+            tints: Default::default(),
+            theme: Theme::new()?,
+            tween: None,
+            assets: Assets::new(),
+            bitmaps: HashMap::new(),
+            pin,
+            selection: None,
+            gesture: None,
+            cursor: Point::default(),
+            storage: None,
+            library: Library::new(folder),
+            path: PathBuf::new(),
+            message: None,
+            displayed_status: String::new(),
+            save_fade: Slide::default(),
+            last_save: None,
+        };
+
+        Ok(app)
+    }
+    // Obtém o tamanho lógico da vista.
+    pub fn view(&self) -> Point {
+        self.graphics.logical_size()
+    }
+    // Projeta a posição do quadro na tela.
+    fn screen(&self, p: Point) -> Point {
+        self.camera.screen(p, self.view())
+    }
+    // Converte o ponto da tela para coordenadas do quadro.
+    fn world(&self, p: Point) -> Point {
+        self.camera.world(p, self.view())
+    }
+    // Obtém o quadro em uso.
+    fn board(&self) -> &Board {
+        &self.editor.board
+    }
+    // Obtém a versão consistente para persistência.
+    fn state(&self) -> State {
+        State {
+            board: match &self.gesture {
+                Some(
+                    Gesture::Erase { before, .. }
+                    | Gesture::Vector { before, .. }
+                    | Gesture::Adjust { before, .. }
+                    | Gesture::Duplicate { before, .. }
+                    | Gesture::Move { before, .. }
+                    | Gesture::Rotate { before, .. }
+                    | Gesture::Resize { before, .. }
+                    | Gesture::TextWidth { before, .. },
+                ) => before.clone(),
+                _ => self.board().clone(),
+            },
+            camera: self.camera,
+        }
+    }
+    // Envia o estado à fila de salvamento.
+    fn persist(&mut self, assets: Assets) {
+        self.displayed_status.clear();
+        if self.storage.is_some() {
+            self.last_save = Some(Instant::now());
+            if !self.save_fade.open {
+                self.save_fade.flip();
+            }
+        }
+        if let Some(store) = &self.storage
+            && let Err(e) = store.save(self.state(), assets)
+        {
+            self.error(e);
+        }
+    }
+    // Persiste a câmera depois de sincronizar as ligações.
+    pub fn save_view(&mut self) {
+        self.sync_ropes();
+        self.persist(Assets::new());
+    }
+    // Solicita a consolidação do salvamento pendente.
+    pub fn flush(&mut self) -> Result<()> {
+        self.save_view();
+        if let Some(store) = &self.storage {
+            store.request_checkpoint()?;
+        }
+        Ok(())
+    }
+    // Registra uma alteração efetiva no histórico.
+    fn commit(&mut self, before: Board, assets: Assets) {
+        if self.editor.commit(before) {
+            self.typeset.prune(&self.editor.board);
+            self.sync_ropes();
+            self.message = None;
+            self.persist(assets);
+        }
+    }
+    // Guarda o diagnóstico para exibição na interface.
+    pub fn error(&mut self, e: impl std::fmt::Display) {
+        self.message = Some(format!("{e}"));
+    }
+    // Traduz o estado do salvamento para a interface.
+    fn status_text(&self) -> String {
+        let Some(store) = &self.storage else {
+            return String::new();
+        };
+        let status = store.status();
+        if let Some(error) = status.error {
+            return format!("Erro ao salvar: {error}");
+        }
+        if status.pending > 0 {
+            return "Salvando…".into();
+        }
+        "Salvo localmente".into()
+    }
+    // Indica se outra apresentação é necessária.
+    pub fn moving(&self) -> bool {
+        self.save_fade.start.is_some()
+            || self.text_slide.start.is_some()
+            || self.pin_slide.start.is_some()
+            || self.active
+            || self.tween.is_some()
+            || self.hover.borrow().animating
+    }
+    // Indica se existe gesto ativo.
+    pub fn tracing(&self) -> bool {
+        matches!(
+            self.gesture,
+            Some(Gesture::Draw { .. } | Gesture::Erase { .. })
+        )
+    }
+    // Indica se o ponteiro está capturado por um gesto.
+    pub fn dragging(&self) -> bool {
+        self.gesture.is_some()
+    }
+    // Permite recalcular o encaixe ao mudar Shift com o mouse parado.
+    pub fn shift_snap(&self) -> bool {
+        matches!(
+            self.gesture,
+            Some(Gesture::Rotate { .. } | Gesture::Vector { .. } | Gesture::Duplicate { .. })
+        )
+    }
+    // Atualiza câmera, física e desenho no instante atual.
+    pub fn frame(&mut self) {
+        self.save_fade.tick();
+        self.text_slide.tick();
+        self.pin_slide.tick();
+        if let Some(z) = &self.tween {
+            let t = (z.time.elapsed().as_secs_f64() / 0.13).min(1.);
+            let goal = z.to + (z.from - z.to) * (1. - t).powi(3);
+            if let Some((from, to)) = z.centers {
+                self.camera.center = to + (from - to) * (1. - t).powi(3);
+                self.camera.zoom = goal.clamp(0.01, 4.);
+            } else {
+                self.camera
+                    .zoom_at(goal / self.camera.zoom, z.at, self.view());
+            }
+            if t >= 1. {
+                self.tween = None;
+                self.save_view();
+            } else {
+                self.sync_ropes();
+            }
+        }
+        self.animate();
+        self.update_hover();
+        self.draw_preview();
+    }
+    // Detecta se o resultado exige atualização visual.
+    pub fn status_changed(&mut self) -> bool {
+        if self.poll_png() {
+            return true;
+        }
+        if self.tip.ready() {
+            return true;
+        }
+        if self.poll_library() {
+            return true;
+        }
+        // Agrupa gravações próximas sem reiniciar a animação a cada tecla.
+        if let Some(at) = self.last_save
+            && at.elapsed().as_millis() >= 550
+            && self
+                .storage
+                .as_ref()
+                .is_none_or(|db| db.status().pending == 0)
+        {
+            self.last_save = None;
+            if self.save_fade.open {
+                self.save_fade.flip();
+            }
+            return true;
+        }
+        if self.displayed_status == "Salvo localmente"
+            && self.storage.as_ref().is_some_and(|db| {
+                let s = db.status();
+                s.pending == 0 && s.error.is_none() && s.backup.is_none()
+            })
+        {
+            return false;
+        }
+        // Consumir apenas uma vez o aviso enviado pelo gravador assíncrono.
+        if let Some(db) = &self.storage
+            && let Some(name) = db.take_backup()
+        {
+            self.message = Some(if name.ends_with("cópia salva ao lado") {
+                name
+            } else {
+                format!("Cópia anterior à migração salva em {name}")
+            });
+            return true;
+        }
+        let next = self.status_text();
+        if next == self.displayed_status {
+            return false;
+        }
+        self.displayed_status = next;
+        true
+    }
+    // Projeta posição e tamanho do elemento na tela.
+    fn image_bounds(&self, image: &Image) -> (Point, Point) {
+        (self.screen(image.position), image.size * self.camera.zoom)
+    }
+    // Usa a mesma geometria no desenho, no clique e na máscara.
+    fn screen_frame(&self, i: &Image) -> Frame {
+        let (a, s) = self.image_bounds(i);
+        Frame::new(a, s, i.angle())
+    }
+    // Identifica o pino atingido pelo ponteiro.
+    fn pin_at(&self, p: Point) -> Option<Id> {
+        self.board().images.iter().rev().find_map(|image| {
+            let pin = image.pin.as_ref()?;
+            let anchor = self.screen(self.board().anchor(image)?);
+            let scale = pin.size * self.camera.zoom / Pin::WIDTH;
+            let head = anchor + (Pin::HEAD - Pin::TIP) * scale;
+            let neck = anchor + pin.neck_offset() * self.camera.zoom;
+            ((p - anchor).length() <= 6.
+                || (p - head).length() <= (221. * scale).max(5.)
+                || segment_distance(p, anchor, neck) <= (132. * scale).max(5.)
+                || (p - (anchor + (Point::new(890., 445.) - Pin::TIP) * scale)).length()
+                    <= 294. * scale)
+                .then_some(image.id)
+        })
+    }
+    // Localiza as duas extremidades da conexão.
+    fn endpoints(&self, id: Id) -> Option<(Point, Point)> {
+        let cord = self.board().cords.iter().find(|c| c.id == id)?;
+        Some((
+            self.screen(self.board().knot(self.board().image(cord.from)?)?),
+            self.screen(self.board().knot(self.board().image(cord.to)?)?),
+        ))
+    }
+
+    // Posiciona a barra lateral conforme a altura disponível.
+    fn step_tool(&self) -> f32 {
+        ((self.view().y as f32 - 86.) / 12.).clamp(28., 42.)
+    }
+    // A última ferramenta também cabe em janelas menores ou com DPI alto.
+    fn sidebar(&self) -> f32 {
+        ((self.view().y as f32 - (self.step_tool() * 12. + 14.)) / 2.).max(65.)
+    }
+    // Encaminha o clique aos controles e informa se foi consumido.
+    fn controls(&mut self, p: Point) -> bool {
+        if self.focus {
+            return false;
+        }
+        let v = self.view();
+        let top = self.sidebar();
+        if inside(p, rect(16., top, 54., self.step_tool() * 12. + 14.)) {
+            self.popup = 0;
+            self.cord_menu = false;
+            let slot = ((p.y - top as f64 - 6.) / self.step_tool() as f64).floor() as usize;
+
+            if slot >= 11 {
+                self.menu = !self.menu;
+            } else {
+                self.cord_menu = slot == 3;
+                self.tool = [
+                    Tool::Select,
+                    Tool::Hand,
+                    Tool::Pin,
+                    Tool::Cord,
+                    Tool::Text,
+                    Tool::Note,
+                    Tool::Line,
+                    Tool::Arrow,
+                    Tool::Pen,
+                    Tool::Marker,
+                    Tool::Eraser,
+                ][slot];
+                self.menu = false;
+            }
+            return true;
+        }
+        if self.cord_menu {
+            self.cord_menu = false;
+            let r = rect(80., top + 108., 195., 92.);
+            if inside(p, r) {
+                self.settings.rope = p.y < r.top as f64 + 46.;
+                write_settings(&self.library.folder, &self.settings);
+                return true;
+            }
+        }
+        if self.menu {
+            let r = rect(80., top + 60., 230., 274.);
+            if inside(p, r) {
+                let i = (p.y - r.top as f64 - 38.) / 38.;
+                if i >= 0. {
+                    match i as usize {
+                        0 => self.settings.grid ^= true,
+                        1 => self.settings.grain ^= true,
+                        2 => self.settings.physics ^= true,
+                        5 => {
+                            self.show_png();
+                            return true;
+                        }
+                        3 | 4 => {
+                            self.menu = false;
+                            match crate::window::associate(i as usize == 3) {
+                                Ok(msg) => self.message = Some(msg.into()),
+                                Err(e) => self.error(e),
+                            }
+                            return true;
+                        }
+                        _ => return true,
+                    }
+                }
+            } else {
+                self.menu = false;
+            }
+            self.sync_ropes();
+            write_settings(&self.library.folder, &self.settings);
+            return true;
+        }
+        if inside(p, rect(v.x as f32 - 224., v.y as f32 - 62., 205., 44.)) {
+            let d = v.x - p.x;
+            if d > 174. {
+                self.recentre()
+            } else if d > 124. {
+                self.zoom(1. / 1.2, v / 2.)
+            } else if d < 66. {
+                self.zoom(1.2, v / 2.)
+            } else {
+                self.zoom(1. / self.camera.zoom, v / 2.)
+            }
+            return true;
+        }
+        false
+    }
+    // Referencial da seleção individual. Uma seleção múltipla conserva os eixos da tela.
+    fn single_frame(&self) -> Option<(Id, Frame)> {
+        if let Some(f) = groups::frame(self.board(), &self.selected) {
+            return Some((
+                *self.selected.first()?,
+                Frame {
+                    center: self.screen(f.center),
+                    half: f.half * self.camera.zoom,
+                    ..f
+                },
+            ));
+        }
+        if self.selected.len() != 1 {
+            return None;
+        }
+        let i = self.board().image(*self.selected.first()?)?;
+        i.rotatable().then(|| (i.id, self.screen_frame(i)))
+    }
+    // O afastamento mantém a alça separada do pino superior, inclusive sob zoom.
+    fn rotation_handle(&self) -> Option<(Id, Point, Point)> {
+        if self.protected() {
+            return None;
+        }
+        let (id, f) = self.single_frame()?;
+        let top = f.center + f.turn(Point::new(0., -f.half.y));
+        let gap = self
+            .board()
+            .image(id)?
+            .pin
+            .as_ref()
+            .map_or(34., |p| (p.size * self.camera.zoom * 0.78 + 12.).max(34.));
+        Some((id, top, top + f.turn(Point::new(0., -gap))))
+    }
+    // Caixa original para desenhar a moldura e localizar as alças no referencial local.
+    fn selection_rect(&self) -> Option<BoxF> {
+        if let Some((_, f)) = self.single_frame() {
+            Some(area(f.center - f.half, f.center + f.half))
+        } else {
+            self.bounds()
+        }
+    }
+    // Desfaz o giro apenas para a captura das alças locais.
+    fn selection_point(&self, p: Point) -> Point {
+        self.single_frame().map_or(p, |(_, f)| f.unproject(p))
+    }
+    // Afasta as barras inferiores da alça caso o elemento esteja invertido.
+    fn controls_bounds(&self, i: &Image) -> (Point, Point) {
+        let (a, mut s) = self.screen_frame(i).bounds();
+        if let Some((id, _, h)) = self.rotation_handle()
+            && i.id == id
+        {
+            s.y = s.y.max(h.y - a.y + 5.);
+        }
+        (a, s)
+    }
+    // Calcula o retângulo da seleção.
+    fn bounds(&self) -> Option<BoxF> {
+        let mut l = Point::new(f64::MAX, f64::MAX);
+        let mut r = Point::new(f64::MIN, f64::MIN);
+        let mut any = false;
+        for i in &self.board().images {
+            if self.selected.contains(&i.id) {
+                let (p, s) = self.screen_frame(i).bounds();
+                l.x = l.x.min(p.x);
+                l.y = l.y.min(p.y);
+                r.x = r.x.max(p.x + s.x);
+                r.y = r.y.max(p.y + s.y);
+                any = true;
+            }
+        }
+        any.then(|| area(l, r))
+    }
+    // Substitui a seleção pelo elemento indicado.
+    fn select_only(&mut self, id: Id) {
+        self.selected.clear();
+        self.selected.insert(id);
+        self.selection = Some(Selection::Image(id));
+    }
+    // Seleciona a ferramenta pelo atalho.
+    pub fn tool_key(&mut self, key: u32) {
+        self.popup = 0;
+
+        self.tool = match key {
+            66 => Tool::Pen,
+            1066 => Tool::Marker,
+            69 => Tool::Eraser,
+            76 => Tool::Line,
+            65 => Tool::Arrow,
+            84 => Tool::Text,
+            78 => Tool::Note,
+            86 => Tool::Select,
+            72 => Tool::Hand,
+            80 => Tool::Pin,
+            67 => Tool::Cord,
+            _ => return,
+        };
+        self.menu = false;
+        self.cord_menu = !self.focus && self.tool == Tool::Cord;
+    }
+    // Captura o ponto inicial do deslocamento.
+    pub fn start_pan(&mut self, p: Point) {
+        self.tween = None;
+        self.cancel_gesture();
+        self.gesture = Some(Gesture::Pan(p));
+    }
+    // Serializa os elementos selecionados para cópia.
+    pub fn selection_bytes(&self) -> Result<Vec<u8>> {
+        Fragment::capture(self.board(), &self.selected, &self.assets)?.encode()
+    }
+    // Cria a cópia deslocada sem usar o clipboard do sistema.
+    fn local_copy(&self, delta: Point) -> Result<Fragment> {
+        Fragment::capture(self.board(), &self.selected, &self.assets)?.prepare(
+            self.board().next_id,
+            &self.assets,
+            delta,
+        )
+    }
+    // Define o conjunto selecionado após a cópia.
+    fn select_group(&mut self, ids: BTreeSet<Id>) {
+        self.selected = ids;
+        self.selection = self.selected.first().copied().map(Selection::Image);
+        self.menu = false;
+        self.cord_menu = false;
+        self.popup = 0;
+        self.tool = Tool::Select;
+    }
+    // Insere a cópia preparada e seleciona seus elementos.
+    fn insert_fragment(&mut self, fragment: Fragment) {
+        let before = self.board().clone();
+        let (ids, new) = fragment.append(&mut self.editor.board);
+        self.assets.extend(new.clone());
+        self.select_group(ids);
+        self.commit(before, new);
+        self.check_fonts();
+    }
+    // Duplica a seleção sem alterar a área de transferência.
+    pub fn duplicate(&mut self) {
+        if self.selected.is_empty() || self.dragging() {
+            return;
+        }
+        match self.local_copy(Point::new(24., 24.) / self.camera.zoom) {
+            Ok(fragment) => self.insert_fragment(fragment),
+            Err(e) => self.error(e),
+        }
+    }
+
+    // Inicia o gesto apropriado ao alvo e à ferramenta.
+    pub fn start_left(&mut self, p: Point, shift: bool, alt: bool) -> bool {
+        self.cancel_gesture();
+        self.cursor = p;
+        self.message = None;
+        self.tween = None;
+        if self.cropping() {
+            return self.crop_press(p);
+        }
+        if self.controls(p) {
+            return false;
+        }
+        if self.pen_control(p) {
+            return false;
+        }
+        if matches!(self.tool, Tool::Pen | Tool::Marker | Tool::Eraser) {
+            self.begin_pen(p);
+            return true;
+        }
+        if matches!(self.tool, Tool::Line | Tool::Arrow) {
+            self.start_vector(p);
+            return true;
+        }
+        if self.tool == Tool::Note {
+            self.create_note(p);
+            return false;
+        }
+        if self.tool == Tool::Text {
+            self.gesture = Some(Gesture::TextBox(p));
+            return true;
+        }
+        if self.tool == Tool::Hand {
+            self.start_pan(p);
+            return true;
+        }
+        if self.tool == Tool::Select
+            && !alt
+            && self.popup == 0
+            && let Some((id, _, handle)) = self.rotation_handle()
+            && (p - handle).length() <= 9.
+        {
+            let d = p - self.single_frame().unwrap().1.center;
+            self.gesture = Some(Gesture::Rotate {
+                before: self.board().clone(),
+                id,
+                start: d.y.atan2(d.x),
+            });
+            return true;
+        }
+        let local = self.selection_point(p);
+        if self.unlock_box().is_some_and(|r| inside(p, r)) {
+            self.organize(76, false);
+            return false;
+        }
+        if (self.popup != 0 && self.style_click(p))
+            || self.vector_click(p)
+            || self.note_click(p)
+            || self.style_click(p)
+        {
+            return false;
+        }
+        if !alt && !self.protected() && self.tool == Tool::Select && self.start_endpoint(p) {
+            return true;
+        }
+        if alt && self.tool == Tool::Select {
+            let target = self.pin_at(p).or_else(|| {
+                self.board().images.iter().rev().find_map(|i| {
+                    let (a, s) = self.image_bounds(i);
+                    self.vector_hit(i, p, a, s).then_some(i.id)
+                })
+            });
+            if let Some(id) = target {
+                self.pick_unit(id, false);
+                match self.local_copy(Point::default()) {
+                    Ok(copy) => {
+                        let origins = copy.board.images.iter().map(|i| i.position).collect();
+                        self.gesture = Some(Gesture::Duplicate {
+                            before: self.board().clone(),
+                            start: self.world(p),
+                            source: self.selected.clone(),
+                            pending: Some(copy),
+                            origins,
+                        });
+                        return true;
+                    }
+                    Err(e) => {
+                        self.error(e);
+                        return false;
+                    }
+                }
+            }
+        }
+        if self.tool == Tool::Select
+            && self.selected.len() == 1
+            && let Some(id) = self.selected.first().copied()
+            && self
+                .board()
+                .image(id)
+                .and_then(|i| i.text.as_ref())
+                .is_some_and(|t| t.auto_size != 0)
+            && !self.frozen_size()
+            && let Some(r) = self.selection_rect()
+        {
+            let mid = (r.top + r.bottom) as f64 / 2.;
+            if let Some(left) = [true, false].into_iter().find(|left| {
+                (local - Point::new(if *left { r.left as f64 } else { r.right as f64 }, mid))
+                    .length()
+                    <= 8.
+            }) {
+                self.gesture = Some(Gesture::TextWidth {
+                    before: self.board().clone(),
+                    id,
+                    left,
+                });
+                return true;
+            }
+        }
+        if self.tool == Tool::Select
+            && (groups::frame(self.board(), &self.selected).is_some()
+                || (self.pin_at(p).is_none() && self.cord_at(p).is_none()))
+            && !self.frozen_size()
+            && let Some(r) = self.selection_rect()
+            && self.selected_line().is_none()
+            && let Some(n) = corners(r).iter().position(|q| (*q - local).length() <= 8.)
+        {
+            self.gesture = Some(Gesture::Resize {
+                before: self.board().clone(),
+                start: self.world(corners(r)[n]),
+                anchor: self.world(corners(r)[(n + 2) % 4]),
+            });
+            return true;
+        }
+        if self.tool == Tool::Select
+            && let Some(Selection::Cord(id)) = self.selection
+            && let Some((a, b)) = self.endpoints(id)
+        {
+            if let Some(c) = self.board().cords.iter().find(|c| c.id == id)
+                && !c.rope
+                && (p - (a + b) / 2. - c.bend * self.camera.zoom).length() <= 9.
+            {
+                self.gesture = Some(Gesture::Adjust {
+                    before: self.board().clone(),
+                    id,
+                    pin: false,
+                    grab: Point::default(),
+                });
+                return true;
+            }
+            let on_end = self.pin_at(p).and_then(|pin| {
+                self.board()
+                    .cords
+                    .iter()
+                    .find(|c| c.id == id && (pin == c.from || pin == c.to))
+                    .map(|c| pin == c.from)
+            });
+            if on_end.is_some() || (p - a).length() <= 9.0 || (p - b).length() <= 9.0 {
+                self.gesture = Some(Gesture::Relink {
+                    id,
+                    from_end: on_end.unwrap_or((p - a).length() <= (p - b).length()),
+                });
+                return true;
+            }
+        }
+        if let Some(id) = self.pin_at(p) {
+            if self.tool == Tool::Select && self.board().image(id).unwrap().loose() {
+                self.pick_unit(id, shift);
+                if self.protected() {
+                    return false;
+                }
+                self.gesture = Some(Gesture::Move {
+                    before: self.board().clone(),
+                    start: self.world(p),
+                });
+                return true;
+            }
+            self.select_only(id);
+            if self.tool == Tool::Pin {
+                if self
+                    .board()
+                    .image(id)
+                    .is_some_and(|i| i.loose() && i.locked)
+                {
+                    return false;
+                }
+                self.gesture = Some(Gesture::Adjust {
+                    before: self.board().clone(),
+                    id,
+                    pin: true,
+                    grab: self.world(p) - self.board().pin_position(id).unwrap(),
+                });
+            } else {
+                self.gesture = Some(Gesture::Connect(id));
+            }
+            return true;
+        }
+        if let Some(id) = self.cord_at(p) {
+            self.selection = Some(Selection::Cord(id));
+            self.selected.clear();
+            return false;
+        }
+        if self.tool == Tool::Cord {
+            return false;
+        }
+        if let Some(i) = self
+            .board()
+            .images
+            .iter()
+            .rev()
+            .find(|i| {
+                let (a, s) = self.image_bounds(i);
+                self.vector_hit(i, p, a, s)
+            })
+            .cloned()
+        {
+            if self.tool == Tool::Pin {
+                if i.shape.is_some_and(|s| s.kind == crate::model::Kind::Line) {
+                    return false;
+                }
+                let before = self.board().clone();
+                if i.pin.is_none() {
+                    self.editor.board.toggle_pin(i.id);
+                }
+                self.select_only(i.id);
+                self.commit(before, Assets::new());
+                return false;
+            }
+            self.pick_unit(i.id, shift);
+            if self.protected() {
+                return false;
+            }
+            self.gesture = Some(Gesture::Move {
+                before: self.board().clone(),
+                start: self.world(p),
+            });
+            return true;
+        }
+        if self.tool == Tool::Pin {
+            let before = self.board().clone();
+            let id = self.editor.board.add_pin(self.world(p));
+            self.select_only(id);
+            self.commit(before, Assets::new());
+            return false;
+        }
+        if !shift {
+            self.selected.clear();
+            self.selection = None;
+        }
+        self.gesture = Some(Gesture::Marquee {
+            start: p,
+            base: self.selected.clone(),
+        });
+        true
+    }
+    // Atualiza o ponteiro e encaminha gestos ativos.
+    pub fn move_cursor(&mut self, p: Point, free_resize: bool) {
+        self.tip.motion(
+            self.cloud_open()
+                || (!self.home()
+                    && !self.focus
+                    && inside(
+                        p,
+                        rect(23., self.sidebar() + 6., 40., 11. * self.step_tool()),
+                    )),
+        );
+        if let Some(q) = &mut self.picker {
+            q.motion(p);
+            self.cursor = p;
+            return;
+        }
+        if self.selecting() {
+            self.cursor = p;
+            self.extend_text(p);
+            return;
+        }
+        if matches!(self.gesture, Some(Gesture::Crop { .. })) {
+            self.cursor = p;
+            self.crop_drag(p, free_resize);
+            return;
+        }
+        self.drag(p, free_resize);
+        if matches!(self.gesture, Some(Gesture::Resize { .. }))
+            && groups::frame(self.board(), &self.selected).is_none()
+        {
+            let ids: Vec<_> = self.selected.iter().copied().collect();
+            for id in ids {
+                self.fit_text(id);
+                // Após a recomposição do texto, fixa o canto oposto mesmo se a altura mudou.
+                if self.selected.len() == 1
+                    && let Some(Gesture::Resize {
+                        before,
+                        start,
+                        anchor,
+                    }) = &self.gesture
+                {
+                    let old = before.image(id).unwrap();
+                    if old.angle() != 0. || old.text.is_some() {
+                        let f = old.frame();
+                        let d = *start - *anchor;
+                        let i = self.editor.board.image_mut(id).unwrap();
+                        let half = i.size / 2.;
+                        i.position = f.project(*anchor)
+                            + f.turn(Point::new(half.x.copysign(d.x), half.y.copysign(d.y)))
+                            - half;
+                    }
+                }
+            }
+        }
+        if self.gesture.is_some() {
+            self.sync_ropes();
+        }
+    }
+    // Aplica a posição atual ao gesto em curso.
+    fn drag(&mut self, p: Point, free_resize: bool) {
+        self.cursor = p;
+        let shift = free_resize;
+        // Texto puro escala uniformemente. A nota conserva a caixa de dimensões livres.
+        let note = self
+            .selected
+            .first()
+            .filter(|_| self.selected.len() == 1)
+            .and_then(|id| self.board().image(*id))
+            .and_then(|i| i.text.as_ref())
+            .map(|r| r.note);
+        let free_resize = note.map_or(free_resize, |n| n != 0);
+        let world = self.world(p);
+        if self.drag_group(world, shift) {
+            return;
+        }
+        if let Some(Gesture::Draw { points, .. }) = &mut self.gesture {
+            if (*points.last().unwrap() - world).length() * self.camera.zoom >= 0.6 {
+                points.push(world);
+            }
+            return;
+        }
+        if let Some(Gesture::Erase { last, .. }) = &mut self.gesture {
+            let from = *last;
+            *last = world;
+            self.erase(from, world);
+            return;
+        }
+        if let Some(Gesture::Rotate { before, id, start }) = &self.gesture {
+            let original = before.image(*id).unwrap();
+            let d = world - original.frame().center;
+            if d.length() * self.camera.zoom >= 2. {
+                let delta = (d.y.atan2(d.x) - start).to_degrees();
+                let mut angle = original.angle() + delta;
+                if shift {
+                    angle = (angle / 15.).round() * 15.;
+                }
+                self.editor.board.image_mut(*id).unwrap().rotation =
+                    if !shift && delta.abs() < 1e-10 {
+                        original.angle()
+                    } else {
+                        (angle + 180.).rem_euclid(360.) - 180.
+                    };
+            }
+            return;
+        }
+        if let Some(Gesture::Adjust { id, pin, grab, .. }) = self.gesture {
+            if pin {
+                let world = world - grab;
+                if let Some(i) = self.editor.board.image_mut(id) {
+                    let offset = i.frame().unproject(world) - i.position;
+                    if i.loose() {
+                        i.position = world - i.size / 2.;
+                    } else if let Some(pin) = &mut i.pin {
+                        pin.auto = false;
+                        pin.offset = Point::new(
+                            (offset.x / i.size.x).clamp(0., 1.),
+                            (offset.y / i.size.y).clamp(0., 1.),
+                        );
+                    }
+                }
+            } else if let Some((a, b)) = self.endpoints(id) {
+                let bend = (p - (a + b) / 2.) / self.camera.zoom;
+                if let Some(c) = self.editor.board.cords.iter_mut().find(|c| c.id == id) {
+                    c.bend = bend;
+                }
+            }
+            return;
+        }
+        match self.gesture.as_mut() {
+            Some(Gesture::Vector {
+                id, fixed, from, ..
+            }) => {
+                let i = self.editor.board.image_mut(*id).unwrap();
+                i.stretch(*fixed, world, *from, shift);
+            }
+            Some(Gesture::TextWidth { before, id, left }) => {
+                let old = before.image(*id).unwrap();
+                let i = self.editor.board.image_mut(*id).unwrap();
+                let frame = old.frame();
+                let world = frame.unproject(world);
+                let right = old.position.x + old.size.x;
+                if *left {
+                    i.position.x = world.x.min(right - 18.);
+                    i.size.x = right - i.position.x;
+                } else {
+                    i.size.x = (world.x - old.position.x).max(18.);
+                }
+                Arc::make_mut(i.text.as_mut().unwrap()).auto_size = 2;
+                let id = *id;
+                let left = *left;
+                self.fit_text(id);
+                let i = self.editor.board.image_mut(id).unwrap();
+                let dx = if left {
+                    frame.half.x - i.size.x / 2.
+                } else {
+                    i.size.x / 2. - frame.half.x
+                };
+                i.position = frame.center
+                    + frame.turn(Point::new(dx, i.size.y / 2. - frame.half.y))
+                    - i.size / 2.;
+            }
+            Some(Gesture::Pan(last)) => {
+                self.camera.pan(p - *last);
+                *last = p;
+            }
+            Some(Gesture::Duplicate {
+                before,
+                start,
+                pending,
+                origins,
+                ..
+            }) => {
+                let mut delta = world - *start;
+                if pending.is_some() && delta.length() * self.camera.zoom < 3. {
+                    return;
+                }
+                if let Some(fragment) = pending.take() {
+                    let (ids, new) = fragment.append(&mut self.editor.board);
+                    debug_assert!(new.is_empty());
+                    self.selected = ids;
+                    self.selection = self.selected.first().copied().map(Selection::Image);
+                }
+                // A proporção da caixa de texto ou nota não controla o eixo da cópia.
+                if shift {
+                    if delta.x.abs() >= delta.y.abs() {
+                        delta.y = 0.;
+                    } else {
+                        delta.x = 0.;
+                    }
+                }
+                for (i, &origin) in self.editor.board.images[before.images.len()..]
+                    .iter_mut()
+                    .zip(origins.iter())
+                {
+                    i.position = origin + delta;
+                }
+            }
+            Some(Gesture::Move { before, start }) => {
+                for (i, b) in self.editor.board.images.iter_mut().zip(&before.images) {
+                    if self.selected.contains(&i.id) {
+                        i.position = b.position + (world - *start);
+                    }
+                }
+            }
+            Some(Gesture::Resize {
+                before,
+                start,
+                anchor,
+            }) => {
+                let d = *start - *anchor;
+                // Os cantos inicial e oposto já estão no referencial sem giro.
+                let local = if self.selected.len() == 1 {
+                    before
+                        .image(*self.selected.first().unwrap())
+                        .map_or(world, |i| i.frame().unproject(world))
+                } else {
+                    world
+                };
+                let span = local - *anchor;
+                let mut x = span.x / d.x;
+                let mut y = span.y / d.y;
+                if !free_resize {
+                    x = (span.x * d.x + span.y * d.y) / (d.x * d.x + d.y * d.y);
+                    y = x;
+                }
+                if free_resize {
+                    x = x.max(2. / d.x.abs());
+                    y = y.max(2. / d.y.abs());
+                } else {
+                    x = x.max(2. / d.x.abs().min(d.y.abs()));
+                    y = x;
+                }
+                if x.is_finite() && y.is_finite() {
+                    for (i, b) in self.editor.board.images.iter_mut().zip(&before.images) {
+                        if self.selected.contains(&i.id) {
+                            let v = b.position - *anchor;
+                            i.position = *anchor + Point::new(x * v.x, y * v.y);
+                            i.size = Point::new(x * b.size.x, y * b.size.y);
+                            if let Some(source) = &b.text {
+                                // Notas permitem proporções livres. A média geométrica acompanha os dois eixos sem distorcer as letras.
+                                let scale = if source.note == 0 { x } else { (x * y).sqrt() };
+                                let mut scaled = (**source).clone();
+                                for run in &mut scaled.runs {
+                                    run.style.size =
+                                        (run.style.size as f64 * scale).round().clamp(1., 2048.)
+                                            as u16;
+                                }
+                                i.text = Some(Arc::new(scaled));
+                            }
+                            if let Some(t) = &mut i.text
+                                && t.auto_size != 0
+                            {
+                                Arc::make_mut(t).auto_size = 2;
+                            }
+                            if i.loose()
+                                && let Some(pin) = &mut i.pin
+                            {
+                                pin.size = i.size.x.min(i.size.y).clamp(4., 256.);
+                                let square = Point::new(pin.size, pin.size);
+                                i.position = i.position + (i.size - square) / 2.;
+                                i.size = square;
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Gesture::Marquee { start, base }) => {
+                let r = area(*start, p);
+                let view = self.graphics.logical_size();
+                self.selected = base.clone();
+                if (p - *start).length() > 3. {
+                    for i in &self.editor.board.images {
+                        let a = self.camera.screen(i.position, view);
+                        let frame = Frame::new(a, i.size * self.camera.zoom, i.angle());
+                        if !i.locked
+                            && frame.intersects(
+                                Point::new(r.left as _, r.top as _),
+                                Point::new(r.right as _, r.bottom as _),
+                            )
+                        {
+                            self.selected.insert(i.id);
+                        }
+                    }
+                }
+                // A seleção por área inclui grupos inteiros, exceto os protegidos.
+                let groups: BTreeSet<_> = self
+                    .editor
+                    .board
+                    .images
+                    .iter()
+                    .filter(|i| i.group != 0 && self.selected.contains(&i.id))
+                    .map(|i| i.group)
+                    .collect();
+                let locked: BTreeSet<_> = self
+                    .editor
+                    .board
+                    .images
+                    .iter()
+                    .filter(|i| i.group != 0 && i.locked)
+                    .map(|i| i.group)
+                    .collect();
+                for i in &self.editor.board.images {
+                    if !base.contains(&i.id) && (i.locked || locked.contains(&i.group)) {
+                        self.selected.remove(&i.id);
+                    } else if groups.contains(&i.group) {
+                        self.selected.insert(i.id);
+                    }
+                }
+                self.selection = self.selected.first().copied().map(Selection::Image);
+            }
+            _ => {}
+        }
+    }
+    // Confirma o gesto como ação do quadro.
+    pub fn finish_gesture(&mut self, p: Point) {
+        if let Some(e) = &mut self.writing {
+            e.selecting = false;
+        }
+        if let Some(q) = &mut self.picker {
+            q.drag = 0;
+        }
+        self.cursor = p;
+        match self.gesture.take() {
+            Some(Gesture::Draw { points, ink, width }) => self.finish_pen(&points, ink, width),
+            Some(Gesture::Erase { before, .. }) => self.commit(before, Assets::new()),
+            Some(Gesture::TextBox(start)) => {
+                let drag = (p.x - start.x).abs() > 5.;
+                let pos = if drag {
+                    Point::new(start.x.min(p.x), start.y.min(p.y))
+                } else {
+                    start
+                };
+                self.create_text(pos, "", true);
+                if drag {
+                    let id = self.writing.as_ref().unwrap().id;
+                    let i = self.editor.board.image_mut(id).unwrap();
+                    i.size.x = ((p.x - start.x).abs() / self.camera.zoom).max(18.);
+                    Arc::make_mut(i.text.as_mut().unwrap()).auto_size = 2;
+                    self.fit_text(id);
+                    self.persist(Assets::new());
+                }
+            }
+            Some(Gesture::Pan(_)) => self.save_view(),
+            Some(Gesture::Rotate { before, .. }) => self.commit(before, Assets::new()),
+            // Não recompor a caixa de texto após aplicar a escala uniforme.
+            Some(Gesture::Resize { before, .. })
+                if groups::frame(&before, &self.selected).is_some() =>
+            {
+                self.commit(before, Assets::new())
+            }
+            Some(
+                Gesture::Vector { before, .. }
+                | Gesture::Adjust { before, .. }
+                | Gesture::Duplicate { before, .. }
+                | Gesture::Move { before, .. }
+                | Gesture::Resize { before, .. }
+                | Gesture::TextWidth { before, .. },
+            ) => {
+                if groups::frame(self.board(), &self.selected).is_none() {
+                    let ids: Vec<_> = self.selected.iter().copied().collect();
+                    for id in ids {
+                        self.fit_text(id);
+                    }
+                }
+                self.commit(before, Assets::new())
+            }
+            Some(Gesture::Connect(id)) => {
+                if let Some(target) = self.pin_at(p) {
+                    let before = self.board().clone();
+                    if let Some(cord) = self.editor.board.connect(id, target) {
+                        self.selected.clear();
+                        if self.settings.rope
+                            && let Some(c) = self.editor.board.cords.last_mut()
+                        {
+                            c.rope = true;
+                            c.width = 7.;
+                            c.color = 0xdc2427;
+                        }
+                        self.selection = Some(Selection::Cord(cord));
+                        self.commit(before, Assets::new());
+                    }
+                }
+            }
+            Some(Gesture::Relink { id, from_end }) => {
+                if let Some(target) = self.pin_at(p) {
+                    let before = self.board().clone();
+                    if self.editor.board.relink(id, from_end, target) {
+                        self.commit(before, Assets::new());
+                    }
+                }
+            }
+            Some(Gesture::Crop { .. } | Gesture::Marquee { .. }) | None => {}
+        }
+    }
+    // Restaura o estado anterior ao gesto interrompido.
+    pub fn cancel_gesture(&mut self) {
+        if let Some(e) = &mut self.writing {
+            e.selecting = false;
+        }
+        if let Some(q) = &mut self.picker {
+            q.drag = 0;
+        }
+        match self.gesture.take() {
+            Some(Gesture::Crop { start, .. }) => {
+                if let Some(s) = &mut self.cropper {
+                    s.area = start;
+                }
+            }
+            Some(Gesture::Erase { before, .. }) => {
+                self.editor.board = before;
+                self.sync_ropes();
+            }
+            Some(Gesture::Vector { before, id, .. }) => {
+                self.editor.board = before;
+                if self.board().image(id).is_none() {
+                    self.selected.clear();
+                    self.selection = None;
+                }
+                self.sync_ropes();
+            }
+            Some(Gesture::Duplicate { before, source, .. }) => {
+                self.editor.board = before;
+                self.select_group(source);
+                self.sync_ropes();
+            }
+            Some(
+                Gesture::Adjust { before, .. }
+                | Gesture::Move { before, .. }
+                | Gesture::Rotate { before, .. }
+                | Gesture::Resize { before, .. }
+                | Gesture::TextWidth { before, .. },
+            ) => {
+                self.editor.board = before;
+                self.sync_ropes()
+            }
+            Some(Gesture::Pan(_)) => self.save_view(),
+            _ => {}
+        }
+    }
+    // Retira o destaque quando o cursor sai da janela.
+    pub fn leave_cursor(&mut self) {
+        self.tip.motion(false);
+        if self.gesture.is_none() {
+            self.cursor = Point::new(-100000.0, -100000.0);
+        }
+    }
+    // Inicia o zoom animado no ponto escolhido.
+    pub fn zoom(&mut self, delta: f64, p: Point) {
+        if self.gesture.is_none() {
+            let current = self.tween.as_ref().map_or(self.camera.zoom, |z| z.to);
+            self.tween = Some(Zoom {
+                centers: None,
+                from: self.camera.zoom,
+                to: (current * delta).clamp(0.01, 4.),
+                at: p,
+                time: Instant::now(),
+            });
+        }
+    }
+    // Adiciona imagens decodificadas em uma ação.
+    pub fn import(&mut self, images: Vec<(Vec<u8>, crate::media::Pixels)>, p: Point) {
+        self.cancel_gesture();
+        let before = self.board().clone();
+        let mut new = Assets::new();
+        let view = self.view();
+        let p = if hit(p, 0.0, 0.0, view.x, view.y) {
+            p
+        } else {
+            view / 2.0
+        };
+        let mut position = self.world(p);
+        let mut errors = Vec::new();
+        for (bytes, pix) in images {
+            let original = pix.original;
+            match self.graphics.upload(&pix) {
+                Ok(bitmap) => {
+                    let factor = (640.0 / original.x.max(original.y)).min(1.0);
+                    let size = original * factor;
+                    let id = self.editor.board.add_image(position, size);
+                    let asset = Arc::new(bytes);
+                    self.assets.insert(id, asset.clone());
+                    new.insert(id, asset);
+                    self.bitmaps.insert(id, bitmap);
+                    self.select_only(id);
+                    position = position + Point::new(24.0, 24.0);
+                }
+                Err(e) => errors.push(format!("{e:#}")),
+            }
+        }
+        self.commit(before, new);
+        if !errors.is_empty() {
+            self.message = Some("Algumas imagens não puderam ser abertas.".into());
+        }
+    }
+    // Restaura o estado anterior da edição.
+    pub fn undo(&mut self) {
+        self.popup = 0;
+        self.cancel_gesture();
+        if self.editor.undo() {
+            self.selection = None;
+            self.selected.clear();
+            self.check_fonts();
+            self.save_view();
+        }
+    }
+    // Reaplica a última ação desfeita.
+    pub fn redo(&mut self) {
+        self.popup = 0;
+        self.cancel_gesture();
+        if self.editor.redo() {
+            self.selection = None;
+            self.selected.clear();
+            self.check_fonts();
+            self.save_view();
+        }
+    }
+    // Exclui a seleção como uma ação reversível.
+    pub fn delete(&mut self) {
+        if self.protected() {
+            return;
+        }
+        self.finish_edit();
+        self.cancel_gesture();
+        let before = self.board().clone();
+        match self.selection.take() {
+            Some(Selection::Image(_)) => {
+                for id in std::mem::take(&mut self.selected) {
+                    self.editor.board.delete_image(id);
+                }
+            }
+            Some(Selection::Cord(id)) => self.editor.board.delete_cord(id),
+            None => {}
+        }
+        self.commit(before, Assets::new());
+        self.check_fonts();
+    }
+    // Cancela a interação e volta à seleção.
+    pub fn escape(&mut self) {
+        self.finish_edit();
+        self.tool = Tool::Select;
+        self.popup = 0;
+        self.menu = false;
+        self.cord_menu = false;
+        self.cancel_gesture();
+        self.selection = None;
+        self.selected.clear();
+    }
+    // Centro e escala interpolam juntos sem alterar a ferramenta ativa.
+    pub fn navigation(&mut self, k: u32) {
+        if self.home() || self.editing() || self.dragging() {
+            return;
+        }
+        if k == 9 {
+            self.focus = !self.focus;
+            self.menu = false;
+            self.cord_menu = false;
+            return;
+        }
+        let mut target = self.camera;
+        match k {
+            // Preserva a escala se o conteúdo inteiro já couber.
+            48 => {
+                if let Some(goal) = fit_board(self.board(), None, None, self.view(), self.focus) {
+                    target.center = goal.center;
+                    target.zoom = target.zoom.min(goal.zoom);
+                } else {
+                    target.recenter();
+                }
+            }
+            49 => target.zoom = 1.,
+            50 | 51 => {
+                let ids = if k == 50 { Some(&self.selected) } else { None };
+                let Some(goal) =
+                    fit_board(self.board(), ids, self.selection, self.view(), self.focus)
+                else {
+                    return;
+                };
+                target = goal;
+            }
+            _ => return,
+        }
+        self.tween = Some(Zoom {
+            from: self.camera.zoom,
+            to: target.zoom,
+            at: self.view() / 2.,
+            centers: Some((self.camera.center, target.center)),
+            time: Instant::now(),
+        });
+    }
+    pub fn recentre(&mut self) {
+        self.navigation(48);
+    }
+}
+
+// Escolhe um nome de arquivo livre.
+pub fn path_for_new(folder: &Path) -> PathBuf {
+    for number in 1.. {
+        let name = if number == 1 {
+            "Meu quadro.nexo".into()
+        } else {
+            format!("Meu quadro {number}.nexo")
+        };
+        let path = folder.join(name);
+        if !path.exists() {
+            return path;
+        }
+    }
+    unreachable!()
+}
+#[path = "aplicacao_biblioteca.rs"]
+mod library;
+#[path = "../quadro/quadro_renderizacao.rs"]
+mod render;
+use library::*;
+#[path = "../conexoes/nexo_conexoes.rs"]
+mod connections;
+#[path = "../conexoes/corda_textura.rs"]
+mod fibers;
+#[path = "../texto/texto_formatacao.rs"]
+mod format_bar;
+#[path = "../conexoes/corda_transparencia.rs"]
+mod hover;
+#[path = "../interface/interface_cores.rs"]
+mod picker;
+#[path = "../texto/texto_renderizacao.rs"]
+mod typeset;
+#[cfg(test)]
+#[path = "../../../testes/testes_janela.rs"]
+mod window_tests;
+#[path = "../texto/texto_edicao.rs"]
+mod writing;
+
+#[path = "../texto/texto_notas.rs"]
+mod notes;
+
+#[path = "../quadro/quadro_linhas.rs"]
+mod lines;
+#[path = "../quadro/quadro_grupos.rs"]
+mod groups;
+
+// Inclui a arte inteira do pino e as curvas internas, reservando margem para as barras.
+fn fit_board(
+    b: &Board,
+    ids: Option<&BTreeSet<Id>>,
+    selection: Option<Selection>,
+    view: Point,
+    focus: bool,
+) -> Option<Camera> {
+    let (lo, hi) = content_bounds(b, ids, selection)?;
+    let margin = if focus { 32. } else { 92. };
+    let span = hi - lo;
+    let z = ((view.x - 2. * margin) / span.x.max(0.001))
+        .min((view.y - 2. * margin) / span.y.max(0.001));
+    Some(Camera {
+        center: (lo + hi) / 2.,
+        zoom: z.clamp(0.01, 4.),
+    })
+}
+// Limites em unidades de mundo compartilhados pela câmera e pelo PNG.
+fn content_bounds(
+    b: &Board,
+    ids: Option<&BTreeSet<Id>>,
+    selection: Option<Selection>,
+) -> Option<(Point, Point)> {
+    let mut lo = Point::new(f64::INFINITY, f64::INFINITY);
+    let mut hi = Point::new(f64::NEG_INFINITY, f64::NEG_INFINITY);
+    let mut include = |p: Point| {
+        lo.x = lo.x.min(p.x);
+        lo.y = lo.y.min(p.y);
+        hi.x = hi.x.max(p.x);
+        hi.y = hi.y.max(p.y);
+    };
+    for i in &b.images {
+        if ids.is_some_and(|set| !set.contains(&i.id)) {
+            continue;
+        }
+        let (p, s) = i.frame().bounds();
+        // Inclui as asas das pontas na área útil, mesmo em setas grossas.
+        if let Some(f) = i.shape
+            && f.heads > 0
+        {
+            let (a, b) = f.ends(i.position, i.size);
+            let len = (b - a).length();
+            if len > 0. {
+                let u = (b - a) / len;
+                let h = (f.width as f64 * 4. + 5.).min(len * 0.42);
+                let wing = Point::new(u.y, -u.x) * (h * 0.42);
+                for back in [b - u * h, a + u * h].into_iter().take(f.heads as usize) {
+                    include(back + wing);
+                    include(back - wing);
+                }
+            }
+        }
+        let pad = i.shape.map_or(0., |f| f.width as f64 / 2.);
+        include(p - Point::new(pad, pad));
+        include(p + s + Point::new(pad, pad));
+        if let Some(pin) = &i.pin {
+            let scale = pin.size / Pin::WIDTH;
+            let origin = b.anchor(i)? - Pin::TIP * scale;
+            include(origin);
+            include(origin + Point::new(Pin::WIDTH, Pin::HEIGHT) * scale);
+        }
+    }
+    for c in &b.cords {
+        if ids.is_some_and(|set| !(set.contains(&c.from) && set.contains(&c.to)))
+            && selection != Some(Selection::Cord(c.id))
+        {
+            continue;
+        }
+        let a = b.knot(b.image(c.from)?)?;
+        let end = b.knot(b.image(c.to)?)?;
+        let points = if c.rope {
+            crate::rope::rest(a, end, 20)
+        } else {
+            connections::curve(a, end, c.bend)
+        };
+        let pad = Point::new(c.width, c.width) / 2.;
+        for q in points {
+            include(q - pad);
+            include(q + pad);
+        }
+    }
+    if !lo.x.is_finite() {
+        return None;
+    }
+    Some((lo, hi))
+}
+#[test]
+// Os cantos e a cabeça do pino devem permanecer na área útil após o giro.
+fn enquadrar06() {
+    let mut b = Board::default();
+    let v = Point::new(920., 580.);
+    assert!(fit_board(&b, None, None, v, false).is_none());
+    let id = b.add_image(Point::new(-550., 210.), Point::new(320., 180.));
+    b.toggle_pin(id);
+    let i = b.image_mut(id).unwrap();
+    i.rotation = 37.;
+    i.pin.as_mut().unwrap().size = 220.;
+    let f = i.frame();
+    let c = fit_board(&b, None, None, v, false).unwrap();
+    let pin = b.pin_position(id).unwrap() - Pin::TIP * (220. / Pin::WIDTH);
+    for q in [
+        pin,
+        pin + Point::new(220., 206.),
+        f.center + f.turn(f.half),
+        f.center - f.turn(f.half),
+    ] {
+        let p = c.screen(q, v);
+        assert!(hit(p, 91., 91., 738., 398.));
+    }
+    assert!(fit_board(&b, Some(&BTreeSet::new()), None, v, false).is_none());
+}
+// Grupos planos usam identificadores do próprio quadro e não criam elementos ou pinos.
+impl App {
+    fn protected(&self) -> bool {
+        self.selected
+            .iter()
+            .any(|&id| self.board().image(id).is_some_and(|i| i.locked))
+    }
+    // Um grupo parcial ou bloqueado não admite transformações coletivas.
+    fn frozen_size(&self) -> bool {
+        self.protected()
+            || self.selected.len() > 1
+                && groups::frame(self.board(), &self.selected).is_none()
+                && self
+                    .selected
+                    .iter()
+                    .any(|&id| self.board().image(id).is_some_and(|i| i.group != 0))
+    }
+    // Clique comum seleciona a unidade. O gesto interno usa a seleção explícita.
+    fn pick_unit(&mut self, id: Id, shift: bool) {
+        if !shift && !self.selected.contains(&id) {
+            self.selected.clear();
+        }
+        self.selected.insert(id);
+        let group = self.editor.board.image(id).unwrap().group;
+        if group != 0 {
+            self.selected.extend(
+                self.editor
+                    .board
+                    .images
+                    .iter()
+                    .filter(|i| i.group == group)
+                    .map(|i| i.id),
+            );
+        }
+        self.selection = Some(Selection::Image(id));
+    }
+    // Cada comando produz um único registro no histórico.
+    pub fn organize(&mut self, key: u32, shift: bool) {
+        if self.home() || self.editing() || self.dragging() || self.selected.is_empty() {
+            return;
+        }
+        let before = self.board().clone();
+        if key == 76 {
+            let lock = !self.protected();
+            for i in &mut self.editor.board.images {
+                if self.selected.contains(&i.id) {
+                    i.locked = lock;
+                }
+            }
+        } else {
+            if self.protected() {
+                return;
+            }
+            if shift {
+                let groups: BTreeSet<_> = before
+                    .images
+                    .iter()
+                    .filter(|i| self.selected.contains(&i.id) && i.group != 0)
+                    .map(|i| i.group)
+                    .collect();
+                if before
+                    .images
+                    .iter()
+                    .any(|i| i.locked && groups.contains(&i.group))
+                {
+                    return;
+                }
+                for i in &mut self.editor.board.images {
+                    if groups.contains(&i.group) {
+                        (i.group, i.group_angle) = i.inner.pop().unwrap_or_default();
+                        self.selected.insert(i.id);
+                    }
+                }
+            } else {
+                if self.selected.len() < 2 {
+                    return;
+                }
+                // Guardar apenas subgrupos inteiros. Reagrupar o mesmo conjunto é neutro.
+                let intact: BTreeSet<_> = before
+                    .images
+                    .iter()
+                    .filter(|i| i.group != 0 && self.selected.contains(&i.id))
+                    .map(|i| i.group)
+                    .collect::<BTreeSet<_>>()
+                    .into_iter()
+                    .filter(|g| {
+                        before
+                            .images
+                            .iter()
+                            .filter(|i| i.group == *g)
+                            .all(|i| self.selected.contains(&i.id))
+                    })
+                    .collect();
+                if intact.len() == 1
+                    && before
+                        .images
+                        .iter()
+                        .filter(|i| self.selected.contains(&i.id))
+                        .all(|i| intact.contains(&i.group))
+                {
+                    return;
+                }
+                let g = self.editor.board.allocate();
+                for i in &mut self.editor.board.images {
+                    if self.selected.contains(&i.id) {
+                        if intact.contains(&i.group) {
+                            i.inner.push((i.group, i.group_angle));
+                        } else {
+                            i.inner.clear();
+                        }
+                        i.group_angle = 0.;
+                        i.group = g;
+                    }
+                }
+                self.editor.board.clean_groups();
+            }
+        }
+        self.popup = 0;
+        self.commit(before, Assets::new());
+    }
+    // Cadeado adjacente ao painel de Nexo, ou centralizado na seleção coletiva.
+    fn unlock_box(&self) -> Option<BoxF> {
+        if !self.protected() || self.gesture.is_some() {
+            return None;
+        }
+        let r = self.bounds()?;
+        let v = self.view();
+        let x = if let Some((b, ..)) = self.bar() {
+            if b.right + 48. < v.x as f32 {
+                b.right + 5.
+            } else {
+                b.left - 45.
+            }
+        } else {
+            (r.left + r.right) / 2. - 20.
+        };
+        Some(rect(
+            x.clamp(4., (v.x as f32 - 44.).max(4.)),
+            (r.bottom + 14.).clamp(70., (v.y as f32 - 106.).max(70.)),
+            40.,
+            40.,
+        ))
+    }
+}

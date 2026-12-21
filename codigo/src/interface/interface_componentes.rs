@@ -1,0 +1,256 @@
+// Tema e controles compartilhados.
+use crate::{
+    camera::Point,
+    graphics::{Graphics, color, rect},
+};
+use std::time::Instant;
+use windows::{
+    Win32::Graphics::{
+        Direct2D::{Common::*, *},
+        DirectWrite::*,
+    },
+    core::w,
+};
+use windows_numerics::Vector2;
+pub type BoxF = D2D_RECT_F;
+// Converte o valor hexadecimal em cor Direct2D.
+pub fn rgb(n: u32) -> D2D1_COLOR_F {
+    color(
+        ((n >> 16) & 255) as f32 / 255.,
+        ((n >> 8) & 255) as f32 / 255.,
+        (n & 255) as f32 / 255.,
+        1.,
+    )
+}
+// Testa o ponto nos limites do retângulo.
+pub fn inside(p: Point, r: BoxF) -> bool {
+    p.x >= r.left as f64 && p.x < r.right as f64 && p.y >= r.top as f64 && p.y < r.bottom as f64
+}
+// Converte dois cantos em retângulo normalizado.
+pub fn area(a: Point, b: Point) -> BoxF {
+    rect(
+        a.x.min(b.x) as f32,
+        a.y.min(b.y) as f32,
+        (a.x - b.x).abs() as f32,
+        (a.y - b.y).abs() as f32,
+    )
+}
+// Extrai as quatro alças do retângulo.
+pub fn corners(r: BoxF) -> [Point; 4] {
+    [
+        (r.left, r.top),
+        (r.right, r.top),
+        (r.right, r.bottom),
+        (r.left, r.bottom),
+    ]
+    .map(|(x, y)| Point::new(x as f64, y as f64))
+}
+#[derive(Default, PartialEq, Clone, Copy)]
+pub enum Tool {
+    #[default]
+    Select,
+    Hand,
+    Pin,
+    Cord,
+    Text,
+    Note,
+    Line,
+    Arrow,
+    Pen,
+    Marker,
+    Eraser,
+}
+pub struct Zoom {
+    pub centers: Option<(Point, Point)>,
+    pub from: f64,
+    pub to: f64,
+    pub at: Point,
+    pub time: Instant,
+}
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[serde(default)]
+pub struct Settings {
+    pub recent: Vec<crate::model::Ink>,
+    pub grid: bool,
+    pub grain: bool,
+    pub physics: bool,
+    pub rope: bool,
+}
+impl Default for Settings {
+    // Define os valores iniciais compatíveis com o formato.
+    fn default() -> Self {
+        Self {
+            recent: vec![],
+            grid: false,
+            grain: true,
+            physics: true,
+            rope: false,
+        }
+    }
+}
+pub struct Theme {
+    formats: Vec<IDWriteTextFormat>,
+}
+impl Theme {
+    // Inicializa o tipo com os parâmetros de origem.
+    pub fn new() -> anyhow::Result<Self> {
+        unsafe {
+            let f: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+            let mut formats = vec![];
+            for (size, weight) in [
+                (13., 400),
+                (14., 600),
+                (26., 600),
+                (32., 400),
+                (12., 400),
+                (16., 500),
+                (13., 400), // Valor numérico entre os controles de espessura.
+            ] {
+                let fmt = f.CreateTextFormat(
+                    w!("Segoe UI Variable"),
+                    None,
+                    DWRITE_FONT_WEIGHT(weight),
+                    DWRITE_FONT_STYLE_NORMAL,
+                    DWRITE_FONT_STRETCH_NORMAL,
+                    size,
+                    w!("pt-BR"),
+                )?;
+                fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+                fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
+                if formats.len() == 6 {
+                    fmt.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;
+                }
+                formats.push(fmt);
+            }
+            Ok(Self { formats })
+        }
+    }
+    // Desenha o texto no estilo solicitado.
+    pub fn text(&self, g: &Graphics, s: &str, r: BoxF, i: usize, c: u32) {
+        unsafe {
+            g.brush.SetColor(&rgb(c));
+            g.context.DrawText(
+                &s.encode_utf16().collect::<Vec<_>>(),
+                &self.formats[i],
+                &r,
+                &g.brush,
+                D2D1_DRAW_TEXT_OPTIONS_CLIP | D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
+                DWRITE_MEASURING_MODE_NATURAL,
+            );
+        }
+    }
+}
+impl Graphics {
+    // Desenha o retângulo arredondado.
+    pub fn round(&self, r: BoxF, radius: f32, c: u32, border: u32) {
+        unsafe {
+            let rr = D2D1_ROUNDED_RECT {
+                rect: r,
+                radiusX: radius,
+                radiusY: radius,
+            };
+            self.brush.SetColor(&rgb(c));
+            self.context.FillRoundedRectangle(&rr, &self.brush);
+            if border != 0 {
+                self.brush.SetColor(&rgb(border));
+                self.context
+                    .DrawRoundedRectangle(&rr, &self.brush, 1., None);
+            }
+        }
+    }
+    // Separação de grupos na escala lógica das barras.
+    pub fn divider(&self, x: f32, top: f32, h: f32) {
+        self.fill(rect(x, top + h * 0.2, 1., h * 0.6), rgb(0x262626));
+    }
+    // Desenha o fundo do painel com granulação opcional.
+    pub fn panel(&self, r: BoxF, grain: bool) {
+        self.round(r, 10., 0x101010, 0x262626);
+        if grain
+            && let Some(brush) = self.grain.get_or_init(|| {
+                let mut n = 23u32;
+                let mut bytes = vec![0; 128 * 128 * 4];
+                for pixel in bytes.chunks_exact_mut(4) {
+                    n = n.wrapping_mul(1664525).wrapping_add(1013904223);
+                    if n >> 16 < 7282 {
+                        pixel.fill(4);
+                    }
+                }
+                let tex = self
+                    .upload(&crate::media::Pixels {
+                        bytes,
+                        w: 128,
+                        h: 128,
+                        original: Point::new(128., 128.),
+                    })
+                    .ok()?;
+                let props = D2D1_BITMAP_BRUSH_PROPERTIES1 {
+                    extendModeX: D2D1_EXTEND_MODE_WRAP,
+                    extendModeY: D2D1_EXTEND_MODE_WRAP,
+                    interpolationMode: D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                };
+                unsafe {
+                    self.context
+                        .CreateBitmapBrush(&tex, Some(&props), None)
+                        .ok()
+                }
+            })
+        {
+            let rr = D2D1_ROUNDED_RECT {
+                rect: rect(
+                    r.left + 2.,
+                    r.top + 2.,
+                    r.right - r.left - 4.,
+                    r.bottom - r.top - 4.,
+                ),
+                radiusX: 8.,
+                radiusY: 8.,
+            };
+            unsafe {
+                self.context.FillRoundedRectangle(&rr, brush);
+            }
+        }
+    }
+    // Desenha um marcador circular.
+    pub fn dot(&self, x: f32, y: f32, r: f32, c: u32) {
+        unsafe {
+            self.brush.SetColor(&rgb(c));
+            self.context.FillEllipse(
+                &D2D1_ELLIPSE {
+                    point: Vector2 { X: x, Y: y },
+                    radiusX: r,
+                    radiusY: r,
+                },
+                &self.brush,
+            );
+        }
+    }
+}
+#[path = "interface_icones.rs"]
+mod icons;
+
+// Dica reutilizável sem temporizador periódico. Só acorda uma vez após o repouso.
+#[derive(Default)]
+pub struct Tip {
+    since: Option<Instant>,
+    pub visible: bool,
+}
+impl Tip {
+    pub fn motion(&mut self, active: bool) {
+        self.visible = false;
+        self.since = active.then(Instant::now);
+    }
+    pub fn delay(&self) -> u32 {
+        self.since.map_or(u32::MAX, |t| {
+            600u32.saturating_sub(t.elapsed().as_millis().min(600) as u32)
+        })
+    }
+    pub fn ready(&mut self) -> bool {
+        if self.delay() == 0 {
+            self.visible = true;
+            self.since = None;
+            true
+        } else {
+            false
+        }
+    }
+}

@@ -1,0 +1,376 @@
+// Renderização Direct2D e apresentação DXGI.
+use anyhow::Result;
+use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+use windows::{
+    Win32::{
+        Foundation::{HMODULE, HWND},
+        Graphics::{
+            Direct2D::{Common::*, *},
+            Direct3D::*,
+            Direct3D11::*,
+            DirectWrite::*,
+            Dxgi::{Common::*, *},
+            Imaging::*,
+        },
+        System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
+    },
+    core::{Interface, w},
+};
+
+// Monta uma cor RGBA para Direct2D.
+pub fn color(r: f32, g: f32, b: f32, a: f32) -> D2D1_COLOR_F {
+    D2D1_COLOR_F { r, g, b, a }
+}
+
+// Converte origem e dimensões em limites Direct2D.
+pub fn rect(x: f32, y: f32, w: f32, h: f32) -> D2D_RECT_F {
+    D2D_RECT_F {
+        left: x,
+        top: y,
+        right: x + w,
+        bottom: y + h,
+    }
+}
+
+pub struct Graphics {
+    pub context: ID2D1DeviceContext,
+    swap: Option<IDXGISwapChain1>,
+    frame: Option<OwnedHandle>,
+    pub scale: f32,
+    pub chalk_cache: std::cell::RefCell<std::collections::HashMap<(usize, u32, u32), ID2D1Bitmap1>>,
+    pub pen_style: std::cell::OnceCell<Option<ID2D1StrokeStyle>>,
+    pub icons: std::cell::OnceCell<Option<(ID2D1StrokeStyle, Vec<ID2D1PathGeometry>)>>,
+    pub grain: std::cell::OnceCell<Option<ID2D1BitmapBrush1>>,
+    swap_flags: DXGI_SWAP_CHAIN_FLAG,
+    pub text: IDWriteTextFormat,
+    pub brush: ID2D1SolidColorBrush,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl Graphics {
+    // Inicializa o tipo com os parâmetros de origem.
+    pub fn new(hwnd: HWND, width: u32, height: u32) -> Result<Self> {
+        Self::create(hwnd, width, height, false)
+    }
+    // Cria o contexto gráfico usado no editor.
+    pub fn editor(hwnd: HWND, width: u32, height: u32) -> Result<Self> {
+        Self::create(hwnd, width, height, true)
+    }
+    // Expõe o sinal de apresentação para evitar espera ativa.
+    pub fn frame_handle(&self) -> Option<windows::Win32::Foundation::HANDLE> {
+        self.frame
+            .as_ref()
+            .map(|h| windows::Win32::Foundation::HANDLE(h.as_raw_handle()))
+    }
+    // Inicializa os recursos necessários à criação.
+    fn create(hwnd: HWND, width: u32, height: u32, interactive: bool) -> Result<Self> {
+        unsafe {
+            let mut device = None;
+            let create = |driver, output: &mut Option<ID3D11Device>| {
+                D3D11CreateDevice(
+                    None,
+                    driver,
+                    HMODULE::default(),
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                    None,
+                    D3D11_SDK_VERSION,
+                    Some(output),
+                    None,
+                    None,
+                )
+            };
+            if create(D3D_DRIVER_TYPE_HARDWARE, &mut device).is_err() {
+                create(D3D_DRIVER_TYPE_WARP, &mut device)?;
+            }
+            let device = device.unwrap();
+            let dxgi: IDXGIDevice = device.cast()?;
+            #[cfg(test)]
+            if let Ok(adapter) = dxgi.GetAdapter().and_then(|a| a.GetDesc()) {
+                println!(
+                    "DXGI: {}",
+                    String::from_utf16_lossy(&adapter.Description).trim_end_matches('\0')
+                );
+            }
+            let factory: ID2D1Factory1 =
+                D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
+            let d2d = factory.CreateDevice(&dxgi)?;
+            let context = d2d.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
+            context.SetDpi(96.0, 96.0);
+            let factory: IDXGIFactory2 = CreateDXGIFactory1()?;
+            let mut swap_flags = if interactive {
+                DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT
+            } else {
+                DXGI_SWAP_CHAIN_FLAG(0)
+            };
+            let mut desc = DXGI_SWAP_CHAIN_DESC1 {
+                Flags: swap_flags.0 as u32,
+                Width: width,
+                Height: height,
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                BufferCount: 2,
+                Scaling: DXGI_SCALING_STRETCH,
+                SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                AlphaMode: DXGI_ALPHA_MODE_IGNORE,
+                ..Default::default()
+            };
+            let swap = if hwnd.is_invalid() {
+                None
+            } else {
+                Some(
+                    factory
+                        .CreateSwapChainForHwnd(&device, hwnd, &desc, None, None)
+                        .or_else(|err| {
+                            if !interactive {
+                                return Err(err);
+                            }
+                            swap_flags = DXGI_SWAP_CHAIN_FLAG(0);
+                            desc.Flags = 0;
+                            factory.CreateSwapChainForHwnd(&device, hwnd, &desc, None, None)
+                        })?,
+                )
+            };
+            let mut frame = None;
+            if swap_flags.0 != 0 {
+                let chain: IDXGISwapChain2 = swap.as_ref().unwrap().cast()?;
+                chain.SetMaximumFrameLatency(1)?;
+                let h = chain.GetFrameLatencyWaitableObject();
+                if !h.is_invalid() {
+                    frame = Some(OwnedHandle::from_raw_handle(h.0));
+                }
+            } else if interactive {
+                dxgi.cast::<IDXGIDevice1>()?.SetMaximumFrameLatency(1)?;
+            }
+            #[cfg(test)]
+            if interactive {
+                println!("espera DXGI: {}", frame.is_some());
+            }
+            let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
+            let text = write.CreateTextFormat(
+                w!("Segoe UI"),
+                None,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,
+                14.0,
+                w!("pt-BR"),
+            )?;
+            let brush = context.CreateSolidColorBrush(&color(1.0, 1.0, 1.0, 1.0), None)?;
+            let graphics = Self {
+                context,
+                swap,
+                frame,
+                grain: Default::default(),
+                scale: 1.,
+                chalk_cache: Default::default(),
+                pen_style: Default::default(),
+                icons: Default::default(),
+                swap_flags,
+                text,
+                brush,
+                width,
+                height,
+            };
+            if graphics.swap.is_some() {
+                graphics.bind_target()?;
+            }
+            Ok(graphics)
+        }
+    }
+
+    // Vincula a superfície de apresentação ao Direct2D.
+    fn bind_target(&self) -> Result<()> {
+        unsafe {
+            let surface: IDXGISurface = self.swap.as_ref().unwrap().GetBuffer(0)?;
+            let properties = D2D1_BITMAP_PROPERTIES1 {
+                pixelFormat: D2D1_PIXEL_FORMAT {
+                    format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    alphaMode: D2D1_ALPHA_MODE_IGNORE,
+                },
+                dpiX: 96.0,
+                dpiY: 96.0,
+                bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+                ..Default::default()
+            };
+            let bitmap = self
+                .context
+                .CreateBitmapFromDxgiSurface(&surface, Some(&properties))?;
+            self.context.SetTarget(&bitmap);
+        }
+        Ok(())
+    }
+
+    // Ajusta a escala gráfica ao monitor.
+    pub fn set_dpi(&mut self, dpi: u32) {
+        self.scale = dpi as f32 / 96.;
+        unsafe {
+            self.context.SetDpi(dpi as f32, dpi as f32);
+        }
+    }
+    // Obtém as dimensões corrigidas pelo DPI.
+    pub fn logical_size(&self) -> crate::camera::Point {
+        crate::camera::Point::new(self.width as f64, self.height as f64) / self.scale as f64
+    }
+    // Recria a superfície conforme o tamanho da janela.
+    pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
+        if width == 0 || height == 0 || (width == self.width && height == self.height) {
+            return Ok(());
+        }
+        unsafe {
+            self.context.SetTarget(None);
+            self.swap.as_ref().unwrap().ResizeBuffers(
+                0,
+                width,
+                height,
+                DXGI_FORMAT_UNKNOWN,
+                self.swap_flags,
+            )?;
+        }
+        self.width = width;
+        self.height = height;
+        self.bind_target()
+    }
+
+    // Prepara o contexto gráfico para a próxima camada.
+    pub fn begin(&self) {
+        unsafe {
+            self.context.BeginDraw();
+            self.context.Clear(Some(&color(0.0, 0.0, 0.0, 1.0)));
+        }
+    }
+
+    // Encerra o desenho e apresenta o resultado.
+    pub fn finish(&self) -> Result<()> {
+        unsafe {
+            self.context.EndDraw(None, None)?;
+            self.swap
+                .as_ref()
+                .unwrap()
+                .Present(1, DXGI_PRESENT(0))
+                .ok()?;
+        }
+        Ok(())
+    }
+
+    // Preenche o retângulo com a cor indicada.
+    pub fn fill(&self, bounds: D2D_RECT_F, tint: D2D1_COLOR_F) {
+        unsafe {
+            self.brush.SetColor(&tint);
+            self.context.FillRectangle(&bounds, &self.brush);
+        }
+    }
+
+    // Desenha o rótulo na área especificada.
+    pub fn label(&self, text: &str, bounds: D2D_RECT_F, tint: D2D1_COLOR_F) {
+        unsafe {
+            self.brush.SetColor(&tint);
+            self.context.DrawText(
+                &text.encode_utf16().collect::<Vec<_>>(),
+                &self.text,
+                &bounds,
+                &self.brush,
+                D2D1_DRAW_TEXT_OPTIONS_NONE,
+                DWRITE_MEASURING_MODE_NATURAL,
+            );
+        }
+    }
+}
+
+impl Graphics {
+    // Converte os bytes em bitmap e dimensões.
+    pub fn decode_bitmap(&self, bytes: &[u8]) -> Result<(ID2D1Bitmap1, crate::camera::Point)> {
+        unsafe {
+            let factory: IWICImagingFactory =
+                CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
+            let stream = factory.CreateStream()?;
+            stream.InitializeFromMemory(bytes)?;
+            let decoder = factory.CreateDecoderFromStream(
+                &stream,
+                std::ptr::null(),
+                WICDecodeMetadataCacheOnLoad,
+            )?;
+            let frame = decoder.GetFrame(0)?;
+            let (mut width, mut height) = (0, 0);
+            frame.GetSize(&mut width, &mut height)?;
+            let original = crate::camera::Point::new(width as f64, height as f64);
+            let max = self.context.GetMaximumBitmapSize();
+            let source: IWICBitmapSource = if width > max || height > max {
+                let scale = max as f64 / width.max(height) as f64;
+                let scaler = factory.CreateBitmapScaler()?;
+                scaler.Initialize(
+                    &frame,
+                    (width as f64 * scale).max(1.0) as u32,
+                    (height as f64 * scale).max(1.0) as u32,
+                    WICBitmapInterpolationModeFant,
+                )?;
+                scaler.cast()?
+            } else {
+                frame.cast()?
+            };
+            let converter = factory.CreateFormatConverter()?;
+            converter.Initialize(
+                &source,
+                &GUID_WICPixelFormat32bppPBGRA,
+                WICBitmapDitherTypeNone,
+                None,
+                0.0,
+                WICBitmapPaletteTypeCustom,
+            )?;
+            let bitmap = self.context.CreateBitmapFromWicBitmap(&converter, None)?;
+            Ok((bitmap, original))
+        }
+    }
+
+    // Desenha a imagem no destino com a opacidade escolhida.
+    pub fn bitmap(&self, bitmap: &ID2D1Bitmap1, bounds: D2D_RECT_F, opacity: f32) {
+        unsafe {
+            self.context.DrawBitmap(
+                bitmap,
+                Some(&bounds),
+                opacity,
+                D2D1_INTERPOLATION_MODE_LINEAR,
+                None,
+                None,
+            );
+        }
+    }
+    // Desenha a borda da área selecionada.
+    pub fn outline(&self, bounds: D2D_RECT_F, tint: D2D1_COLOR_F, width: f32) {
+        unsafe {
+            self.brush.SetColor(&tint);
+            self.context
+                .DrawRectangle(&bounds, &self.brush, width, None);
+        }
+    }
+    // Desenha um segmento com a espessura indicada.
+    pub fn line(
+        &self,
+        a: crate::camera::Point,
+        b: crate::camera::Point,
+        tint: D2D1_COLOR_F,
+        width: f32,
+    ) {
+        use windows_numerics::Vector2;
+        unsafe {
+            self.brush.SetColor(&tint);
+            self.context.DrawLine(
+                Vector2 {
+                    X: a.x as f32,
+                    Y: a.y as f32,
+                },
+                Vector2 {
+                    X: b.x as f32,
+                    Y: b.y as f32,
+                },
+                &self.brush,
+                width,
+                None,
+            );
+        }
+    }
+}

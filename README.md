@@ -1,0 +1,45 @@
+![Logo do Nexo](recursos/logo/nexo.png)
+
+# Nexo
+
+Quadro infinito pessoal para Windows x64, em português brasileiro. Organize imagens, textos e notas, prenda pinos e conecte pistas com linhas ou barbante. Os quadros são arquivos SQLite com mídia incorporada e salvamento automático local.
+
+## Funções
+
+- Quadro infinito com recorte, rotação, grupos e desenho à mão livre.
+- Texto formatado, notas, pinos e cordas.
+- Backup local e exportação em PNG.
+
+## Usar sem instalar
+
+1. Baixe **Nexo-portatil.zip** pelo link fornecido pelo autor. Para gerar o pacote localmente, siga a seção de compilação. O ZIP de código-fonte do GitHub exige compilação.
+2. Extraia a pasta inteira em um local gravável e abra **Nexo.exe**. Mantenha **nexo_config.ini** junto dele.
+3. Para transferir tudo, feche o aplicativo e copie a pasta **quadros** inteira, inclusive preferências. Para atualizar, extraia a nova versão em outra pasta e restaure a cópia ali.
+
+## Compilar em um PC novo
+
+Use Windows x64, PowerShell 7, Git, Visual Studio Build Tools com Desenvolvimento para desktop com C++ (MSVC x64 e Windows SDK), rustup e Rust 1.99.1 MSVC. Com esses programas instalados e autenticação no GitHub, execute no PowerShell. A primeira compilação precisa de acesso às dependências.
+
+```powershell
+git clone https://github.com/andrealvesjacintho/Nexo-0.5.2.git
+Set-Location Nexo-0.5.2
+rustup toolchain install 1.99.1-x86_64-pc-windows-msvc --profile minimal
+./scripts/preparar_ambiente.ps1
+./scripts/compilar.ps1
+./scripts/empacotar_portatil.ps1
+```
+
+O primeiro script só verifica o ambiente. O segundo gera `codigo/target/release/nexo.exe`. O terceiro monta o ZIP em `builds/` sem dados pessoais. Para gerar a edição local, execute `./scripts/empacotar.ps1`. Para os testes regulares, use `cargo test --locked --manifest-path codigo/Cargo.toml`.
+
+## Dados e estrutura
+
+- Com INI, `pasta_quadros=quadros` é relativa à pasta do executável. Ali ficam os arquivos .nexo, as cópias automáticas e .preferencias.json. Caminhos absolutos também são aceitos.
+- Nos três pontos da lateral, **Associar arquivos .nexo** registra o caminho atual somente para seu usuário. Ao mover, refaça a associação. **Remover associação** desativa o registro do Nexo. Abrir um arquivo edita o original no local.
+- Sem INI, vale configuracao.json junto ao executável ou a biblioteca padrão em Documentos/Nexo/boards. A configuração antiga pode usar Documentos/Nexo/app/preferencias.json. Atualizar o executável não move quadros.
+- `codigo/` contém o aplicativo Rust nativo e a integração com Win32 e Direct2D. `.cargo/` configura o runtime estático. `recursos/` contém os ícones, a logo e o pino embutidos.
+- `scripts/` contém os comandos de compilação e distribuição. `testes/` reúne ensaios de janela. `documentos/` preserva referências históricas. `GUIA_GERAL.txt` é o guia de continuidade do projeto.
+- `builds/`, `logs/` e `codigo/target/` são locais. Guarde um backup dos quadros separadamente do repositório.
+
+## Créditos
+
+Desenvolvido com o Codex (OpenAI). Ideia, direção e ajustes por André.

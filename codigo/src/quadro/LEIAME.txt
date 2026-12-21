@@ -1,0 +1,51 @@
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+quadro_camera.rs — Transformações de zoom e posição. Rust 1.99.1, serde 1.0.229. Fonte: código local e Cargo.lock. Funções: length, add, sub, mul, div, default, screen, world, pan, zoom_at, recenter, near, roundtrip_and_pan_at_large_coordinates, zoom_preserves_cursor_even_at_limits, at_limit_no_drift
+quadro_modelo.rs — Entidades e histórico de edição. Rust 1.99.1, serde 1.0.229. Fonte: código local e Cargo.lock. Funções: opaque, default, loose, add_text, validate, image, image_mut, pin_position, knot, anchor, add_pin, allocate, add_image, toggle_pin, connect, relink, delete_image, delete_cord, new, commit, undo, redo, pins_connections_and_undo, no_identifier_reuse_after_undo, stroke_pressure_roundtrips, relink_rejects_loops_and_duplicates_atomically, drag_is_one_action, top, pin_red, line_red, neck_offset, default, auto_and_loose_pin, pin_geometry_at_all_zooms_and_edges
+quadro_renderizacao.rs — Desenho das camadas do quadro. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: draw
+quadro_transferencia.rs — Intercâmbio com a área de transferência Win32. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: drop_paths, read_text, selection_format, write_selection, rich_format, write_text, write_data, drop, read, external_text, read_open, read_global, dib_to_bmp, dib_offset_accounts_for_masks, v5_duplicate_masks_arent_pixels, recognizes_web_url_and_preserves_unicode_and_newlines
+quadro_copia.rs — Cópia de seleção com remapeamento de IDs. Rust 1.99.1, serde 1.0.229. Fonte: código local e Cargo.lock. Funções: media_ids, read_chunk, capture, origin, encode, decode, prepare, append, sample, single_with_and_without_pin, group_internal_only_preserves_order_and_is_one_edit, other_board_reuses_only_equal_media_and_survives_reopen
+
+0.3.2 · Rust 1.99.1, windows 0.62.2, pedido da Etapa 2 e código local.
+quadro_transferencia.rs — prioriza texto Unicode sobre HTML e RTF e bloqueia acesso real em testes
+
+0.3.3 — quadro_copia.rs: cabeçalho de seleção v3 para notas e caixas dinâmicas. quadro_renderizacao.rs: caixa de arraste, alças laterais, barra de nota e ferramenta N. Rust / Direct2D, windows 0.62.2.
+
+0.3.4 — quadro_linhas.rs cria e desenha formas e linhas, quadro_modelo.rs valida, quadro_copia.rs transporta seleção v4, quadro_renderizacao.rs exibe alças e ferramentas. Fonte local, pedido da Etapa 4 e Cargo.lock.
+
+0.3.5 A — quadro_linhas.rs — suporte a formas legado, sem ferramenta de criação. Linhas e setas ativas. quadro_renderizacao.rs usa a barra de nove posições. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.5 B — quadro_modelo.rs define Frame, projeção, eixos de separação e âncoras. quadro_renderizacao.rs desenha o giro e o indicador. quadro_linhas.rs testa pontos locais. quadro_copia.rs verifica a cópia do ângulo. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.6 B — Adiciona enquadramento animado e modo de concentração. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.6 C — Agrupamento, bloqueio, cópia e migração segura v6. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.7 D — Giz, logo, ICO multirresolução e captura comparativa. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.4.0 A — Retira formas e papel decorativo com proteção do legado. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 B — Integra os nove PNGs de icons2 e simplifica biblioteca, backup e barras. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 C — Mostra notas e linhas nas miniaturas e escala fontes pelo canto. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 D — Adiciona associação opcional por usuário e preserva a biblioteca ao abrir arquivo externo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 E — Adiciona caneta, marca-texto, borracha de traço inteiro e prévia de desenho. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 F — Recorte reversível por oito alças com pinos, giro, miniatura e histórico. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 A — Ícones de desenho, tela cheia inicial e F11, posições por ícone, cores sem setinhas e painel único das notas. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 B — Barras compactas de pino e texto com transição de 180 ms e divisórias nas barras flutuantes. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Centralização pelo conteúdo, vetores sem novos pinos e espessura alinhada. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — A pedido do usuário, Shift trava a ponta móvel no eixo mais próximo ao desenhar ou ajustar linhas. Suposições: vale também para setas, horizontal em empate. Soltar Shift libera mesmo com mouse parado. 64 testes comuns e 25 de janela passaram.
+
+0.5.0 — Exportar imagem no menu lateral, quatro escalas PNG e diálogo nativo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+quadro_grupos.rs — Calcula moldura, pivô, giro e escala a partir do início do gesto, incluindo transformação das curvas internas e pontas de linhas.
+
+0.5.1 — Escala uniforme, moldura orientada e giro de grupos com subgrupos. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.5.2 — quadro_linhas.rs reúne linhas e setas. Ajustado índice da borracha.

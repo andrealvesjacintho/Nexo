@@ -1,0 +1,23 @@
+/target
+/codigo/target/
+/logs/
+/builds/**/*.exe
+/builds/**/configuracao.json
+
+
+# Distribuição e dados locais ficam fora do Git.
+target/
+builds/
+logs/
+quadros/
+boards/
+backup*/
+*_backup*/
+*.nexo
+*.bak*
+*.exe
+*.dll
+*.msi
+*.pdb
+.preferencias.json
+nexo_config.ini

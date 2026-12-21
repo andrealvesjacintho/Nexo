@@ -1,0 +1,44 @@
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+interface_cores.rs — Cores HSV, HEX e opacidade. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: hsv, channels, disc, ink, set, sync, motion, remember, picker_drag, open_connection_color, open_picker, picker_char, apply_picker, picker_click, draw_picker, hsv_preserva_hex_e_recentes
+interface_componentes.rs — Tema e controles compartilhados. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: rgb, inside, area, corners, default, new, text, round, panel, dot
+interface_icones.rs — Ícones vetoriais locais. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: shapes, icon_box, icon, icon_grid_is_square_and_aligned
+interface_graficos.rs — Renderização Direct2D e apresentação DXGI. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: color, rect, new, editor, frame_handle, create, bind_target, set_dpi, logical_size, resize, begin, finish, fill, label, decode_bitmap, bitmap, outline, line
+
+0.3.2 · Rust 1.99.1, windows 0.62.2, pedido da Etapa 2 e código local.
+interface_cores.rs — preview_ink e draw_preview simulam cor sem persistir alterações canceladas
+
+0.3.3 — interface_componentes.rs: ferramenta Nota. interface_cores.rs: alvo de cor personalizada da nota com prévia e confirmação. Rust / Direct2D windows 0.62.2.
+
+0.3.4 — interface_componentes.rs e interface_cores.rs integram formas, prévia de preenchimento e borda. Fonte local, pedido da Etapa 4 e Cargo.lock.
+
+0.3.5 A — interface_icones.rs reúne os contornos da nuvem e da lateral. interface_componentes.rs preserva a ferramenta antiga apenas nos testes. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.6 A — Corrige a opacidade junto ao nó e adiciona ícones e dicas às cópias automáticas. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.6 B — Adiciona enquadramento animado e modo de concentração. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.6 C — Agrupamento, bloqueio, cópia e migração segura v6. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.7 D — Giz, logo, ICO multirresolução e captura comparativa. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.4.0 A — Retira formas e papel decorativo com proteção do legado. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 B — Integra os nove PNGs de icons2 e simplifica biblioteca, backup e barras. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 E — Adiciona caneta, marca-texto, borracha de traço inteiro e prévia de desenho. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 A — Ícones de desenho, tela cheia inicial e F11, posições por ícone, cores sem setinhas e painel único das notas. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 B — Barras compactas de pino e texto com transição de 180 ms e divisórias nas barras flutuantes. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.3 — Pino ligado de icons3, seis posições, confirmação ao clicar fora, transição senoidal e espaço uniforme na formatação. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.4 — Corrige botões com largura fracionária, compacta barras e limita brilho e opacidade. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Centralização pelo conteúdo, vetores sem novos pinos e espessura alinhada. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Pedido de ajuste da barra e salvamento. Caixa fixa nos dois estados. Trocar (transferir.png) substitui Salvando com transição de 180 ms e espera mínima de 550 ms desde a última alteração. Mantidos erros e avisos informativos. 64 testes comuns e 25 de janela passaram.
+
+0.5.0 — Exportar imagem no menu lateral, quatro escalas PNG e diálogo nativo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.5.2 — A borracha ocupa a vaga do preenchimento antigo.

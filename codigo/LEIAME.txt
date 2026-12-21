@@ -1,0 +1,22 @@
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+Cargo.toml — Declara pacote e dependências Rust. Texto / .toml. Fonte: projeto local e protocolo 1.0.
+Cargo.lock — Fixa a resolução exata das dependências. Texto / .lock. Fonte: projeto local e protocolo 1.0.
+
+Cargo.toml — versão 0.3.2 do pacote Rust, exibida no Sobre.
+Cargo.lock — acompanha a versão local sem atualizar dependências. Fonte: Cargo e protocolo D4.
+
+Cargo.toml e Cargo.lock — 0.3.3 com sha2 0.10.9 e tempfile em dependências de execução para preparar e validar pacotes. Fonte: Cargo e crates locais.
+
+0.3.4 — Cargo.toml e Cargo.lock atualizados sem novas dependências. Fonte local, pedido da Etapa 4 e Cargo.lock.
+
+0.3.5 A — Manifestos da 0.3.5 em desenvolvimento, sem dependências novas. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.5 B — 0.3.5 publicada a partir dos manifestos do Bloco A, sem dependências novas. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.7 D — Giz, logo, ICO multirresolução e captura comparativa. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.4.0 D — Adiciona associação opcional por usuário e preserva a biblioteca ao abrir arquivo externo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.5.0 — Exportar imagem no menu lateral, quatro escalas PNG e diálogo nativo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.5.1 — Escala uniforme, moldura orientada e giro de grupos com subgrupos. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
