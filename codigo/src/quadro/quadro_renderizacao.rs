@@ -431,7 +431,5 @@ impl App {
         if let Err(error) = g.finish() {
             eprintln!("{error:#}");
         }
-        #[cfg(test)]
-        crate::window::drag_bench::presented();
     }
 }

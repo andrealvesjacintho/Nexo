@@ -37,7 +37,7 @@ O primeiro script só verifica o ambiente. O segundo gera `codigo/target/release
 - Nos três pontos da lateral, **Associar arquivos .nexo** registra o caminho atual somente para seu usuário. Ao mover, refaça a associação. **Remover associação** desativa o registro do Nexo. Abrir um arquivo edita o original no local.
 - Sem INI, vale configuracao.json junto ao executável ou a biblioteca padrão em Documentos/Nexo/boards. A configuração antiga pode usar Documentos/Nexo/app/preferencias.json. Atualizar o executável não move quadros.
 - `codigo/` contém o aplicativo Rust nativo e a integração com Win32 e Direct2D. `.cargo/` configura o runtime estático. `recursos/` contém os ícones, a logo e o pino embutidos.
-- `scripts/` contém os comandos de compilação e distribuição. `testes/` reúne ensaios de janela. `documentos/` preserva referências históricas.
+- `scripts/` contém os comandos de compilação e distribuição. `documentos/` preserva referências históricas.
 - `builds/`, `logs/` e `codigo/target/` são locais. Guarde um backup dos quadros separadamente do repositório.
 
 ## Créditos

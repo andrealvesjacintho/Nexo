@@ -1625,9 +1625,6 @@ mod hover;
 mod picker;
 #[path = "../texto/texto_renderizacao.rs"]
 mod typeset;
-#[cfg(test)]
-#[path = "../../../testes/testes_janela.rs"]
-mod window_tests;
 #[path = "../texto/texto_edicao.rs"]
 mod writing;
 

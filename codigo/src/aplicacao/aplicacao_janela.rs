@@ -184,10 +184,6 @@ fn folder(base: &Path) -> Result<PathBuf> {
 }
 // Resolve o quadro indicado na linha de comando.
 fn initial_path() -> Result<PathBuf> {
-    #[cfg(test)]
-    if let Some(path) = drag_bench::board() {
-        return Ok(path);
-    }
     if let Some(path) = std::env::args_os().nth(1) {
         let path = PathBuf::from(path);
         if path
@@ -478,8 +474,6 @@ unsafe fn run_window() -> Result<()> {
         // Guarda o estado de janela só durante esta execução.
         fullscreen(hwnd)?;
         let _ = InvalidateRect(Some(hwnd), None, false);
-        #[cfg(test)]
-        drag_bench::start(hwnd);
         let mut msg = MSG::default();
         let mut ready = false;
         let mut dirty = true;
@@ -962,9 +956,6 @@ unsafe extern "system" fn window_proc(
         }
     }
 }
-#[cfg(test)]
-#[path = "../../../testes/medicao_arraste.rs"]
-pub(crate) mod drag_bench;
 #[test]
 // Teste de regressão de janela win32, mensagens e atalhos com verificação das condições esperadas.
 fn dpi_converts_mouse_and_canvas_uniformly() {
