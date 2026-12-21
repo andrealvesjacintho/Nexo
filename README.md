@@ -4,11 +4,16 @@
 
 Quadro infinito pessoal para Windows x64, em português brasileiro. Organize imagens, textos e notas, prenda pinos e conecte pistas com linhas ou barbante. Os quadros são arquivos SQLite com mídia incorporada e salvamento automático local.
 
-## Funções
+## <img src="recursos/icones/nexo.png" width="32" alt=""> O que dá para fazer
 
-- Quadro infinito com recorte, rotação, grupos e desenho à mão livre.
-- Texto formatado, notas, pinos e cordas.
-- Backup local e exportação em PNG.
+| | Ferramenta | Como usar |
+|---|---|---|
+| <img src="recursos/icones/selecionar.png" width="32" alt=""> | Quadro infinito | Cole imagens, recorte, agrupe, redimensione e gire os elementos. |
+| <img src="recursos/icones/nota.png" width="32" alt=""> | Notas e texto | Use notas simples, folhas pautadas e texto com formatação por trecho. |
+| <img src="recursos/icones/corda.png" width="32" alt=""> | Nexos | Conecte pinos com barbantes ou linhas. Para reposicionar um pino, escolha o último ícone do menu de posições e clique ou arraste no elemento. Volte à seleção com **V**. |
+| <img src="recursos/icones/nova_caneta.png" width="32" alt=""> | Desenho | Faça traços à mão livre, marque trechos e desenhe linhas e setas. |
+| <img src="recursos/icones/nuvem.png" width="32" alt=""> | Cópias locais | A nuvem indica que o Nexo salvou uma cópia antes de atualizar um quadro antigo. Os arquivos permanecem no computador. |
+| <img src="recursos/icones/exportar.png" width="32" alt=""> | Exportação | Salve a área ocupada do quadro em PNG, com quatro opções de resolução. |
 
 ## Usar sem instalar
 
@@ -37,8 +42,24 @@ O primeiro script só verifica o ambiente. O segundo gera `codigo/target/release
 - Nos três pontos da lateral, **Associar arquivos .nexo** registra o caminho atual somente para seu usuário. Ao mover, refaça a associação. **Remover associação** desativa o registro do Nexo. Abrir um arquivo edita o original no local.
 - Sem INI, vale configuracao.json junto ao executável ou a biblioteca padrão em Documentos/Nexo/boards. A configuração antiga pode usar Documentos/Nexo/app/preferencias.json. Atualizar o executável não move quadros.
 - `codigo/` contém o aplicativo Rust nativo e a integração com Win32 e Direct2D. `.cargo/` configura o runtime estático. `recursos/` contém os ícones, a logo e o pino embutidos.
-- `scripts/` contém os comandos de compilação e distribuição. `documentos/` preserva referências históricas.
+- `scripts/` contém os comandos de compilação e distribuição.
 - `builds/`, `logs/` e `codigo/target/` são locais. Guarde um backup dos quadros separadamente do repositório.
+
+## Histórico resumido
+
+| Versão | Principais mudanças |
+|---|---|
+| 0.1 | Quadro infinito, imagens, pinos, linhas, histórico de edição e salvamento local. |
+| 0.2 | Biblioteca, barbantes com física e conexões editáveis. |
+| 0.3 | Texto rico, notas, backup, rotação, grupos e edição portátil. As formas geométricas e o estilo decorativo de post-it saíram do editor. |
+| 0.4 | Ícones desenhados à mão, ferramentas de desenho, recorte e barras compactas. A opção livre do pino saiu do menu nessa série. |
+| 0.5 | Exportação PNG, transformação de grupos e retorno da posição livre do pino. |
+
+## Escopo
+
+O Nexo é um quadro pessoal e local para Windows. Ficam fora do escopo login, sincronização em nuvem, vídeo, áudio, PDF incorporado, cartões de link, pesquisa, guias de alinhamento, caneta inteligente e instalador.
+
+A integração opcional com o Discord Rich Presence está planejada para depois, com opção de desativar.
 
 ## Créditos
 

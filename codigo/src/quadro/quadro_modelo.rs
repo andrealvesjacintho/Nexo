@@ -174,6 +174,15 @@ fn zero_angle(value: &f64) -> bool {
     *value == 0.
 }
 impl Image {
+    // A ponta acompanha o referencial local mesmo com o elemento girado.
+    pub fn pin_uv(&self, world: Point) -> Point {
+        let offset = self.frame().unproject(world) - self.position;
+        Point::new(
+            (offset.x / self.size.x).clamp(0., 1.),
+            (offset.y / self.size.y).clamp(0., 1.),
+        )
+    }
+
     // Linhas, formas legadas e pinos livres permanecem no referencial original.
     pub fn rotatable(&self) -> bool {
         self.shape.is_none() && !self.loose()
@@ -1004,4 +1013,23 @@ fn limites041() {
     old.apply_crop(Crop::default());
     assert!(old.crop.is_none());
     assert!((old.position - orig.position).length() < 1e-8);
+}
+
+#[test]
+// Confere clique livre e limites em um elemento girado.
+fn pino_livre_girado() {
+    let mut board = Board::default();
+    let id = board.add_image(Point::new(80., 32.), Point::new(180., 120.));
+    board.toggle_pin(id);
+    let image = board.image_mut(id).unwrap();
+    image.rotation = 37.;
+    let target = image.frame().project(image.position + Point::new(45., 90.));
+    let uv = image.pin_uv(target);
+    assert!((uv - Point::new(0.25, 0.75)).length() < 1e-9);
+    let outside = image.frame().project(image.position + Point::new(-2., 130.));
+    assert_eq!(image.pin_uv(outside), Point::new(0., 1.));
+    let pin = image.pin.as_mut().unwrap();
+    pin.auto = false;
+    pin.offset = uv;
+    assert!((board.pin_position(id).unwrap() - target).length() < 1e-9);
 }

@@ -300,7 +300,7 @@ impl App {
         } else {
             (r.top - h - 6.).max(64.)
         };
-        let width = if self.popup == 1 { 256. } else { 296. };
+        let width = 296.;
         rect(
             ((r.left + r.right) / 2. - width / 2.)
                 .clamp(8., (self.view().x as f32 - width - 8.).max(8.)),
@@ -385,7 +385,9 @@ impl App {
             if let Some(Selection::Image(id)) = self.selection
                 && let Some(pin) = self.board().image(id).and_then(|i| i.pin.as_ref())
             {
-                let current = if pin.auto {
+                let current = if self.tool == Tool::Pin {
+                    POS.len()
+                } else if pin.auto {
                     5
                 } else {
                     POS[..5]
@@ -393,7 +395,7 @@ impl App {
                         .position(|&(a, b)| pin.offset == Point::new(a, b))
                         .unwrap_or(6)
                 };
-                for n in 0..POS.len() {
+                for n in 0..=POS.len() {
                     let cx = x + 28. + 40. * n as f32;
                     let cy = y + 27.;
                     let cell = rect(cx - 18., cy - 18., 36., 36.);
@@ -410,7 +412,7 @@ impl App {
                             || g.icon(cx, cy, 15, 0xffffff),
                         );
                     } else {
-                        g.icon(cx, cy, [9, 0][n - 4], 0xffffff);
+                        g.icon(cx, cy, [9, 0, 1][n - 4], 0xffffff);
                     }
                 }
             }
@@ -479,10 +481,18 @@ impl App {
                         return true;
                     }
                     let idx = if !cord && !loose && size > 0. {
-                        (((p.x - pr.left as f64 - 8.) / 40.) as usize).min(POS.len() - 1)
+                        (((p.x - pr.left as f64 - 8.) / 40.) as usize).min(POS.len())
                     } else {
                         ((y - 7.) / 30.) as usize
                     };
+                    // A última opção ativa o posicionamento livre sem mover a ponta antes do clique.
+                    if !cord && !loose && size > 0. && idx == POS.len() {
+                        self.tool_key(80);
+                        return true;
+                    }
+                    if !cord && self.tool == Tool::Pin {
+                        self.tool_key(86);
+                    }
                     let before = self.board().clone();
                     match self.selection {
                         Some(Selection::Cord(id)) => {

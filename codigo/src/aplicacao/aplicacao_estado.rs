@@ -166,6 +166,7 @@ pub struct App {
     pub path: PathBuf,
     message: Option<String>,
     displayed_status: String,
+    backup_cloud: bool,
     save_fade: Slide,
     last_save: Option<Instant>,
 }
@@ -270,6 +271,7 @@ impl App {
             path: PathBuf::new(),
             message: None,
             displayed_status: String::new(),
+            backup_cloud: false,
             save_fade: Slide::default(),
             last_save: None,
         };
@@ -315,6 +317,9 @@ impl App {
     fn persist(&mut self, assets: Assets) {
         self.displayed_status.clear();
         if self.storage.is_some() {
+            if self.last_save.is_none() {
+                self.backup_cloud = false;
+            }
             self.last_save = Some(Instant::now());
             if !self.save_fade.open {
                 self.save_fade.flip();
@@ -432,7 +437,7 @@ impl App {
         }
         // Agrupa gravações próximas sem reiniciar a animação a cada tecla.
         if let Some(at) = self.last_save
-            && at.elapsed().as_millis() >= 550
+            && at.elapsed().as_millis() >= if self.backup_cloud { 1800 } else { 550 }
             && self
                 .storage
                 .as_ref()
@@ -456,11 +461,15 @@ impl App {
         if let Some(db) = &self.storage
             && let Some(name) = db.take_backup()
         {
-            self.message = Some(if name.ends_with("cópia salva ao lado") {
-                name
-            } else {
-                format!("Cópia anterior à migração salva em {name}")
-            });
+            // A nuvem sinaliza a cópia local. Alertas de perda de conteúdo continuam explícitos.
+            self.backup_cloud = true;
+            self.last_save = Some(Instant::now());
+            if !self.save_fade.open {
+                self.save_fade.flip();
+            }
+            if name.ends_with("cópia salva ao lado") {
+                self.message = Some(name);
+            }
             return true;
         }
         let next = self.status_text();
@@ -926,7 +935,7 @@ impl App {
                 if self
                     .board()
                     .image(id)
-                    .is_some_and(|i| i.loose() && i.locked)
+                    .is_some_and(|i| i.locked)
                 {
                     return false;
                 }
@@ -961,13 +970,23 @@ impl App {
             .cloned()
         {
             if self.tool == Tool::Pin {
-                if i.shape.is_some_and(|s| s.kind == crate::model::Kind::Line) {
+                if i.locked || i.shape.is_some_and(|s| s.kind == crate::model::Kind::Line) {
                     return false;
                 }
-                let before = self.board().clone();
-                if i.pin.is_none() {
-                    self.editor.board.toggle_pin(i.id);
+                // Com a ferramenta Nexo, um clique reposiciona a ponta e o arraste refina.
+                if i.pin.is_some() {
+                    self.select_only(i.id);
+                    self.gesture = Some(Gesture::Adjust {
+                        before: self.board().clone(),
+                        id: i.id,
+                        pin: true,
+                        grab: Point::default(),
+                    });
+                    self.drag(p, false);
+                    return true;
                 }
+                let before = self.board().clone();
+                self.editor.board.toggle_pin(i.id);
                 self.select_only(i.id);
                 self.commit(before, Assets::new());
                 return false;
@@ -1108,15 +1127,12 @@ impl App {
             if pin {
                 let world = world - grab;
                 if let Some(i) = self.editor.board.image_mut(id) {
-                    let offset = i.frame().unproject(world) - i.position;
+                    let uv = i.pin_uv(world);
                     if i.loose() {
                         i.position = world - i.size / 2.;
                     } else if let Some(pin) = &mut i.pin {
                         pin.auto = false;
-                        pin.offset = Point::new(
-                            (offset.x / i.size.x).clamp(0., 1.),
-                            (offset.y / i.size.y).clamp(0., 1.),
-                        );
+                        pin.offset = uv;
                     }
                 }
             } else if let Some((a, b)) = self.endpoints(id) {

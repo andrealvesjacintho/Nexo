@@ -605,6 +605,7 @@ impl App {
                         self.selection = None;
                         self.displayed_status.clear();
                         self.last_save = None;
+                        self.backup_cloud = false;
                         self.save_fade = Slide::default();
                     }
                     Err(e) => {
@@ -996,7 +997,8 @@ impl App {
                 0xe1b387,
             );
         } else if self.save_fade.amount() > 0. {
-            g.chalk_alpha(408., 38., 10, 0xeeeeee, self.save_fade.amount() * 0.82);
+            let icon = if self.backup_cloud { 11 } else { 10 };
+            g.chalk_alpha(408., 38., icon, 0xeeeeee, self.save_fade.amount() * 0.82);
         }
     }
     // Desenha os diálogos sobre o conteúdo.
