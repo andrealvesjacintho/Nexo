@@ -1,7 +1,8 @@
 # Gera o ZIP só com a lista permitida. Não lê a biblioteca nem a configuração pessoal.
 $ErrorActionPreference = 'Stop'
 $raiz = Split-Path -Parent $PSScriptRoot
-$versao = (Get-Content -LiteralPath (Join-Path $raiz 'VERSAO.txt') -Raw).Trim()
+$versao = (cargo metadata --locked --no-deps --format-version 1 --manifest-path (Join-Path $raiz 'codigo/Cargo.toml') | ConvertFrom-Json).packages[0].version
+if ($LASTEXITCODE -or !$versao) {throw "Versão indisponível."}
 $release = Join-Path $raiz 'codigo/target/release'
 if ((Get-Content -LiteralPath (Join-Path $release 'versao.txt') -Raw).Trim() -ne $versao) {throw 'Execute compilar.ps1 primeiro.'}
 $destino = Join-Path $raiz 'builds'

@@ -2,7 +2,8 @@
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
-    $versao = (Get-Content VERSAO.txt -Raw).Trim()
+    $versao = (cargo metadata --locked --no-deps --format-version 1 --manifest-path codigo/Cargo.toml | ConvertFrom-Json).packages[0].version
+    if ($LASTEXITCODE -or !$versao) {throw "Versão indisponível."}
     if ((Get-Content codigo/target/release/versao.txt -Raw).Trim() -ne $versao) {throw 'Execute compilar.ps1 para esta versão.'}
     # Atualiza também o executável de entrada na raiz.
     Copy-Item -LiteralPath codigo/target/release/nexo.exe -Destination Nexo.exe

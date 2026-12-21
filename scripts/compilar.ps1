@@ -5,9 +5,8 @@ $flagsAnteriores = $env:CARGO_ENCODED_RUSTFLAGS
 try {
     # Usa o diretório do script para localizar .cargo e a versão, mesmo com espaços.
     [IO.Directory]::CreateDirectory((Join-Path $PWD.Path "logs")) | Out-Null
-    $versao = (Get-Content VERSAO.txt -Raw).Trim()
-    $pacote = (cargo metadata --locked --no-deps --format-version 1 --manifest-path codigo/Cargo.toml | ConvertFrom-Json).packages[0]
-    if ($LASTEXITCODE -or $pacote.version -ne $versao) {throw 'Versão divergente. Confira VERSAO.txt e Cargo.toml.'}
+    $versao = (cargo metadata --locked --no-deps --format-version 1 --manifest-path codigo/Cargo.toml | ConvertFrom-Json).packages[0].version
+    if ($LASTEXITCODE -or !$versao) {throw "Confira a versão em codigo/Cargo.toml."}
     # Mantém o runtime estático e omite diretórios locais, mesmo com espaços.
     $env:CARGO_ENCODED_RUSTFLAGS = @(
         '-C', 'target-feature=+crt-static', '-C', 'strip=symbols',

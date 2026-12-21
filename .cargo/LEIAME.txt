@@ -1,1 +1,0 @@
-config.toml — runtime MSVC estático para Windows x64. Fonte: Etapa 6 E e rustc.

@@ -1,6 +1,0 @@
-LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
-quadro_inspecao.rs — Inspeção de integridade de quadros. Rust 1.99.1, rusqlite 0.44.0. Fonte: código local e Cargo.lock. Funções: main
-medicao_cordas.rs — Medição de simulação de cordas. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: main
-texto_prototipo.rs — Experimento isolado de texto rico. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: range, prev, next, set_caret, selected_style, replace, insert, insert_str, erase, format, paragraph_start, paragraph_end, has_bullet, list, newline, seed, new, layout, hit, caret_position, draw, format_button, bold, italic, link, open_link, move_vertical, redraw, xy, clipboard_text, proc, run, main, edit_selection_unicode_and_style_ranges, list_continues_on_enter
-
-0.5.2 — Retirado comparador de armazenamento.

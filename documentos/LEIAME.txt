@@ -1,3 +1,0 @@
-LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
-ARQUITETURA.md — Decisões técnicas e resultados de testes. Texto / .md. Fonte: projeto local e protocolo 1.0.
-README.md — Instruções de uso e validação das prévias. Texto / .md. Fonte: projeto local e protocolo 1.0.

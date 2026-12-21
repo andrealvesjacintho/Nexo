@@ -1,2 +1,0 @@
-LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
-main.rs — Inicializa o Nexo e apresenta falhas de inicialização. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: main

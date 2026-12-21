@@ -1,14 +1,653 @@
-Nexo.exe — Abra este arquivo para executar o Nexo. Mantenha nexo_config.ini ao lado dele.
-LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+NEXO  |  0.5.2  |  Windows x64
+
+Extraia a pasta inteira e abra Nexo.exe. Mantenha nexo_config.ini ao lado dele.
+A versão de compilação vem de codigo/Cargo.toml. Os nomes antigos de arquivos nas notas históricas registram a estrutura de cada época.
+
+ÍNDICE
+[01] Raiz do projeto
+[02] .cargo
+[03] codigo
+[04] codigo/src
+[05] codigo/src/aplicacao
+[06] codigo/src/armazenamento
+[07] codigo/src/bin
+[08] codigo/src/conexoes
+[09] codigo/src/interface
+[10] codigo/src/quadro
+[11] codigo/src/texto
+[12] documentos
+[13] recursos
+[14] recursos/icones
+[15] recursos/logo
+[16] scripts
+[17] Histórico de versões e migrações
+
+[01] Raiz do projeto
+────────────────────────────────────────────────────────────
 .gitignore — Exclui produtos gerados do Git. Texto / . Fonte: projeto local e protocolo 1.0.
-CHANGELOG.txt — Histórico de versões e migrações. Texto / .txt. Fonte: projeto local e protocolo 1.0.
-VERSAO.txt — Versão para conferência com o manifesto. Texto / .txt. Fonte: projeto local e protocolo 1.0.
 rust-toolchain.toml — Fixa a versão do compilador para reprodução. Texto / .toml. Fonte: projeto local e protocolo 1.0.
 configuracao.json — Configuração modelo da biblioteca, sem caminho pessoal. Texto / .json. Fonte: projeto local e protocolo 1.0.
 
-VERSAO.txt — versão 0.3.2 para os scripts.
-CHANGELOG.txt — registro da Etapa 2.
 
 README.md — instalação portátil e compilação da Etapa 6. .cargo/config.toml seleciona CRT estático.
 
 README.md — Uso portátil, compilação, estrutura e créditos da versão 0.5.2.
+
+[02] .cargo
+────────────────────────────────────────────────────────────
+config.toml — runtime MSVC estático para Windows x64. Fonte: Etapa 6 E e rustc.
+
+[03] codigo
+────────────────────────────────────────────────────────────
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+Cargo.toml — Declara pacote e dependências Rust. Texto / .toml. Fonte: projeto local e protocolo 1.0.
+Cargo.lock — Fixa a resolução exata das dependências. Texto / .lock. Fonte: projeto local e protocolo 1.0.
+
+Cargo.toml — versão 0.3.2 do pacote Rust, exibida no Sobre.
+Cargo.lock — acompanha a versão local sem atualizar dependências. Fonte: Cargo e protocolo D4.
+
+Cargo.toml e Cargo.lock — 0.3.3 com sha2 0.10.9 e tempfile em dependências de execução para preparar e validar pacotes. Fonte: Cargo e crates locais.
+
+0.3.4 — Cargo.toml e Cargo.lock atualizados sem novas dependências. Fonte local, pedido da Etapa 4 e Cargo.lock.
+
+0.3.5 A — Manifestos da 0.3.5 em desenvolvimento, sem dependências novas. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.5 B — 0.3.5 publicada a partir dos manifestos do Bloco A, sem dependências novas. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.7 D — Giz, logo, ICO multirresolução e captura comparativa. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.4.0 D — Adiciona associação opcional por usuário e preserva a biblioteca ao abrir arquivo externo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.5.0 — Exportar imagem no menu lateral, quatro escalas PNG e diálogo nativo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.5.1 — Escala uniforme, moldura orientada e giro de grupos com subgrupos. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+[04] codigo/src
+────────────────────────────────────────────────────────────
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+main.rs — Inicializa o Nexo e apresenta falhas de inicialização. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: main
+
+[05] codigo/src/aplicacao
+────────────────────────────────────────────────────────────
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+aplicacao_estado.rs — Estado e gestos do quadro. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: hit, segment_distance, open, view, screen, world, board, state, persist, save_view, flush, commit, error, status_text, moving, dragging, frame, status_changed, image_bounds, pin_at, endpoints, sidebar, controls, bounds, select_only, tool_key, start_pan, selection_bytes, local_copy, select_group, insert_fragment, duplicate, start_left, move_cursor, drag, finish_gesture, cancel_gesture, leave_cursor, zoom, import, undo, redo, delete, escape, recentre, path_for_new
+aplicacao_janela.rs — Janela Win32, mensagens e atalhos. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: dpi_value, logical, physical_point, client_cursor, folder, initial_path, open_dialog, change, editing, copy_selection, paste, switch, new_board, browse, run, run_window, window_proc, dpi_converts_mouse_and_canvas_uniformly
+aplicacao_biblioteca.rs — Biblioteca local e diálogos. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: new, include, settings_path, read_settings, write_settings, new, name, named, preview, poll_delay, busy, home, modal, should_quit, pick_cover, refresh, upload_all, load_async, request_open, request_quit, transition, after_close, paste_selection, import_async, poll_library, cols, card_box, scroll, menu_box, link_prompt, size_prompt, prompt, create, rename, input_char, submit, operation, cover, dialog_box, nav_click, cover_reset, draw_top, overlay, draw_library, safe_board_names
+
+aplicacao_janela.rs — folder lê pasta_quadros via serde_json 1.0.154. window_proc abre Sobre com F1 e usa a versão Cargo para evitar divergência. Fonte: protocolo D4 e L4, APIs Win32 já usadas no projeto.
+
+0.3.2 · Rust 1.99.1, windows 0.62.2, pedido da Etapa 2 e código local.
+aplicacao_estado.rs — exibe o aviso de backup e chama a prévia no desenho
+aplicacao_janela.rs — fullscreen guarda WINDOWPLACEMENT e estilos e restaura o monitor. AltGr não aciona atalhos Ctrl
+aplicacao_biblioteca.rs — remove o botão redundante e conclui a edição na transição
+
+0.3.3 — aplicacao_estado.rs: gestos de texto e largura, nota N e desenho. aplicacao_janela.rs: diálogo de arquivo Windows e atalho N. aplicacao_biblioteca.rs: tarefas em segundo plano, importação e conflitos. aplicacao_backup.rs: menu, progresso, cancelar e escolhas. Rust / Win32 windows 0.62.2, fonte: código local e pedido da Etapa 3.
+
+0.3.4 — aplicacao_estado.rs e aplicacao_janela.rs integram gestos, ferramentas e teclas R/O/L/A. Fonte local, pedido da Etapa 4 e Cargo.lock.
+
+0.3.5 A — aplicacao_backup.rs lista e confirma ações sobre cópias. aplicacao_biblioteca.rs filtra a grade. Estado e janela mantêm L/A e removem R/O. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.5 B — aplicacao_estado.rs trata giro, encaixe, histórico, seleção e alças. aplicacao_janela.rs reage a Shift. aplicacao_biblioteca.rs orienta miniaturas. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.6 A — Corrige a opacidade junto ao nó e adiciona ícones e dicas às cópias automáticas. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.6 B — Adiciona enquadramento animado e modo de concentração. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.6 C — Agrupamento, bloqueio, cópia e migração segura v6. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.7 D — Giz, logo, ICO multirresolução e captura comparativa. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.8 E — Portátil com INI, runtime e SQLite embutidos, scripts e restauração em PC novo. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.4.0 A — Retira formas e papel decorativo com proteção do legado. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 B — Integra os nove PNGs de icons2 e simplifica biblioteca, backup e barras. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 C — Mostra notas e linhas nas miniaturas e escala fontes pelo canto. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 D — Adiciona associação opcional por usuário e preserva a biblioteca ao abrir arquivo externo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 E — Adiciona caneta, marca-texto, borracha de traço inteiro e prévia de desenho. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 F — Recorte reversível por oito alças com pinos, giro, miniatura e histórico. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 A — Ícones de desenho, tela cheia inicial e F11, posições por ícone, cores sem setinhas e painel único das notas. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 B — Barras compactas de pino e texto com transição de 180 ms e divisórias nas barras flutuantes. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.3 — Pino ligado de icons3, seis posições, confirmação ao clicar fora, transição senoidal e espaço uniforme na formatação. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Centralização pelo conteúdo, vetores sem novos pinos e espessura alinhada. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Cabeçalho da biblioteca conforme pedido e captura. Suposições: altura 100, controles 16 unidades abaixo, granulação da lateral, cartões inalterados. Ajustados cliques e painel de backup. 64 testes comuns e 24 de janela passaram. Sem mudança no formato.
+
+0.4.5 — Pedido de ajuste da barra e salvamento. Caixa fixa nos dois estados. Trocar (transferir.png) substitui Salvando com transição de 180 ms e espera mínima de 550 ms desde a última alteração. Mantidos erros e avisos informativos. 64 testes comuns e 25 de janela passaram.
+
+0.4.5 — A pedido do usuário, indicador de salvamento usa ....PNG (menu_pontos.png) com a mesma transição. Check e indicador_salvamento passaram.
+
+0.4.5 — A pedido do usuário, Shift trava a ponta móvel no eixo mais próximo ao desenhar ou ajustar linhas. Suposições: vale também para setas, horizontal em empate. Soltar Shift libera mesmo com mouse parado. 64 testes comuns e 25 de janela passaram.
+
+0.5.0 — Exportar imagem no menu lateral, quatro escalas PNG e diálogo nativo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.5.1 — Escala uniforme, moldura orientada e giro de grupos com subgrupos. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.5.1 — Correção local solicitada após a tag. Alt + arrastar duplica livremente. Só Shift restringe ao eixo e reage mesmo com mouse parado. Separada a regra de redimensionamento de textos e notas. 66 testes comuns e 28 de janela passaram.
+
+0.5.1 — Ajuste local solicitado após a tag. Notas simples e folhas escalam fontes por trecho usando a média geométrica das escalas horizontal e vertical do gesto. 66 testes comuns e 29 de janela passaram.
+
+0.5.2 — O módulo lines aponta para quadro_linhas.rs.
+
+[06] codigo/src/armazenamento
+────────────────────────────────────────────────────────────
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+midia_imagens.rs — Decodificação de imagens via WIC. Rust 1.99.1, rusqlite 0.44.0. Fonte: código local e Cargo.lock. Funções: decode, upload, spawn
+armazenamento_sqlite.rs — Persistência transacional e recuperação SQLite. Rust 1.99.1, rusqlite 0.44.0. Fonte: código local e Cargo.lock. Funções: default, open, load, save, checkpoint, consolidate, acquire, drop, open, save, status, request_checkpoint, flush, worker, state_and_chunked_media_roundtrip_single_file, committed_wal_is_recoverable_before_checkpoint, write_then_exit_without_destructors, recovers_document_and_media_after_process_exits_without_cleanup, retry_after_interrupted_write, future_file_is_preserved, valid_existing, preview, customize, operate, move_new, library_preserves_cover_and_prevents_overwrite, legado_v1_e_conexoes_v2
+
+0.3.2 · Rust 1.99.1, windows 0.62.2, pedido da Etapa 2 e código local.
+armazenamento_sqlite.rs — save cria a cópia SQLite sem sobrescrever destinos e take_backup entrega o aviso. backup_migracao verifica conteúdo e colisão com rusqlite 0.44.0
+
+0.3.3 — armazenamento_sqlite.rs: esquema 4, compatibilidade e snapshot de migração v2/v3. armazenamento_backup.rs: ZIP64, SHA-256, validação, cópias locais e troca de arquivo, com rusqlite 0.44.0, zip 9.10.0, sha2 0.10.9 (MIT OU Apache-2.0) e tempfile 3.27.0. Fontes: código local, manifesto Cargo e pedido.
+
+0.3.4 — armazenamento_sqlite.rs usa formato 5 sob demanda, com cópia protegida por migração. Fonte local, pedido da Etapa 4 e Cargo.lock.
+
+0.3.5 A — armazenamento_backup.rs reconhece cópias, lê metadados e restaura com verificação e troca protegida. ZIP da grade. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.5 B — armazenamento_sqlite.rs testa zero em quadro antigo e ângulo após salvar e reabrir. Mesmo formato. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.6 C — Agrupamento, bloqueio, cópia e migração segura v6. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.4.0 A — Retira formas e papel decorativo com proteção do legado. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 B — Integra os nove PNGs de icons2 e simplifica biblioteca, backup e barras. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 E — Adiciona caneta, marca-texto, borracha de traço inteiro e prévia de desenho. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 F — Recorte reversível por oito alças com pinos, giro, miniatura e histórico. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Centralização pelo conteúdo, vetores sem novos pinos e espessura alinhada. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.5.1 — Escala uniforme, moldura orientada e giro de grupos com subgrupos. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+[07] codigo/src/bin
+────────────────────────────────────────────────────────────
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+quadro_inspecao.rs — Inspeção de integridade de quadros. Rust 1.99.1, rusqlite 0.44.0. Fonte: código local e Cargo.lock. Funções: main
+medicao_cordas.rs — Medição de simulação de cordas. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: main
+texto_prototipo.rs — Experimento isolado de texto rico. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: range, prev, next, set_caret, selected_style, replace, insert, insert_str, erase, format, paragraph_start, paragraph_end, has_bullet, list, newline, seed, new, layout, hit, caret_position, draw, format_button, bold, italic, link, open_link, move_vertical, redraw, xy, clipboard_text, proc, run, main, edit_selection_unicode_and_style_ranges, list_continues_on_enter
+
+0.5.2 — Retirado comparador de armazenamento.
+
+[08] codigo/src/conexoes
+────────────────────────────────────────────────────────────
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+nexo_conexoes.rs — Ancoragem, estilos e edição das cordas. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: curve_segments, fill_path, curve, anchors, tinted_pin, path_points, cord_at, draw_connections, bar, popup_rect, draw_styles, set_style, update_style, style_click, control_moves_midpoint
+corda_fisica.rs — Simulação do barbante em passos fixos. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: detail, sag, rest, new, anchor, sample, step, inertia_sleep_and_wake, interpolation_keeps_ends_and_responds_before_next_step, sudden_reversal_has_no_sharp_fold
+corda_textura.rs — Fibras procedurais sem textura externa. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: tile, fiber, sync_ropes, animate, texture_has_transparent_edges
+corda_transparencia.rs — Transparência radial das cordas. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: opacity, clear, advance, begin, update_hover, smooth_radius_and_fade
+
+0.3.4 — corda_transparencia.rs calcula área e raio, nexo_conexoes.rs compartilha a posição da barra com figuras. Fonte local, pedido da Etapa 4 e Cargo.lock.
+
+0.3.5 A — corda_transparencia.rs dispensa a condição do antigo menu de formas. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.5 B — corda_transparencia.rs avalia distância em coordenadas locais. nexo_conexoes.rs posiciona a barra fora da área girada. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.6 A — Corrige a opacidade junto ao nó e adiciona ícones e dicas às cópias automáticas. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.6 C — Agrupamento, bloqueio, cópia e migração segura v6. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.4.0 B — Integra os nove PNGs de icons2 e simplifica biblioteca, backup e barras. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 A — Ícones de desenho, tela cheia inicial e F11, posições por ícone, cores sem setinhas e painel único das notas. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 B — Barras compactas de pino e texto com transição de 180 ms e divisórias nas barras flutuantes. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.3 — Pino ligado de icons3, seis posições, confirmação ao clicar fora, transição senoidal e espaço uniforme na formatação. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.4 — Corrige botões com largura fracionária, compacta barras e limita brilho e opacidade. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Centralização pelo conteúdo, vetores sem novos pinos e espessura alinhada. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Ajuste visual local conforme captura do usuário. Botão de posição usa nexo.png. Menu inalterado. Check e barras042 passaram.
+
+0.5.2 — Posições do pino guardam apenas coordenadas.
+
+[09] codigo/src/interface
+────────────────────────────────────────────────────────────
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+interface_cores.rs — Cores HSV, HEX e opacidade. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: hsv, channels, disc, ink, set, sync, motion, remember, picker_drag, open_connection_color, open_picker, picker_char, apply_picker, picker_click, draw_picker, hsv_preserva_hex_e_recentes
+interface_componentes.rs — Tema e controles compartilhados. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: rgb, inside, area, corners, default, new, text, round, panel, dot
+interface_icones.rs — Ícones vetoriais locais. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: shapes, icon_box, icon, icon_grid_is_square_and_aligned
+interface_graficos.rs — Renderização Direct2D e apresentação DXGI. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: color, rect, new, editor, frame_handle, create, bind_target, set_dpi, logical_size, resize, begin, finish, fill, label, decode_bitmap, bitmap, outline, line
+
+0.3.2 · Rust 1.99.1, windows 0.62.2, pedido da Etapa 2 e código local.
+interface_cores.rs — preview_ink e draw_preview simulam cor sem persistir alterações canceladas
+
+0.3.3 — interface_componentes.rs: ferramenta Nota. interface_cores.rs: alvo de cor personalizada da nota com prévia e confirmação. Rust / Direct2D windows 0.62.2.
+
+0.3.4 — interface_componentes.rs e interface_cores.rs integram formas, prévia de preenchimento e borda. Fonte local, pedido da Etapa 4 e Cargo.lock.
+
+0.3.5 A — interface_icones.rs reúne os contornos da nuvem e da lateral. interface_componentes.rs preserva a ferramenta antiga apenas nos testes. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.6 A — Corrige a opacidade junto ao nó e adiciona ícones e dicas às cópias automáticas. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.6 B — Adiciona enquadramento animado e modo de concentração. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.6 C — Agrupamento, bloqueio, cópia e migração segura v6. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.7 D — Giz, logo, ICO multirresolução e captura comparativa. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.4.0 A — Retira formas e papel decorativo com proteção do legado. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 B — Integra os nove PNGs de icons2 e simplifica biblioteca, backup e barras. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 E — Adiciona caneta, marca-texto, borracha de traço inteiro e prévia de desenho. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 A — Ícones de desenho, tela cheia inicial e F11, posições por ícone, cores sem setinhas e painel único das notas. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 B — Barras compactas de pino e texto com transição de 180 ms e divisórias nas barras flutuantes. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.3 — Pino ligado de icons3, seis posições, confirmação ao clicar fora, transição senoidal e espaço uniforme na formatação. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.4 — Corrige botões com largura fracionária, compacta barras e limita brilho e opacidade. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Centralização pelo conteúdo, vetores sem novos pinos e espessura alinhada. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Pedido de ajuste da barra e salvamento. Caixa fixa nos dois estados. Trocar (transferir.png) substitui Salvando com transição de 180 ms e espera mínima de 550 ms desde a última alteração. Mantidos erros e avisos informativos. 64 testes comuns e 25 de janela passaram.
+
+0.5.0 — Exportar imagem no menu lateral, quatro escalas PNG e diálogo nativo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.5.2 — A borracha ocupa a vaga do preenchimento antigo.
+
+[10] codigo/src/quadro
+────────────────────────────────────────────────────────────
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+quadro_camera.rs — Transformações de zoom e posição. Rust 1.99.1, serde 1.0.229. Fonte: código local e Cargo.lock. Funções: length, add, sub, mul, div, default, screen, world, pan, zoom_at, recenter, near, roundtrip_and_pan_at_large_coordinates, zoom_preserves_cursor_even_at_limits, at_limit_no_drift
+quadro_modelo.rs — Entidades e histórico de edição. Rust 1.99.1, serde 1.0.229. Fonte: código local e Cargo.lock. Funções: opaque, default, loose, add_text, validate, image, image_mut, pin_position, knot, anchor, add_pin, allocate, add_image, toggle_pin, connect, relink, delete_image, delete_cord, new, commit, undo, redo, pins_connections_and_undo, no_identifier_reuse_after_undo, stroke_pressure_roundtrips, relink_rejects_loops_and_duplicates_atomically, drag_is_one_action, top, pin_red, line_red, neck_offset, default, auto_and_loose_pin, pin_geometry_at_all_zooms_and_edges
+quadro_renderizacao.rs — Desenho das camadas do quadro. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: draw
+quadro_transferencia.rs — Intercâmbio com a área de transferência Win32. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: drop_paths, read_text, selection_format, write_selection, rich_format, write_text, write_data, drop, read, external_text, read_open, read_global, dib_to_bmp, dib_offset_accounts_for_masks, v5_duplicate_masks_arent_pixels, recognizes_web_url_and_preserves_unicode_and_newlines
+quadro_copia.rs — Cópia de seleção com remapeamento de IDs. Rust 1.99.1, serde 1.0.229. Fonte: código local e Cargo.lock. Funções: media_ids, read_chunk, capture, origin, encode, decode, prepare, append, sample, single_with_and_without_pin, group_internal_only_preserves_order_and_is_one_edit, other_board_reuses_only_equal_media_and_survives_reopen
+
+0.3.2 · Rust 1.99.1, windows 0.62.2, pedido da Etapa 2 e código local.
+quadro_transferencia.rs — prioriza texto Unicode sobre HTML e RTF e bloqueia acesso real em testes
+
+0.3.3 — quadro_copia.rs: cabeçalho de seleção v3 para notas e caixas dinâmicas. quadro_renderizacao.rs: caixa de arraste, alças laterais, barra de nota e ferramenta N. Rust / Direct2D, windows 0.62.2.
+
+0.3.4 — quadro_linhas.rs cria e desenha formas e linhas, quadro_modelo.rs valida, quadro_copia.rs transporta seleção v4, quadro_renderizacao.rs exibe alças e ferramentas. Fonte local, pedido da Etapa 4 e Cargo.lock.
+
+0.3.5 A — quadro_linhas.rs — suporte a formas legado, sem ferramenta de criação. Linhas e setas ativas. quadro_renderizacao.rs usa a barra de nove posições. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.5 B — quadro_modelo.rs define Frame, projeção, eixos de separação e âncoras. quadro_renderizacao.rs desenha o giro e o indicador. quadro_linhas.rs testa pontos locais. quadro_copia.rs verifica a cópia do ângulo. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.6 B — Adiciona enquadramento animado e modo de concentração. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.6 C — Agrupamento, bloqueio, cópia e migração segura v6. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.7 D — Giz, logo, ICO multirresolução e captura comparativa. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.4.0 A — Retira formas e papel decorativo com proteção do legado. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 B — Integra os nove PNGs de icons2 e simplifica biblioteca, backup e barras. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 C — Mostra notas e linhas nas miniaturas e escala fontes pelo canto. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 D — Adiciona associação opcional por usuário e preserva a biblioteca ao abrir arquivo externo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 E — Adiciona caneta, marca-texto, borracha de traço inteiro e prévia de desenho. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 F — Recorte reversível por oito alças com pinos, giro, miniatura e histórico. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 A — Ícones de desenho, tela cheia inicial e F11, posições por ícone, cores sem setinhas e painel único das notas. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 B — Barras compactas de pino e texto com transição de 180 ms e divisórias nas barras flutuantes. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Centralização pelo conteúdo, vetores sem novos pinos e espessura alinhada. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — A pedido do usuário, Shift trava a ponta móvel no eixo mais próximo ao desenhar ou ajustar linhas. Suposições: vale também para setas, horizontal em empate. Soltar Shift libera mesmo com mouse parado. 64 testes comuns e 25 de janela passaram.
+
+0.5.0 — Exportar imagem no menu lateral, quatro escalas PNG e diálogo nativo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+quadro_grupos.rs — Calcula moldura, pivô, giro e escala a partir do início do gesto, incluindo transformação das curvas internas e pontas de linhas.
+
+0.5.1 — Escala uniforme, moldura orientada e giro de grupos com subgrupos. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.5.2 — quadro_linhas.rs reúne linhas e setas. Ajustado índice da borracha.
+
+[11] codigo/src/texto
+────────────────────────────────────────────────────────────
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+texto_documento.rs — Trechos, listas e índices UTF-16. Rust 1.99.1, serde 1.0.229. Fonte: código local e Cargo.lock. Funções: default, new, valid, range, prev, next, set_caret, selected_style, replace, insert, insert_str, erase, format, paragraph_start, paragraph_end, unpack, pack, prefix, list, newline, web_url, unicode_e_listas, limites_de_trechos, transferencia_e_historico
+texto_edicao.rs — Cursor, seleção e edição de texto. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: fonts_missing, insert_rich, finish_edit, editing, selecting, create_text, begin_edit, edit_layout, ime_point, reveal, text_scroll, point_index, extend_text, text_click, update_doc, update_box, mark, apply_link, selected_text, paste_inline, cut_inline, type_unit, edit_key
+texto_renderizacao.rs — Layout DirectWrite e substituição de fontes. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: rgba, simulate_missing, new, refresh, clear, prune, resolve, layout, build, caret, locate, limit, refresh_fonts, check_fonts, draw_text_box
+texto_formatacao.rs — Barra de formatação e busca de fontes. Rust 1.99.1, windows 0.62.2 ou biblioteca padrão. Fonte: código local e Cargo.lock. Funções: buttons, filtered, select_font, search_char, search_key, toolbar_click, format_action, draw_toolbar
+
+0.3.2 · Rust 1.99.1, windows 0.62.2, pedido da Etapa 2 e código local.
+texto_documento.rs — indicador opcional de justificação para compatibilidade
+texto_edicao.rs — finish_edit, history_text e checkpoint_text separam histórico local e histórico do quadro
+texto_formatacao.rs — posiciona a barra e desenha os quatro alinhamentos
+texto_renderizacao.rs — aplica justificação via DirectWrite
+0.3.3 A — texto_documento.rs registra modo de tamanho; texto_renderizacao.rs mede com DirectWrite e margem reduzida; texto_edicao.rs ajusta geometria a cada alteração e desfaz por sessão. Fonte: pedido da Etapa 3 e windows 0.62.2.
+texto_notas.rs — nota simples e papel, textura BGRA procedural compartilhada, paleta e editor rico. Rust/Direct2D windows 0.62.2, fonte: código local e pedido B, sem recursos externos.
+
+0.3.3 — texto_notas.rs: superfície irregular com corpo contínuo, sombra e textura procedural, sem arquivo externo. texto_documento.rs e texto_edicao.rs preservam os estilos durante edição e cópia. Fonte: código local, DirectWrite/Direct2D e pedido.
+
+0.3.4 — texto_notas.rs gera Post-it e folha por código, texto_renderizacao.rs alinha a pauta, texto_edicao.rs aplica margem e histórico. Estilo 2 preservado, 3 para caderno. Fonte local, pedido da Etapa 4 e Cargo.lock.
+
+0.3.5 A — texto_edicao.rs usa a nova altura da barra lateral. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.5 B — texto_edicao.rs trata cliques, IME e crescimento. texto_renderizacao.rs recorta o conteúdo girado. texto_formatacao.rs mantém a barra horizontal. texto_notas.rs compensa a luz e a pauta. Fontes locais, pedido da Etapa 5 e Cargo.lock.
+
+0.3.6 B — Adiciona enquadramento animado e modo de concentração. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.3.6 C — Agrupamento, bloqueio, cópia e migração segura v6. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.4.0 A — Retira formas e papel decorativo com proteção do legado. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.0 B — Integra os nove PNGs de icons2 e simplifica biblioteca, backup e barras. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 E — Adiciona caneta, marca-texto, borracha de traço inteiro e prévia de desenho. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 F — Recorte reversível por oito alças com pinos, giro, miniatura e histórico. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 A — Ícones de desenho, tela cheia inicial e F11, posições por ícone, cores sem setinhas e painel único das notas. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.2 B — Barras compactas de pino e texto com transição de 180 ms e divisórias nas barras flutuantes. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.3 — Pino ligado de icons3, seis posições, confirmação ao clicar fora, transição senoidal e espaço uniforme na formatação. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.4 — Corrige botões com largura fracionária, compacta barras e limita brilho e opacidade. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.5 — Pedido de ajuste da barra e salvamento. Caixa fixa nos dois estados. Trocar (transferir.png) substitui Salvando com transição de 180 ms e espera mínima de 550 ms desde a última alteração. Mantidos erros e avisos informativos. 64 testes comuns e 25 de janela passaram.
+
+[12] documentos
+────────────────────────────────────────────────────────────
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+ARQUITETURA.md — Decisões técnicas e resultados de testes. Texto / .md. Fonte: projeto local e protocolo 1.0.
+README.md — Instruções de uso e validação das prévias. Texto / .md. Fonte: projeto local e protocolo 1.0.
+
+[13] recursos
+────────────────────────────────────────────────────────────
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+nexo_pino.png — Pino PNG fornecido pelo usuário, para manter o visual aprovado. PNG do usuário. Fonte: projeto local e protocolo 1.0.
+
+0.3.7 — PNGs de autoria ou escolha do usuário. Originais copiados sem alterações de Pictures/Midia/Nexo/icons e Pictures/Crafts/Nexo. Alfa 0–255 em todos.
+selecionar.PNG -> selecionar.png -> seleção
+mover.PNG -> mover.png -> mão
+nexo.PNG -> nexo.png -> Nexo
+corda.PNG -> corda.png -> corda
+voltar.PNG -> voltar.png -> biblioteca
+crtlz.PNG -> crtlz.png -> desfazer (esquerda)
+crtly.PNG -> crtly.png -> refazer (direita)
+mais.PNG -> mais.png -> mais e zoom +
+menos.PNG -> menos.png -> menos e zoom -
+centralizar.PNG -> centralizar.png -> recentralizar
+....PNG -> menu_pontos.png -> menu
+núvem.PNG -> nuvem.png -> backup
+nota.PNG -> nota.png -> nota
+texto.PNG -> texto.png -> texto
+linha.PNG -> linha.png -> linha
+seta.PNG -> seta.png -> seta
+X.PNG -> x.png -> fechar e excluir
+confirmar.PNG -> confirmar.png -> confirmação da exportação
+NexoLogo.png -> logo/nexo.png -> biblioteca e fonte de nexo.ico (16, 24, 32, 48, 256 px).
+
+0.4.0 — icons2 de autoria ou escolha do usuário. Alfa pintado pela interface.
+adicionar.PNG -> adicionar.png -> Como novo
+exportar.PNG -> exportar.png -> Exportar backup
+importar.PNG -> importar.png -> Importar backup
+seleção off.PNG -> selecao_off.png -> Desligar / pino desativado
+transferir.PNG -> transferir.png -> Substituir original e trocar estilo
+
+icons3 | embutido | uso 0.4.2
+borracha.PNG | borracha.png | E
+marca texto.PNG | marca_texto.png | Shift+B
+nova caneta.PNG | nova_caneta.png | B
+
+0.5.2 — Retirados caneta antiga, seleção antiga, seta de expansão e preenchimento sem uso.
+
+[14] recursos/icones
+────────────────────────────────────────────────────────────
+PNGs fornecidos pelo usuário na Etapa 6, de sua autoria ou escolha. Máscaras de alfa.
+selecionar.PNG -> selecionar.png -> seleção
+mover.PNG -> mover.png -> mão
+nexo.PNG -> nexo.png -> Nexo
+corda.PNG -> corda.png -> corda
+voltar.PNG -> voltar.png -> biblioteca
+crtlz.PNG -> crtlz.png -> desfazer (esquerda)
+crtly.PNG -> crtly.png -> refazer (direita)
+mais.PNG -> mais.png -> mais e zoom +
+menos.PNG -> menos.png -> menos e zoom -
+centralizar.PNG -> centralizar.png -> recentralizar
+....PNG -> menu_pontos.png -> menu
+núvem.PNG -> nuvem.png -> backup
+nota.PNG -> nota.png -> nota
+texto.PNG -> texto.png -> texto
+linha.PNG -> linha.png -> linha
+seta.PNG -> seta.png -> seta
+X.PNG -> x.png -> fechar e excluir
+confirmar.PNG -> confirmar.png -> confirmação da exportação
+
+0.4.0 — icons2 de autoria ou escolha do usuário. Alfa pintado pela interface.
+adicionar.PNG -> adicionar.png -> Como novo
+exportar.PNG -> exportar.png -> Exportar backup
+importar.PNG -> importar.png -> Importar backup
+seleção off.PNG -> selecao_off.png -> Desligar / pino desativado
+transferir.PNG -> transferir.png -> Substituir original e trocar estilo
+
+0.4.1 E — Adiciona caneta, marca-texto, borracha de traço inteiro e prévia de desenho. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+icons3 | embutido | uso 0.4.2
+borracha.PNG | borracha.png | E
+marca texto.PNG | marca_texto.png | Shift+B
+nova caneta.PNG | nova_caneta.png | B
+
+0.4.3 | seleção_on.png de icons3 | selecao_on_3.png | Nexo ligado. Substitui selecao_on.png.
+
+0.4.5 — A pedido do usuário, indicador de salvamento usa ....PNG (menu_pontos.png) com a mesma transição. Check e indicador_salvamento passaram.
+
+0.5.2 — Retirados caneta antiga, seleção antiga, seta de expansão e preenchimento sem uso.
+
+[15] recursos/logo
+────────────────────────────────────────────────────────────
+NexoLogo.png de autoria ou escolha do usuário, cópia em nexo.png. ICO gerado por System.Drawing em interpolação bicúbica de alta qualidade e vinculado pelo RC do Windows SDK.
+
+[16] scripts
+────────────────────────────────────────────────────────────
+LEIAME.txt — texto UTF-8, índice local do protocolo 1.0 para orientar manutenção.
+compilar.ps1 — Compila com Cargo.lock e registra a saída. PowerShell / Windows. Fonte: projeto local e protocolo 1.0.
+empacotar.ps1 — Publica a versão compilada com configuração relativa. PowerShell / Windows. Fonte: projeto local e protocolo 1.0.
+
+preparar_ambiente.ps1 verifica Git, Rust, SDK e MSVC. empacotar_portatil.ps1 cria ZIP apenas com o executável, INI, instruções e quadros vazia. Fonte: PowerShell 7 e System.IO.Compression.
+
+0.3.8 E — Portátil com INI, runtime e SQLite embutidos, scripts e restauração em PC novo. Fonte local, pedido da Etapa 6 e Cargo.lock.
+
+0.4.0 D — Adiciona associação opcional por usuário e preserva a biblioteca ao abrir arquivo externo. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.4.1 F — Recorte reversível por oito alças com pinos, giro, miniatura e histórico. Fonte: solicitação 0.4 e implementações Rust/Win32 locais.
+
+0.5.2 — compilar.ps1 remove símbolos e remapeia caminhos. empacotar.ps1 publica Nexo.exe e empacotar_portatil.ps1 gera builds/Nexo-portatil.zip com quatro entradas.
+
+[17] Histórico de versões e migrações
+────────────────────────────────────────────────────────────
+0.1.0 — Primeiro MVP nativo do quadro local.
+- Adicionado: Câmera, imagens, pinos, linhas, histórico e SQLite
+- Alterado: Persistência definida após comparação com ZIP64
+- Corrigido: Recuperação e leitura de bitmap revisadas na transição seguinte
+- NÃO feito: Biblioteca e barbante ficaram para o MVP 2
+- Problemas conhecidos: Limitações de mídia da primeira prévia
+- Fontes usadas: d2e24fa a fbf0434
+
+0.2.0 — Biblioteca e ligações editáveis.
+- Adicionado: Capas, grade, seleção múltipla, curvas e barbante físico
+- Alterado: Formatos 1 e 2 compatíveis na leitura
+- Corrigido: Mídia após renomear e seleção após colar
+- NÃO feito: Texto ainda em protótipo
+- Problemas conhecidos: Fluidez do arraste em revisão
+- Fontes usadas: c81b002 a 85136d4
+
+0.2.1 — Estável aprovada.
+- Adicionado: Transparência radial
+- Alterado: Atualização da física e DPI
+- Corrigido: Ancoragem do pino e cadência do arraste
+- NÃO feito: Texto aguardava MVP 3A
+- Problemas conhecidos: Cópia não preservava todas as propriedades
+- Fontes usadas: 1ee1ce6 a a47f54c
+
+0.3.0 — Prévias do MVP 3A, blocos 1 a 3.
+- Adicionado: Cópia entre quadros, seletor de cores e edição rica
+- Alterado: Formato 3 para texto
+- Corrigido: Propriedades da seleção e eixo de Alt + arraste
+- NÃO feito: Notas e formas aguardam autorização
+- Problemas conhecidos: Teste de clipboard, IME e migração sem backup automático
+- Fontes usadas: 4681abc, 61ac538 e f0104b4
+
+0.3.1 — Etapa 1 de organização e portabilidade.
+- Adicionado: Guias, scripts, configuração de quadros e Sobre via F1
+- Alterado: Estrutura, referências de módulos e nomes conforme mapa
+- Corrigido: Caminhos de recursos e testes após git mv
+- NÃO feito: Sem mudanças no editor nem migração dos quadros, reservadas a outras etapas
+- Problemas conhecidos: Testes legados que usam a área de transferência não devem ser executados
+- Fontes usadas: protocolo 1.0 e arquivos do repositório
+
+Mapa de 0.3.1
+src/main.rs → codigo/src/main.rs
+Cargo.toml → codigo/Cargo.toml
+Cargo.lock → codigo/Cargo.lock
+assets/pin_PNG64.png → recursos/nexo_pino.png
+ARQUITETURA.md → documentos/ARQUITETURA.md
+README.md → documentos/README.md
+src/app.rs → codigo/src/aplicacao/aplicacao_estado.rs
+src/window.rs → codigo/src/aplicacao/aplicacao_janela.rs
+src/library.rs → codigo/src/aplicacao/aplicacao_biblioteca.rs
+src/camera.rs → codigo/src/quadro/quadro_camera.rs
+src/model.rs → codigo/src/quadro/quadro_modelo.rs
+src/render.rs → codigo/src/quadro/quadro_renderizacao.rs
+src/clipboard.rs → codigo/src/quadro/quadro_transferencia.rs
+src/transfer.rs → codigo/src/quadro/quadro_copia.rs
+src/connections.rs → codigo/src/conexoes/nexo_conexoes.rs
+src/rope.rs → codigo/src/conexoes/corda_fisica.rs
+src/fibers.rs → codigo/src/conexoes/corda_textura.rs
+src/hover.rs → codigo/src/conexoes/corda_transparencia.rs
+src/rich.rs → codigo/src/texto/texto_documento.rs
+src/writing.rs → codigo/src/texto/texto_edicao.rs
+src/typeset.rs → codigo/src/texto/texto_renderizacao.rs
+src/format_bar.rs → codigo/src/texto/texto_formatacao.rs
+src/picker.rs → codigo/src/interface/interface_cores.rs
+src/ui.rs → codigo/src/interface/interface_componentes.rs
+src/icons.rs → codigo/src/interface/interface_icones.rs
+src/graphics.rs → codigo/src/interface/interface_graficos.rs
+src/media.rs → codigo/src/armazenamento/midia_imagens.rs
+src/storage.rs → codigo/src/armazenamento/armazenamento_sqlite.rs
+src/bin/inspect_board.rs → codigo/src/bin/quadro_inspecao.rs
+src/bin/rope_bench.rs → codigo/src/bin/medicao_cordas.rs
+src/bin/storage_bench.rs → codigo/src/bin/medicao_armazenamento.rs
+src/bin/text_prototype.rs → codigo/src/bin/texto_prototipo.rs
+src/window_tests.rs → testes/testes_janela.rs
+src/drag_bench.rs → testes/medicao_arraste.rs
+tests/capture.ps1 → testes/teste_captura.ps1
+tests/drop_smoke.ps1 → testes/teste_arrastar_soltar.ps1
+tests/smoke.ps1 → testes/teste_integracao.ps1
+tests/text_smoke.ps1 → testes/teste_texto.ps1
+
+Validação 0.3.1 concluída em 20/12/2026. Comentários de módulos e funções em português, revisão de caminhos, índices e scripts. 47 testes ativos passaram, 11 ignorados. Compilação e pacote em caminho alternativo. Quadro de teste reaberto com as duas alterações e integridade SQLite confirmada. Tags v0.3.0-bloco1 e v0.3.0-bloco2 verificadas antes da exclusão dos dois executáveis. Estável e prévia do Bloco 3 movidas. Nenhum quadro pessoal alterado.
+
+0.3.2 — Etapa 2 concluída
+O editor mantém o salvamento automático por alteração. Ctrl+Z e Ctrl+Y percorrem a sessão. Esc ou saída da edição agrupa o resultado em uma ação do quadro.
+- Adicionado: tela cheia no monitor atual por F11, justificação e backup anterior à migração. VACUUM INTO copia inclusive transações confirmadas no WAL. A cópia fica ao lado do quadro, com nome.v2.bak.nexo ou sufixo numerado em caso de colisão. A falha ao copiar impede a migração. O aviso aparece após a confirmação.
+- Alterado: barra acompanha a caixa, com ícones de alinhamento. O seletor simula a cor no desenho até Aplicar ou Cancelar. Os dois menus usavam a mesma variável e só o lateral permanece. Colagem de texto externo usa Unicode simples. Trechos internos preservam estilos.
+- Corrigido: a exceção anterior era do SetDataObject do script PowerShell ao restaurar a área de transferência. Não há evidência sobre o conteúdo original. Os testes agora trabalham em memória e bloqueiam leitura e publicação reais na compilação de testes. Somente cópia ou recorte explícitos substituem conteúdo no Windows.
+- Validação: 48 testes regulares e 13 opcionais passaram. Dos 11 ignorados na etapa anterior, dez exigem janela, arquivos de ensaio ou medição (renomeação, biblioteca, conexões, Alt, texto, fontes, legado, desempenho de texto, desempenho de janela e arraste). O 11º é o auxiliar de interrupção abrupta invocado pelo teste de recuperação e não deve rodar sozinho. Novos testes opcionais de sessão, transferência e teclado. F11 restaurou posição, dimensões e estado maximizado em 96 e 120 DPI.
+- NÃO feito: teste com teclado físico. O ensaio usou o layout Windows ABNT2 00010416 com ToUnicodeEx e entrada no editor. Resultado á ã â à ü ç e AltGr+Q igual a /. Sem manipular o clipboard real nos testes. Etapa 3 aguarda autorização.
+- Problemas conhecidos: a prévia 0.3.0 do Bloco 3 continua em anterior junto da 0.3.1 até autorização para excluir. Não houve alteração do estável.
+- Fontes usadas: pedido da Etapa 2, código e logs locais, windows 0.62.2 (Win32, DirectWrite, ToUnicodeEx), rusqlite 0.44.0 e SQLite incorporado.
+
+0.3.3 — Etapa 3, texto de tamanho dinâmico, notas e backup local
+- Adicionado: caixa automática por clique, largura fixa por arraste ou alças laterais, altura medida por DirectWrite. Caixa vazia criada pelo usuário é descartada sem ação de desfazer. Placeholder cinza claro. Notas simples ou papel com textura procedural compartilhada, sombra, paleta e HEX. N cria nota em edição. Backup local pela nuvem na biblioteca, ZIP com manifesto v1, data UTC em segundos Unix, SHA-256 e tamanho por quadro, barreiras contra caminhos inválidos, verificação de integridade e cancelamento antes de publicar. Importação valida todos os arquivos antes de escolher colisões; substituição guarda snapshot do local.
+- Alterado: .nexo formato 4 para notas e textos dinâmicos, formato anterior é lido e preservado; a migração cria uma cópia v2.bak.nexo ou v3.bak.nexo, numerada se necessário. Seleções novas usam cabeçalho interno 3. A largura e altura de caixas antigas são mantidas.
+- Corrigido: alças de texto, restauração do gesto, teste de Alt+arraste com geometria dinâmica e emendas do papel na renderização.
+- Validação: 49 testes regulares, 13 testes de janela (um teste de coordenadas antigas foi corrigido e passou na repetição), benchmark 500 notas a 10%, 5,294 ms de mediana, zero solicitações de redesenho em repouso. Medição anterior ao pequeno ajuste visual das bordas. Build release recompilado e hash conferido após ajuste. Testes de backup em tempfile incluem ambos, substituir com cópia local, manter, ignorar, cancelar, ZIP inválido e hash incorreto. Captura em quadro de ensaio.
+- NÃO feito: escala proporcional de fontes pelas alças dos cantos. As alças redimensionam a caixa e conservam o tamanho da fonte. Formas, linhas, setas, rotação, atalhos adicionais e MVP 3B fora do escopo. Não há identificador global de quadros no formato atual, então colisões são por nome de arquivo (IDs de elementos são locais). Nenhum quadro pessoal tocado nesta etapa. Nenhuma sincronização automática.
+- Problemas conhecidos: exportação cancela entre blocos e etapas, aguardando a conclusão do snapshot SQLite corrente; o arquivo definitivo só é publicado depois da verificação. Pacote existente não é sobrescrito. Arquivos anteriores guardados até autorização individual de exclusão.
+- Fontes usadas: pedido Etapa 3, Rust 1.99.1, Win32 / Direct2D / DirectWrite em windows 0.62.2, rusqlite 0.44.0, zip 9.10.0, sha2 0.10.9, tempfile 3.27.0. Textura de autoria local em código, sem imagem ou licença externa.
+
+0.3.4 — Etapa 4 concluída
+- A. Simples, Post-it e Folha de caderno. Post-it substitui papel sem apagar o texto. Paleta com seis cores clássicas e tons adicionais, HEX, superfícies procedurais reutilizadas, sombra e pauta. A perfuração revela o fundo do quadro.
+- B. Efeito animado no elemento superior para imagens, notas e texto inclusive em edição. Pinos e trechos internos a 25%, transição de 12 px. Raio local de 80 px. A máscara visual não altera a seleção.
+- C. Retângulo, quadrado, círculo, elipse, triângulo, losango, três polígonos e estrela. Linha contínua ou tracejada, pontas e alças independentes das cordas. Atalhos R/O/L/A e Shift para proporção. Fundo e traço com cor, alfa e espessura de traço. Integração com cópia, histórico, Nexo e salvamento.
+- Compatibilidade. Formato SQLite 5 para folha e vetores, com cópia .vN.bak.nexo antes de atualizar um documento anterior, sufixo numérico se existir. Seleção v4 para esses conteúdos. Leitura de formatos anteriores preservada.
+- Validação. 51 testes regulares e 15 de janela aprovados. Medianas a 10% em release na RTX 3060 — 500 notas mistas 5,329 ms/quadro e 1.000 formas 5,999 ms/quadro. Dois ensaios sem redesenho pendente em repouso. Dois prints em quadros sintéticos. Nenhum quadro pessoal usado.
+- NÃO feito por escopo. Rotação, texto em formas, escala da fonte pelas alças e MVP 3B. Nenhuma dependência ou imagem externa adicionada.
+
+0.3.5 — Etapa 5, Bloco A concluído
+- Removidos botão, menu e atalhos R/O das formas. quadro_formas.rs — formas em modo legado, sem ferramenta de criação. Leitura, desenho, seleção e persistência preservados. Linhas e setas continuam com L/A.
+- Biblioteca com menu de nuvem e Cópias automáticas paginadas. Grade sem miniaturas das cópias. Nome, data local, versão SQLite, restauração em novo quadro, substituição confirmada com cópia prévia e exclusão confirmada. Exportar e importar continuam disponíveis.
+- Ícones de nuvem, nota, texto, corda, linha e seta em contorno na mesma grade Direct2D. Conferidos controles laterais, superiores e da biblioteca.
+- O Bloco A foi registrado em 55e74b6. Fechamento e publicação após o Bloco B.
+
+0.3.5 — Etapa 5 concluída, Bloco B
+- Adicionado giro de imagens, textos e três estilos de nota por uma alça circular. Ângulo junto ao ponteiro, Shift em passos de 15°. A moldura, alças e redimensionamento usam os eixos locais.
+- Alterado clique, seleção por área, máscara da transparência e miniaturas para acompanhar a orientação. A âncora gira e o pino fica em pé. A edição DirectWrite, o cursor e a posição do IME acompanham o texto. Luz das sombras fixa na tela.
+- Preservado o campo rotation em graus no .nexo, com zero na ausência do campo. Sem nova versão de esquema ou migração por giro. Desfazer agrupa o gesto. Cópia, duplicação, Alt e colagem entre quadros mantêm o ângulo.
+- Validação em bibliotecas temporárias. 55 testes regulares e 18 de janela passaram. Mediana de 8,109 ms por quadro com 500 elementos girados a 10%. Nenhum quadro pessoal usado. Versão 0.3.4 preservada em builds/anterior, estável inalterado.
+- NÃO feito por escopo — rotação múltipla ou de formas legadas, linhas, setas, cordas e pinos livres.
+
+0.3.6 A — Corrige a opacidade junto ao nó e adiciona ícones e dicas às cópias automáticas
+
+0.3.6 B — Adiciona enquadramento animado e modo de concentração
+
+0.3.6 C — Agrupamento, bloqueio, cópia e migração segura v6
+
+0.3.7 D — Giz, logo, ICO multirresolução e captura comparativa
+
+0.3.8 E — Portátil com INI, runtime e SQLite embutidos, scripts e restauração em PC novo
+
+0.3.8 — Envio privado e compilação verificada no clone limpo, com teste de janela e SQLite. ZIP local para Release manual.
+
+0.4.0 A — Retira formas e papel decorativo com proteção do legado. Estado atual: 1 quadro ativo e 1 backup em Documentos/Nexo/boards, nenhum com formas na inspeção somente leitura. Removidos retângulo, quadrado, círculo, elipse, triângulo, losango, pentágono, hexágono, octógono e estrela, geração de vértices, preenchimento e controles, Tool::Shape, textura procedural com faixa adesiva e gradiente, caminhos vetoriais 0–15 substituídos. Mantidos pintura da folha e polígono da ponta das setas. Nenhuma dependência ou módulo integral sem uso identificado. bench_formas retirado com as figuras, formas_etapa4, foco_etapa4, vetores_sentido_e_proporcao e medições de notas adaptados aos tipos mantidos. Suposições: estilo 2 vira 1, folha 3. Formas conhecidas são removidas na abertura com cordas órfãs e backup protegido v7, avisando no quadro. Linhas sem preenchimento usam v7. Apenas visualizar não migra. cargo check limpo, legado040 e duas janelas etapa4 passaram. Próximo B.
+
+0.4.0 B — Integra os nove PNGs de icons2 e simplifica biblioteca, backup e barras. Estado atual: biblioteca e menu testados em janela, dicas da lateral apenas tecla após 600 ms. Sem título adicional, confirmações por símbolo e HEX no seletor. Removidos contornos vetoriais de backup substituídos. Suposições: seleção on/off controla pino, adicionar restaura como novo, transferir substitui e troca estilo, preencher abre seletor. Ícones reservados: caneta para E. Sem arte fornecida para listas, alinhamento, cadeado, marca-texto e borracha. Mapa completo em recursos/LEIAME.txt. Próximo C.
+
+0.4.0 C — Mostra notas e linhas nas miniaturas e escala fontes pelo canto. Estado atual: mini040 e escala040 passaram, incluindo giro e desfazer em uma ação. Cada miniatura é recalculada em memória ao listar, preservando capas e emojis personalizados. Grupos mostram seus membros. Suposições: arredondar o tamanho de cada trecho no intervalo já aceito de 1–2048, com base no início do gesto. Notas mantêm tamanho da fonte. Próximo D e captura única após release.
+
+0.4.0 D — Adiciona associação opcional por usuário e preserva a biblioteca ao abrir arquivo externo. Estado atual: 61 testes regulares e 20 janelas OK, release, print 1 na biblioteca sintética e tag v0.4.0. Suposições: nova janela por abertura, sem reutilizar instância. Em um quadro, lateral > três pontos > Associar arquivos .nexo ou Remover associação. Somente ação explícita escreve em HKCU/Software/Classes, usa ícone embutido, caminho atual entre aspas e não toca em UserChoice. Se necessário Abrir com > Nexo > Sempre. Refazer ao mover. Testados argumentos e abertura direta com INI isolado. Não foi feita associação real porque depende de escolha do usuário. Próximo E. Enviar pelo Git sem Release.
+
+0.4.1 E — Adiciona caneta, marca-texto, borracha de traço inteiro e prévia de desenho. Estado atual: v0.4.0 enviada em 8ae02e7. Desenho implementado e testes desenho041 e mini040 passaram. Suposições: B, Shift+B, E. Cor, espessura e opacidade próprias por ferramenta na sessão, 0,18 de suavização interna, pontos relativos à caixa, pressão 1,0. Gestos de borracha agrupam os acertos numa ação e respeitam bloqueios. Caneta fornecida agora ativa, marca-texto e borracha com contorno local. Sem dados de mesa pelo escopo. Formato 8 com backup antes da primeira migração. Uma medição otimizada, 500 traços, zoom 10%, mediana 5,323 ms por quadro. Próximo F, sem repetir a medição.
+
+0.4.1 F — Recorte reversível por oito alças com pinos, giro, miniatura e histórico. Estado atual: blocos A–F concluídos. Duplo clique com V, Shift preserva a proporção inicial, Enter ou confirmar aplica, Esc ou X cancela. Suposições: retângulo normalizado sobre a mídia integral, limites na caixa local. Novo duplo clique permite reexpandir. Formato 8 e backup de migração compartilhados com desenhos. limites041 e recorte041 conferiram giro, cancelamento, ancoragem, bytes, desfazer, duplicação, cópia, miniatura e reabertura. Barra se ajusta à altura disponível. Registro não foi alterado para teste. Suíte 0.4.1: 62 regulares e 22 de janela, sem avisos. O único ensaio do portátil foi feito em C:/Temp com espaço e acento, desenho e preferência, fechar, reabrir, acrescentar pino, quick_check OK. Nenhuma entrada nova nos caminhos de Nexo em AppData e Registro verificados. Diretório temporário removido. Print 2 anterior à correção, com dois desvios no gesto automatizado. Após reproduzir, restringimos WM_MOUSEMOVE a amostras com MK_LBUTTON e eliminamos consulta paralela da posição real ao traçar. Simulador ajustado. cargo check, amostras041 e desenho041 passaram. Recompilação corretiva necessária e ZIP regenerado sem repetir benchmark nem ensaio portátil. Com o executável final a repetição sem print gravou os sete traços com 101,32,5,5,2,2,2 pontos exatos e a foto recortada. ZIP com executável conferido byte a byte por SHA256. Hash do ZIP BACB50D888DBED4C888A00EBAD0E65BDA54E626FD619AF8D73043EC7A7620D72. Rastreabilidade pelo commit da tag v0.4.1 e master no GitHub privado. Sem Release conforme pedido. Próximo passo: aguardar avaliação e novas instruções.
+
+0.4.2 A — Ícones de desenho, tela cheia inicial e F11, posições por ícone, cores sem setinhas e painel único das notas. Suposições: círculo para tinta, quadrado arredondado para fundo. Seta diagonal girada nas quatro direções, centralizar para Centro, seleção tracejada para Borda automática, mover para Livre (arrastar). Grade de notas altera prévia, confirmar aplica. Ícones reservados: seleção_on.png de icons3 como selecao_on_3.png, caneta antiga e seta_pra_baixo fora de uso. Formato v8 inalterado. Check e foco_etapa4 passaram. Pendentes barras e validação final no B.
+
+0.4.2 B — Barras compactas de pino e texto com transição de 180 ms e divisórias nas barras flutuantes. Suposições: pino 88 a 288 unidades lógicas, botão de mira abre posições, mais oferece ativar ou desativar. Adicionar expande e menos recolhe. Cada edição começa compacta. Em janela estreita os extras ocupam outra linha. A animação termina sem timer permanente. A e B concluídos. Validação cargo check, barras042, 63 testes regulares e 23 de janela passaram. Seis medições de desempenho fora do escopo, auxiliar de recuperação indireto. Compilação otimizada única. Quadro isolado iniciado por arquivo em 1920 × 1080 a 96 DPI, F11 e painel único com seis estados. Sem alterações de formato, exportação, ZIP ou Release conforme pedido. Versão anterior preservada. Referência Git master e v0.4.2. Aguardar avaliação.
+
+0.4.3 — Pino ligado de icons3, seis posições, confirmação ao clicar fora, transição senoidal e espaço uniforme na formatação. Suposições: atualização local incremental sobre 0.4.2. seleção_on.png tem SHA-256 idêntico a selecao_on_3.png e agora indica ligado. Removido apenas o botão Livre. Espaço de 12 unidades entre grupos. Clicar fora aplica cores válidas, tamanho, link, nome e emoji. X, Cancelar e Esc descartam. Criar e excluir exigem confirmação. Sem mudanças no formato v8, ZIP ou publicação. Check, 63 testes comuns e 23 de janela, incluindo aplicar cor fora e desfazer.
+
+0.4.4 — Corrige botões com largura fracionária, compacta barras e limita brilho e opacidade. Suposições: retirar confirmações do texto e seletor de cor, manter ações destrutivas protegidas. Clicar fora aplica. Sem exclusão em menus de pinos e cordas. Delete preservado, alternância do pino pelo indicador e Endireitar linha mantidos. 64 testes comuns e 23 de janela passaram, inclusive limites044 e barras042. Sem alteração de formato, publicação ou ZIP.
+
+0.4.5 — Centralização pelo conteúdo, vetores sem novos pinos e espessura alinhada. Suposições: botão e Ctrl+0 preservam a escala quando cabe, reduzem se necessário e usam origem só em quadro vazio. Setas e linhas sem barra de pino nem criação por P. Conexões antigas preservadas para não perder dados. Sem migração. Revisão sem exclusão: assets, tests e src/bin vazios na raiz, src contém apenas bin. target/storage-bench referenciada pelo medidor. 64 testes comuns e 24 de janela passaram. Versão local, sem publicação.
+
+0.4.5 — Ajuste visual local conforme captura do usuário. Botão de posição usa nexo.png. Menu inalterado. Check e barras042 passaram.
+
+0.4.5 — Cabeçalho da biblioteca conforme pedido e captura. Suposições: altura 100, controles 16 unidades abaixo, granulação da lateral, cartões inalterados. Ajustados cliques e painel de backup. 64 testes comuns e 24 de janela passaram. Sem mudança no formato.
+
+0.4.5 — Pedido de ajuste da barra e salvamento. Caixa fixa nos dois estados. Trocar (transferir.png) substitui Salvando com transição de 180 ms e espera mínima de 550 ms desde a última alteração. Mantidos erros e avisos informativos. 64 testes comuns e 25 de janela passaram.
+
+0.4.5 — A pedido do usuário, indicador de salvamento usa ....PNG (menu_pontos.png) com a mesma transição. Check e indicador_salvamento passaram.
+
+0.4.5 — A pedido do usuário, Shift trava a ponta móvel no eixo mais próximo ao desenhar ou ajustar linhas. Suposições: vale também para setas, horizontal em empate. Soltar Shift libera mesmo com mouse parado. 64 testes comuns e 25 de janela passaram.
+
+0.5.0 — Exportar imagem no menu lateral, quatro escalas PNG e diálogo nativo. exportacao_png.rs usa o renderizador do quadro Direct2D em contexto próprio, origem do conteúdo e margem preta de 24 px por lado, escala 2 dividida por 1, 2, 3 ou 4, originais incorporados, cordas em repouso e sem seleção nem hover. Faixas com até 64 MiB (mínimo de uma linha), blocos de até 4096 incluindo sobreposição de 32 px. WIC sequencial, progresso, cancelamento, temporário na pasta de destino e publicação sem sobrescrever. Suposições: estimativa indicativa de 0,7 byte por pixel, reserva conservadora de 5 bytes por pixel mais 1 MiB, recusa nomes existentes. Sem mudança no SQLite v8. Não implementados JPG, PDF, ZIP ou publicação por escopo. 66 testes regulares e 26 de janela passaram. png050 compara pixel a pixel texto e nota em bloco único e blocos de 128 px, zero diferenças. Ressalva: após a primeira comparação mista falhar, foi mantida medição separada em misto050, sem exigir igualdade nessa cena. Em imagem com giro e recorte, texto, nota, desenho, pinos e barbante, 58 pixels diferiram em canais de cor por provável precisão do Direct2D. Não há garantia de identidade geral para tamanhos de bloco distintos. Medição isolada de teste local em quadro esparso de aproximadamente 20.000 × 12.000, Inteira, 15,45 s e 130,3 MiB de pico de memória residente do processo, sem VRAM. Tag v0.5.0 local.
+
+0.5.1 — Escala uniforme, moldura orientada e giro de grupos com subgrupos. Suposições: Ctrl+G preserva grupos internos completos, Ctrl+Shift+G desfaz um nível. Shift aproxima de 15°. Fontes arredondadas entre 1 e 2048. Desenhos usam pontos normalizados e transformação da caixa. Pinos verticais e espessura das conexões fixos. Um membro bloqueado impede a transformação coletiva. Formato 9 apenas para ângulo coletivo ou hierarquia, com backup anterior pelo mecanismo SQLite existente. Pilha de IDs e ângulos remapeada na cópia, serde_json float_roundtrip para coordenadas. Testes grupos051 e grupos06 em bibliotecas temporárias, quatro quartos de volta, dez giros, escala girada, desfazer exato, duplicação, cópia, reabertura e leitura do backup v8. 66 testes regulares e 27 com janela passaram. Print em quadro sintético. Sem medição por escopo. Tag local v0.5.1, sem envio ou Release.
+
+0.5.1 — Correção local solicitada após a tag. Alt + arrastar duplica livremente. Só Shift restringe ao eixo e reage mesmo com mouse parado. Separada a regra de redimensionamento de textos e notas. 66 testes comuns e 28 de janela passaram.
+
+0.5.1 — Ajuste local solicitado após a tag. Notas simples e folhas escalam fontes por trecho usando a média geométrica das escalas horizontal e vertical do gesto. 66 testes comuns e 29 de janela passaram.
+
+0.5.2 — Mapa de renomeação
+codigo/src/quadro/quadro_formas.rs → codigo/src/quadro/quadro_linhas.rs (linhas e setas). Módulo forms → lines e teste formas_etapa4 → linhas_etapa4.
+
+0.5.2 A — Revisão local. Removidos comparador ZIP64, quatro artes e rótulos internos sem uso. SQLite v9 intacto, inclusive pressão por ponto. ZIP e SHA-256 são necessários para backups.
+Escopo final — Quadro nativo, imagens, textos, notas simples e folhas pautadas, desenho, linhas, setas, Nexos, grupos, backup e PNG. Fora do escopo estão formas geométricas, notas semirrealistas e post-it decorativo, posição Livre, armazenamento ZIP64, WebView, Tauri, vídeo, áudio, PDF incorporado, cartão de link, pesquisa, guias de alinhamento, caneta inteligente e instalador.
+
+0.5.2 B — README em português, revisão de privacidade e separação do histórico original.
+
+0.5.2 C — Executável Nexo.exe com símbolos removidos, caminhos remapeados e Nexo-portatil.zip sem dados do usuário. Versão no F1.
