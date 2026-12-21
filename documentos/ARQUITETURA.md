@@ -1,4 +1,4 @@
-> Registro histórico até a prévia 0.3.0. Para caminhos e comandos atuais, consulte ../GUIA_GERAL.txt. Não execute os ensaios antigos de área de transferência.
+> Registro histórico até a prévia 0.3.0. Para caminhos e comandos atuais, consulte ../README.md. Não execute os ensaios antigos de área de transferência.
 
 # Nexo — decisões de implementação até o MVP 2
 

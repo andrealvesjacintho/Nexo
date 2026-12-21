@@ -12,7 +12,7 @@ Quadro infinito pessoal para Windows x64, em português brasileiro. Organize ima
 
 ## Usar sem instalar
 
-1. Baixe **Nexo-portatil.zip** pelo link fornecido pelo autor. Para gerar o pacote localmente, siga a seção de compilação. O ZIP de código-fonte do GitHub exige compilação.
+1. Baixe o ZIP do repositório pelo botão **Code → Download ZIP**. O executável está na raiz.
 2. Extraia a pasta inteira em um local gravável e abra **Nexo.exe**. Mantenha **nexo_config.ini** junto dele.
 3. Para transferir tudo, feche o aplicativo e copie a pasta **quadros** inteira, inclusive preferências. Para atualizar, extraia a nova versão em outra pasta e restaure a cópia ali.
 
@@ -21,8 +21,8 @@ Quadro infinito pessoal para Windows x64, em português brasileiro. Organize ima
 Use Windows x64, PowerShell 7, Git, Visual Studio Build Tools com Desenvolvimento para desktop com C++ (MSVC x64 e Windows SDK), rustup e Rust 1.99.1 MSVC. Com esses programas instalados e autenticação no GitHub, execute no PowerShell. A primeira compilação precisa de acesso às dependências.
 
 ```powershell
-git clone https://github.com/andrealvesjacintho/Nexo-0.5.2.git
-Set-Location Nexo-0.5.2
+git clone https://github.com/andrealvesjacintho/Nexo.git
+Set-Location Nexo
 rustup toolchain install 1.99.1-x86_64-pc-windows-msvc --profile minimal
 ./scripts/preparar_ambiente.ps1
 ./scripts/compilar.ps1
@@ -37,7 +37,7 @@ O primeiro script só verifica o ambiente. O segundo gera `codigo/target/release
 - Nos três pontos da lateral, **Associar arquivos .nexo** registra o caminho atual somente para seu usuário. Ao mover, refaça a associação. **Remover associação** desativa o registro do Nexo. Abrir um arquivo edita o original no local.
 - Sem INI, vale configuracao.json junto ao executável ou a biblioteca padrão em Documentos/Nexo/boards. A configuração antiga pode usar Documentos/Nexo/app/preferencias.json. Atualizar o executável não move quadros.
 - `codigo/` contém o aplicativo Rust nativo e a integração com Win32 e Direct2D. `.cargo/` configura o runtime estático. `recursos/` contém os ícones, a logo e o pino embutidos.
-- `scripts/` contém os comandos de compilação e distribuição. `testes/` reúne ensaios de janela. `documentos/` preserva referências históricas. `GUIA_GERAL.txt` é o guia de continuidade do projeto.
+- `scripts/` contém os comandos de compilação e distribuição. `testes/` reúne ensaios de janela. `documentos/` preserva referências históricas.
 - `builds/`, `logs/` e `codigo/target/` são locais. Guarde um backup dos quadros separadamente do repositório.
 
 ## Créditos
