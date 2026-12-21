@@ -4,16 +4,16 @@
 
 Quadro infinito pessoal para Windows x64, em português brasileiro. Organize imagens, textos e notas, prenda pinos e conecte pistas com linhas ou barbante. Os quadros são arquivos SQLite com mídia incorporada e salvamento automático local.
 
-## <img src="recursos/icones/nexo.png" width="32" alt=""> O que dá para fazer
+## <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nexo_branco.png"><img src="recursos/icones/nexo.png" width="32" alt=""></picture> O que dá para fazer
 
 | | Ferramenta | Como usar |
 |---|---|---|
-| <img src="recursos/icones/selecionar.png" width="32" alt=""> | Quadro infinito | Cole imagens, recorte, agrupe, redimensione e gire os elementos. |
-| <img src="recursos/icones/nota.png" width="32" alt=""> | Notas e texto | Use notas simples, folhas pautadas e texto com formatação por trecho. |
-| <img src="recursos/icones/corda.png" width="32" alt=""> | Nexos | Conecte pinos com barbantes ou linhas. Para reposicionar um pino, escolha o último ícone do menu de posições e clique ou arraste no elemento. Volte à seleção com **V**. |
-| <img src="recursos/icones/nova_caneta.png" width="32" alt=""> | Desenho | Faça traços à mão livre, marque trechos e desenhe linhas e setas. |
-| <img src="recursos/icones/nuvem.png" width="32" alt=""> | Cópias locais | A nuvem indica que o Nexo salvou uma cópia antes de atualizar um quadro antigo. Os arquivos permanecem no computador. |
-| <img src="recursos/icones/exportar.png" width="32" alt=""> | Exportação | Salve a área ocupada do quadro em PNG, com quatro opções de resolução. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/selecionar_branco.png"><img src="recursos/icones/selecionar.png" width="32" alt=""></picture> | Quadro infinito | Cole imagens, recorte, agrupe, redimensione e gire os elementos. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nota_branco.png"><img src="recursos/icones/nota.png" width="32" alt=""></picture> | Notas e texto | Use notas simples, folhas pautadas e texto com formatação por trecho. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/corda_branco.png"><img src="recursos/icones/corda.png" width="32" alt=""></picture> | Nexos | Conecte pinos com barbantes ou linhas. Para reposicionar um pino, escolha o último ícone do menu de posições e clique ou arraste no elemento. Volte à seleção com **V**. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nova_caneta_branco.png"><img src="recursos/icones/nova_caneta.png" width="32" alt=""></picture> | Desenho | Faça traços à mão livre, marque trechos e desenhe linhas e setas. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nuvem_branco.png"><img src="recursos/icones/nuvem.png" width="32" alt=""></picture> | Cópias locais | A nuvem indica que o Nexo salvou uma cópia antes de atualizar um quadro antigo. Os arquivos permanecem no computador. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/exportar_branco.png"><img src="recursos/icones/exportar.png" width="32" alt=""></picture> | Exportação | Salve a área ocupada do quadro em PNG, com quatro opções de resolução. |
 
 ## Usar sem instalar
 
