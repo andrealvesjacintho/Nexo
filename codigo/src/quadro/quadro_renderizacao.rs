@@ -322,18 +322,18 @@ impl App {
                 .text(g, m, rect(24., h, x - 25., 44.), 0, 0xf3bf89);
         }
         if self.menu {
-            let r = rect(80., y + 60., 230., 274.);
+            let r = self.settings_rect();
             g.panel(r, grain);
             let tint = if self.board().images.is_empty() {
                 0x676767
             } else {
                 0xffffff
             };
-            g.icon(110., r.top + 247., 16, tint);
+            g.icon(110., r.top + 323., 16, tint);
             self.theme.text(
                 g,
                 "Exportar imagem",
-                rect(134., r.top + 228., 160., 38.),
+                rect(134., r.top + 304., 160., 38.),
                 0,
                 tint,
             );
@@ -344,7 +344,7 @@ impl App {
                 self.theme.text(
                     g,
                     label,
-                    rect(96., r.top + 152. + i as f32 * 38., 203., 38.),
+                    rect(96., r.top + 228. + i as f32 * 38., 203., 38.),
                     0,
                     0xffffff,
                 );
@@ -355,6 +355,8 @@ impl App {
                 ("Grade de pontos", self.settings.grid),
                 ("Granulação", self.settings.grain),
                 ("Física do barbante", self.settings.physics),
+                ("Discord Rich Presence", self.settings.discord),
+                ("Mostrar nome no Discord", self.settings.discord_title),
             ]
             .iter()
             .enumerate()

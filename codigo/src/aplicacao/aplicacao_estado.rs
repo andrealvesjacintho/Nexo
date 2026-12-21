@@ -1,4 +1,5 @@
 // Estado e gestos do quadro.
+mod discord;
 use crate::ui::*;
 use crate::{
     camera::{Camera, Point},
@@ -139,6 +140,7 @@ pub struct App {
     cropper: Option<crop::Session>,
     focus: bool,
 
+    presence: discord::Presence,
     settings: Settings,
     menu: bool,
     popup: u8,
@@ -241,6 +243,7 @@ impl App {
             focus: false,
             cropper: None,
 
+            presence: Default::default(),
             settings,
             menu: false,
             popup: 0,
@@ -400,6 +403,7 @@ impl App {
     }
     // Atualiza câmera, física e desenho no instante atual.
     pub fn frame(&mut self) {
+        self.update_discord();
         self.save_fade.tick();
         self.text_slide.tick();
         self.pin_slide.tick();
@@ -521,6 +525,11 @@ impl App {
     fn sidebar(&self) -> f32 {
         ((self.view().y as f32 - (self.step_tool() * 12. + 14.)) / 2.).max(65.)
     }
+    // Compartilha os limites de desenho e clique do menu lateral.
+    fn settings_rect(&self) -> BoxF {
+        let y = (self.sidebar() + 60.).min((self.view().y as f32 - 358.).max(0.));
+        rect(80., y, 230., 350.)
+    }
     // Encaminha o clique aos controles e informa se foi consumido.
     fn controls(&mut self, p: Point) -> bool {
         if self.focus {
@@ -564,7 +573,7 @@ impl App {
             }
         }
         if self.menu {
-            let r = rect(80., top + 60., 230., 274.);
+            let r = self.settings_rect();
             if inside(p, r) {
                 let i = (p.y - r.top as f64 - 38.) / 38.;
                 if i >= 0. {
@@ -572,13 +581,15 @@ impl App {
                         0 => self.settings.grid ^= true,
                         1 => self.settings.grain ^= true,
                         2 => self.settings.physics ^= true,
-                        5 => {
+                        3 => self.settings.discord ^= true,
+                        4 => self.settings.discord_title ^= true,
+                        7 => {
                             self.show_png();
                             return true;
                         }
-                        3 | 4 => {
+                        5 | 6 => {
                             self.menu = false;
-                            match crate::window::associate(i as usize == 3) {
+                            match crate::window::associate(i as usize == 5) {
                                 Ok(msg) => self.message = Some(msg.into()),
                                 Err(e) => self.error(e),
                             }

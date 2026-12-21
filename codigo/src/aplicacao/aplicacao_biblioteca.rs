@@ -193,7 +193,7 @@ impl Library {
     }
 }
 // Obtém o nome legível do quadro.
-fn name(p: &Path) -> String {
+pub(super) fn name(p: &Path) -> String {
     let s = p.file_stem().unwrap_or_default().to_string_lossy();
     if s.len() == 36
         && s.chars().filter(|c| *c == '-').count() == 4

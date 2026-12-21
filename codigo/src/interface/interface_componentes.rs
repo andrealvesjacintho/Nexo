@@ -71,6 +71,9 @@ pub struct Zoom {
 #[serde(default)]
 pub struct Settings {
     pub recent: Vec<crate::model::Ink>,
+    // Preferências locais, independentes do arquivo do quadro.
+    pub discord: bool,
+    pub discord_title: bool,
     pub grid: bool,
     pub grain: bool,
     pub physics: bool,
@@ -81,6 +84,8 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             recent: vec![],
+            discord: false,
+            discord_title: false,
             grid: false,
             grain: true,
             physics: true,

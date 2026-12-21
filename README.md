@@ -53,13 +53,15 @@ O primeiro script só verifica o ambiente. O segundo gera `codigo/target/release
 | 0.2 | Biblioteca, barbantes com física e conexões editáveis. |
 | 0.3 | Texto rico, notas, backup, rotação, grupos e edição portátil. As formas geométricas e o estilo decorativo de post-it saíram do editor. |
 | 0.4 | Ícones desenhados à mão, ferramentas de desenho, recorte e barras compactas. A opção livre do pino saiu do menu nessa série. |
-| 0.5 | Exportação PNG, transformação de grupos e retorno da posição livre do pino. |
+| 0.5 | Exportação PNG, transformação de grupos e retorno da posição livre do pino. Rich Presence opcional com ícones brancos. |
 
 ## Escopo
 
 O Nexo é um quadro pessoal e local para Windows. Ficam fora do escopo login, sincronização em nuvem, vídeo, áudio, PDF incorporado, cartões de link, pesquisa, guias de alinhamento, caneta inteligente e instalador.
 
-A integração opcional com o Discord Rich Presence está planejada para depois, com opção de desativar.
+## Discord Rich Presence
+
+No menu lateral **···**, ative **Discord Rich Presence** para exibir a ferramenta atual no Discord Desktop. **Mostrar nome no Discord** inclui o título do quadro. As duas opções começam desligadas. Sem tempo de uso, botões, conteúdo ou caminhos de arquivos. A biblioteca aparece sem título de quadro.
 
 ## Créditos
 
