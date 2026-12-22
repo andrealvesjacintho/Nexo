@@ -64,7 +64,17 @@ impl App {
             return;
         }
         g.begin();
-        if self.settings.grid {
+        // Fundo e grade pertencem ao editor. O PNG conserva o fundo preto.
+        let (fundo,grade)=(self.cor_quadro(0),self.cor_quadro(1));
+        if !self.offscreen && fundo.rgb!=0 {
+            let mut cor=rgb(fundo.rgb);
+            cor.a=fundo.alpha;
+            g.fill(rect(0.,0.,v.x as _,v.y as _),cor);
+        }
+        if self.settings.grid && !self.offscreen {
+            let mut tinta=rgb(grade.rgb);
+            tinta.a=grade.alpha;
+            let fator=if self.settings.linhas {1.75}else{1.};
             let mut step = 28. * (self.camera.zoom / self.ui_scale);
             while step < 16. {
                 step *= 2.;
@@ -72,14 +82,27 @@ impl App {
             while step > 42. {
                 step /= 2.;
             }
+            step*=fator;
             let o = self.screen(Point::default());
             let mut y = o.y.rem_euclid(step);
+            if self.settings.linhas {
+                let mut x=o.x.rem_euclid(step);
+                while x<v.x {
+                    g.fill(rect(x.floor() as _,0.,1.,v.y as _),tinta);
+                    x+=step;
+                }
+            }
             while y < v.y {
+                if self.settings.linhas {
+                    g.fill(rect(0.,y.floor() as _,v.x as _,1.),tinta);
+                    y+=step;
+                    continue
+                }
                 let mut x = o.x.rem_euclid(step);
                 while x < v.x {
                     g.fill(
                         rect(x.floor() as f32, y.floor() as f32, 2., 2.),
-                        rgb(0x191919),
+                        tinta,
                     );
                     x += step;
                 }
@@ -125,7 +148,7 @@ impl App {
             let (p, s, d) = crate::model::Drawing::build(points, *ink, *width);
             let _ = d.render(g, self.screen(p), s * (self.camera.zoom / self.ui_scale), 1.);
         }
-        if let Some(Gesture::TextBox(start)) = self.gesture {
+        if let Some(Gesture::TextBox(start)) = self.gesture && self.arraste_texto(start, self.cursor) {
             g.outline(area(start, self.cursor), rgb(0xa8c7ed), 1.);
         }
         if let Some(Gesture::Marquee { start, .. }) = self.gesture {
@@ -142,7 +165,7 @@ impl App {
             for q in [a, b] {
                 g.dot(q.x as _, q.y as _, 5., 0xffffff);
             }
-        } else if let Some(r) = self.selection_rect() {
+        } else if self.popup != 1 && let Some(r) = self.selection_rect() {
             let frame = self.single_frame().map(|(_, f)| f).unwrap_or(Frame::new(
                 Point::default(),
                 Point::default(),
@@ -294,9 +317,11 @@ impl App {
                 g.icon(p.x as _, p.y as _, 21, 0xffffff);
             }
         }
+        g.claro.set(self.settings.claro && !self.offscreen);
         self.draw_vector_bar();
         self.draw_vector_color();
-        self.draw_note_bar();
+        // A barra da nota não deve cobrir a posição inferior do pino.
+        if self.popup != 1 { self.draw_note_bar(); }
         if !self.cropping() {
             self.draw_styles();
         }
@@ -315,7 +340,14 @@ impl App {
                     g.round(r, 7., if hover { 0x242424 } else { 0x313131 }, 0);
                 }
                 // Mesma grade e espessura para os contornos laterais.
-                if i == 9 || i == 10 {
+                if i == 7 {
+                    // A ferramenta de seta compartilha a silhueta do quadro.
+                    let centro = Point::new(43., (top+20.) as f64);
+                    let eixo = Point::new(1.,-1.) / 2f64.sqrt();
+                    let cor = rgb(g.ui(0xf5f5f5));
+                    g.line(centro-eixo*13.,centro+eixo*5.,cor,1.7);
+                    lines::flecha(g,centro+eixo*14.,eixo,12.,cor);
+                } else if i == 9 || i == 10 {
                     g.chalk(43., top + 20., if i == 9 { 26 } else { 23 }, 0xf5f5f5);
                 } else {
                     g.icon(
@@ -363,74 +395,87 @@ impl App {
                 g.context.SetTransform(&Matrix3x2 { M11: k, M22: k, ..Default::default() });
             }
             g.panel(r, grain);
-            let tint = if self.board().images.is_empty() {
-                0x676767
-            } else {
-                0xffffff
-            };
             let hover=self.cursor/self.menu_factor();
-            if inside(hover,r) && hover.y>=r.top as f64+38. {
-                let row=((hover.y as f32-r.top)/38.).floor();
-                if row<=11. {
-                    let (x,width)=if row==8. || row==10. {
-                        if hover.x<200. {(0.,0.)} else if hover.x<229. {(200.,29.)} else if hover.x<275. {(229.,46.)} else {(275.,30.)}
-                    } else {(86.,218.)};
-                    if width>0. {g.round(rect(x,r.top+row*38.+2.,width,34.),6.,0x282828,0);}
+            let y=|linha:usize|r.top+24.+36.*linha as f32;
+            let t=&self.theme;
+            t.text(g,"Configurações",rect(98.,y(0)-18.,270.,36.),1,0xffffff);
+            for (k,(n,nome)) in [(1,"Aparência"),(8,"Comportamento"),(11,"Integrações e arquivos")].into_iter().enumerate() {
+                let linha=self.linha_menu(n).unwrap();
+                // Gira no espaço do painel, preservando a escala congelada durante o zoom.
+                let mut painel=Matrix3x2::default();
+                unsafe {
+                    g.context.GetTransform(&mut painel);
+                    if self.settings.categorias[k] {
+                        g.context.SetTransform(&Matrix3x2{M11:-painel.M11,M22:-painel.M22,
+                            M31:720.*painel.M11,M32:2.*y(linha)*painel.M22,..Default::default()});
+                    }
+                }
+                g.chalk_scaled(360.,y(linha),31,0xbdbdbd,0.9,0.85);
+                unsafe {g.context.SetTransform(&painel);}
+                g.fill(rect(96.,y(linha)-16.,284.,1.),rgb(g.ui(0x262626)));
+                t.text(g,nome,rect(98.,y(linha)-15.,280.,34.),4,0xbdbdbd);
+            }
+            let s=&self.settings;
+            let alvo=self.opcao_em(hover);
+            let linha=|i:usize|self.linha_menu(Self::OPCOES[i]).map(y);
+            for (i,nome,on) in [
+                (11,"Tema claro",s.claro),(1,"Granulação",s.grain),
+                (8,"Transparência ao passar",s.fade),(2,"Física do barbante",s.physics),
+                (10,"Dicas dos controles",s.tips),(3,"Discord Rich Presence",s.discord),
+                (4,"Mostrar nome no Discord",s.discord_title),(5,"Associar arquivos .nexo",self.associated)
+            ] {
+                let Some(cy)=linha(i) else {continue};
+                let ativo=i!=4 || s.discord;
+                if ativo && alvo==Some(i) {g.hover_round(rect(88.,cy-16.,300.,32.));}
+                let pos=self.posicao_opcao(i,on as u8 as f32);
+                t.text(g,nome,rect(if i==4 {116.}else{98.},cy-18.,218.,36.),0,if ativo{0xe5e5e5}else{0x787878});
+                g.round_raw(rect(342.,cy-9.,36.,18.),9.,if !ativo {0x353535} else if s.claro {0xc2c2c2-(pos*160.).round() as u32*0x010101} else {(53.+187.*pos).round() as u32*0x010101},0);
+                g.dot(351.+18.*pos,cy,6.,if !ativo {0x787878} else if s.claro {0xffffff} else if pos<0.35 {0xbdbdbd} else {0x161616});
+            }
+            for (i,nome,valor) in [(7,"Zoom da interface",(self.ui_scale*100.).round() as u32),(9,"Intensidade",s.intensity as u32)] {
+                let Some(cy)=linha(i) else {continue};
+                let ativo=i!=9 || s.fade;
+                let cor=if ativo {0xe5e5e5}else{0x787878};
+                t.text(g,nome,rect(if i==9 {116.}else{98.},cy-18.,170.,36.),0,cor);
+                for (x,icone) in [(287.,8),(365.,7)] {
+                    g.icon(x,cy,icone,if ativo {0xffffff}else{0x676767});
+                }
+                t.text(g,&format!("{valor}%"),rect(302.,cy-18.,48.,36.),6,cor);
+            }
+            let cy=linha(6).unwrap();
+            g.fill(rect(96.,cy-18.,284.,1.),rgb(g.ui(0x262626)));
+            let cor=if self.board().images.is_empty(){0x676767}else{0xffffff};
+            if alvo==Some(6) {g.hover_round(rect(88.,cy-16.,300.,32.));}
+            t.text(g,"Exportar imagem",rect(98.,cy-18.,208.,36.),0,cor);
+            g.icon(360.,cy,16,cor);
+            if let Some(cy)=linha(0) {
+            t.text(g,"Fundo",rect(98.,cy-18.,74.,36.),0,0xe5e5e5);
+            for n in 0..2 {
+                let b=self.amostra_quadro(n);
+                let ativo=n==0 || s.grid;
+                let alpha=if ativo{1.}else{0.22};
+                let ponto=|raio:f32,c:u32|{
+                    let mut tinta=rgb(c);
+                    tinta.a=alpha;
+                    g.dot_alpha(b.left+16.,cy,raio,tinta);
+                };
+                ponto(10.,if ativo && inside(hover,b){0x999999}else{0x777777});
+                ponto(9.,self.cor_quadro(n).rgb);
+            }
+            // Três amostras sobre uma única trilha, com seleção deslizante.
+            let pos=self.posicao_opcao(0,self.modo_grade() as f32);
+            g.round(rect(254.,cy-17.,126.,34.),17.,0x242424,0);
+            g.dot(275.+42.*pos,cy,14.,if s.claro {0xffffff}else{0x525252});
+            for n in 0..3 {
+                let x=275.+42.*n as f32;
+                let cor=rgb(g.ui(if n==self.modo_grade() || (alvo==Some(0) && (hover.x-x as f64).abs()<21.) {0xffffff}else{0xbdbdbd}));
+                let p=|a:f32,b:f32| Point::new((x+a) as _,(cy+b) as _);
+                match n {
+                    0=>for d in [-5.,5.] {g.line(p(-5.,d),p(5.,-d),cor,1.6);},
+                    1=>for a in [-5.,0.,5.] {for b in [-5.,0.,5.] {g.fill(rect(x+a-1.,cy+b-1.,2.,2.),cor);}},
+                    _=>for d in [-3.,3.] {g.line(p(d,-7.),p(d,7.),cor,1.3);g.line(p(-7.,d),p(7.,d),cor,1.3);}
                 }
             }
-            let strength=self.settings.intensity.min(100);
-            let cy=r.top+380.;
-            self.theme.text(g,"Intensidade",rect(96.,cy,102.,38.),0,0xffffff);
-            g.icon(214.5,cy+19.,8,if strength>0 {0xffffff}else{0x696969});
-            g.icon(289.5,cy+19.,7,if strength<100 {0xffffff}else{0x696969});
-            self.theme.text(g,&format!("{strength}%"),rect(229.,cy,46.,38.),6,0xffffff);
-            // O percentual central restaura a escala padrão.
-            let y = r.top + 304.;
-            let percent = (self.ui_scale * 100.).round() as u32;
-            self.theme.text(g, "Zoom da interface", rect(96., y, 104., 38.), 4, 0xffffff);
-            // Reutiliza os PNGs de menos e mais, centralizados nas áreas de clique.
-            for (x, icon, enabled) in [(214.5, 8, percent > 80), (289.5, 7, percent < self.ui_limit())] {
-                g.icon(x, y + 19., icon, if enabled { 0xffffff } else { 0x676767 });
-            }
-            self.theme.text(g, &format!("{percent}%"), rect(229., y, 46., 38.), 6, 0xffffff);
-            g.icon(110., r.top + 285., 16, tint);
-            self.theme.text(
-                g,
-                "Exportar imagem",
-                rect(134., r.top + 266., 160., 38.),
-                0,
-                tint,
-            );
-            self.theme
-                .text(g, "Configurações", rect(96., r.top, 180., 38.), 1, 0xffffff);
-            for (i, (name, on)) in [
-                ("Grade de pontos", self.settings.grid),
-                ("Granulação", self.settings.grain),
-                ("Física do barbante", self.settings.physics),
-                ("Discord Rich Presence", self.settings.discord),
-                ("Mostrar nome no Discord", self.settings.discord_title),
-                ("Associar arquivos .nexo", self.associated),
-                ("Transparência ao passar",self.settings.fade),
-                ("Dicas dos controles",self.settings.tips),
-            ]
-            .iter()
-            .enumerate()
-            {
-                let ty = r.top + 38. + 38. * (if i==6 {8} else if i==7 {10} else {i}) as f32;
-                self.theme
-                    .text(g, name, rect(96., ty, 160., 38.), 0, 0xe5e5e5);
-                g.round(
-                    rect(258., ty + 10., 36., 18.),
-                    9.,
-                    if *on { 0xf0f0f0 } else { 0x353535 },
-                    0,
-                );
-                g.dot(
-                    if *on { 285. } else { 267. },
-                    ty + 19.,
-                    6.,
-                    if *on { 0x161616 } else { 0xbdbdbd },
-                );
             }
             unsafe { g.context.SetTransform(&old); }
         }
@@ -455,7 +500,7 @@ impl App {
                         0xe2272b,
                     );
                 } else {
-                    g.fill(rect(98., yy + 19., 32., 2.), rgb(0xededed));
+                    g.fill(rect(98., yy + 19., 32., 2.), rgb(g.ui(0xededed)));
                 }
                 self.theme
                     .text(g, title, rect(146., yy, 121., 40.), 0, 0xffffff);

@@ -194,7 +194,7 @@ impl App {
             g.round(rect(x + 10., top, w - 20., 58.), 8., 0x191919, 0x282828);
             label(&name(std::path::Path::new(&c.board)), rect(x + 20., top + 4., w - 153., 26.), 1, 0xeeeeee);
             label(&c.details, rect(x + 20., top + 29., w - 153., 22.), 4, 0xbebebe);
-            for (n, title) in ["Como novo", "Substituir original", "Excluir cópia"]
+            for (n, title) in ["Importar como novo", "Substituir original", "Excluir cópia"]
                 .into_iter()
                 .enumerate()
             {
@@ -287,7 +287,7 @@ impl App {
         let v = self.view().x as f32;
         let r = rect(v - 150., 34., 44., 44.);
         let hover = inside(self.cursor, r);
-        g.round(r, 8., if hover { 0x343434 } else { 0x181818 }, 0x363636);
+        g.round_raw(r,8.,if g.claro.get(){if hover {0xdadada}else{0xeeeeee}}else if hover {0x343434}else{0x181818},if g.claro.get(){0xbdbdbd}else{0x363636});
         let x = r.left + 22.;
         let y = r.top + 22.;
         g.icon(x, y, 11, 0xe8e8e8);

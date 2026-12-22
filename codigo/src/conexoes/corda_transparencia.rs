@@ -33,7 +33,9 @@ fn opacity(distance: f32, amount: f32) -> f32 {
     let smooth = u * u * (3. - 2. * u);
     1. - (1. - MIN_ALPHA) * amount * (1. - smooth)
 }
-// Distância assinada à borda interna, em pixels físicos. Fora do elemento o trecho fica intacto.
+// Uma amostra extra evita que a interpolação traga pixels opacos para dentro do papel.
+const PASSO_MASCARA: u32 = 4;
+const FOLGA_PX: f32 = EDGE_PX + PASSO_MASCARA as f32;
 #[derive(Clone, Copy, PartialEq)]
 struct Area {
     id: Id,
@@ -43,7 +45,7 @@ struct Area {
 impl Area {
     fn alpha(&self, p: Point, scale: f32) -> f32 {
         let d = self.frame.inset(p) as f32;
-        let u = (d * scale / EDGE_PX).clamp(0., 1.);
+        let u = ((d * scale + FOLGA_PX) / EDGE_PX).clamp(0., 1.);
         1. - (1. - MIN_ALPHA) * self.amount * u * u * (3. - 2. * u)
     }
 }
@@ -107,9 +109,9 @@ impl Hover {
         if let Some(m) = self.masks.get(&key) {
             return Some(m.clone());
         }
-        let step = 4. / g.scale;
-        let w = g.width.div_ceil(4) + 1;
-        let h = g.height.div_ceil(4) + 1;
+        let step = PASSO_MASCARA as f32 / g.scale;
+        let w = g.width.div_ceil(PASSO_MASCARA) + 1;
+        let h = g.height.div_ceil(PASSO_MASCARA) + 1;
         let mut bytes = vec![255; (w * h * 4) as usize];
         let mut paint = |a: Point, b: Point, f: &dyn Fn(Point) -> f32| {
             for y in (a.y / step as f64) as u32..h.min((b.y / step as f64).ceil() as u32) {
@@ -126,7 +128,9 @@ impl Hover {
         };
         for r in &self.areas {
             let (a, s) = r.frame.bounds();
-            paint(a, a + s, &|p| 1.-(1.-r.alpha(p, g.scale))*self.strength/(1.-MIN_ALPHA));
+            let folga = (FOLGA_PX / g.scale) as f64;
+            let pad = Point::new(folga, folga);
+            paint(a - pad, a + s + pad, &|p| 1.-(1.-r.alpha(p, g.scale))*self.strength/(1.-MIN_ALPHA));
         }
         for e in ends.iter().filter(|e| e.alpha < 1.) {
             let d = e.size + (EDGE_PX / g.scale) as f64;
@@ -181,7 +185,7 @@ impl Hover {
     }
     pub fn begin(&mut self, g: &Graphics, id: Id, alpha: f32, ends: [End; 2], caminho: &[Point], largura: f64) -> bool {
         // Folga para o filtro da máscara, antialiasing e contorno da seleção.
-        let margem = largura + 2. + 8. / g.scale as f64;
+        let margem = largura + 2. + (FOLGA_PX + PASSO_MASCARA as f32) as f64 / g.scale as f64;
         if (ends.iter().any(|e| e.alpha < 1.) || self.cruza_area(caminho, margem)
             || (!self.areas.is_empty() && self.spots.contains_key(&id)))
             && let Some(mask) = self.area_mask(g, id, &ends)

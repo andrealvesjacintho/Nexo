@@ -49,6 +49,20 @@ fn polygon(
     }
     Ok(())
 }
+// Ponta preenchida, com ombros suaves e encaixe central para a haste.
+// O mesmo perfil é usado na ferramenta, na amostra e no quadro.
+pub(super) fn flecha(g: &Graphics, ponta: Point, eixo: Point, tamanho: f64, cor: D2D1_COLOR_F) {
+    let lateral = Point::new(eixo.y, -eixo.x);
+    let ponto = |x: f64, y: f64| ponta - eixo * (x*tamanho) + lateral * (y*tamanho);
+    let perfil = [
+        ponto(0.,0.), ponto(0.025,0.047), ponto(0.92,0.345),
+        ponto(0.975,0.345), ponto(1.,0.31), ponto(0.99,0.265),
+        ponto(0.80,0.), ponto(0.99,-0.265), ponto(1.,-0.31),
+        ponto(0.975,-0.345), ponto(0.92,-0.345), ponto(0.025,-0.047),
+    ];
+    let _ = polygon(g, &perfil, cor, cor, 0.);
+}
+
 impl App {
     // Inicia criação reversível. O gesto conserva a versão anterior até soltar.
     pub(super) fn start_vector(&mut self, p: Point) {
@@ -193,13 +207,11 @@ impl App {
                 // No retorno exato, usa a direção entre os extremos.
                 if d.length() < 1e-8 { d = if tip == b { b - a } else { a - b }; }
                 let dir = d / d.length().max(1e-9);
-                let back = tip - dir * head;
-                let wing = Point::new(dir.y, -dir.x) * (head * 0.42);
-                let _ = polygon(g, &[tip, back + wing, back - wing], edge, edge, 0.);
+                flecha(g, tip, dir, head, edge);
             };
 
-            let first = if f.heads == 2 {head * 0.9} else {0.};
-            let last = total - if f.heads > 0 {head * 0.9} else {0.};
+            let first = if f.heads == 2 {head * 0.76} else {0.};
+            let last = total - if f.heads > 0 {head * 0.76} else {0.};
             if f.heads > 0 { cap(b, encontro(path, last)); }
             if f.heads == 2 { cap(a, encontro(path, first)); }
             if path.len() == 2 && !f.dashed {
@@ -299,32 +311,29 @@ impl App {
         let p = |x: f32| Point::new((r.left + x) as _, y as _);
         let esquerda = f.heads == 2 || (f.heads == 1 && f.reverse_x);
         let direita = f.heads == 2 || (f.heads == 1 && !f.reverse_x);
-        for (x, d, ativa) in [(15.,8.,esquerda),(85.,-8.,direita)] {
-            if ativa {
-                for dy in [-6.,6.] {
-                    g.line(p(x),p(x+d)+Point::new(0.,dy),rgb(0xffffff),1.6);
-                }
+        let branco = rgb(g.ui(0xffffff));
+        if esquerda { flecha(g,p(15.),Point::new(-1.,0.),12.,branco); }
+        if direita { flecha(g,p(85.),Point::new(1.,0.),12.,branco); }
+        // Começa e termina dentro do encaixe, inclusive no modo tracejado.
+        let inicio = if esquerda {24.} else {15.};
+        let fim = if direita {76.} else {85.};
+        if f.dashed {
+            let passo = (fim-inicio)/9.;
+            for k in 0..5 {
+                let x = inicio + 2.*k as f32*passo;
+                g.line(p(x),p(x+passo),branco,1.6);
             }
-        }
-        // Um traço contínuo evita emendas de antialiasing.
-        if !f.dashed { g.line(p(15.),p(85.),rgb(0xffffff),1.6); }
-        for n in 0..if f.dashed {5} else {0} {
-            let x = 15. + n as f32 * 15.5;
-            g.line(
-                p(x),
-                p(x + 8.),
-                rgb(0xffffff),
-                1.6,
-            );
+        } else {
+            g.line(p(inicio),p(fim),branco,1.6);
         }
         // Eixo e intervalos idênticos para os dois sinais e o número.
         for x in [119., 189.] {
-            g.line(p(x - 8.), p(x + 8.), rgb(0xffffff), 1.5);
+            g.line(p(x - 8.), p(x + 8.), rgb(g.ui(0xffffff)), 1.5);
         }
         g.line(
             p(189.) - Point::new(0., 8.),
             p(189.) + Point::new(0., 8.),
-            rgb(0xffffff),
+            rgb(g.ui(0xffffff)),
             1.5,
         );
         self.theme.text(

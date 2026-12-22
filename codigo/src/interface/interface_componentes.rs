@@ -76,9 +76,17 @@ pub struct Settings {
     pub discord: bool,
     pub discord_title: bool,
     pub ui_percent: u32,
+    // O campo original continua lendo o pontilhado das preferências antigas.
+    pub claro: bool,
+    pub categorias: [bool;3],
+    pub fundos: std::collections::HashMap<String,crate::model::Ink>,
     pub grid: bool,
+    pub linhas: bool,
+    pub cores_quadro: [crate::model::Ink; 2],
     pub grain: bool,
     pub physics: bool,
+    // Cada sessão começa com barbante, sem alterar conexões salvas.
+    #[serde(skip)]
     pub rope: bool,
     pub pin: crate::model::Pin,
     pub tips: bool,
@@ -94,10 +102,14 @@ impl Default for Settings {
             discord: false,
             discord_title: false,
             ui_percent: 100,
+            claro: false,
+            categorias: [false;3], fundos: Default::default(),
             grid: false,
+            linhas: false,
+            cores_quadro: [crate::model::Ink { rgb:0, alpha:1. },crate::model::Ink { rgb:0x191919, alpha:1. }],
             grain: true,
             physics: true,
-            rope: false,
+            rope: true,
             pin: Default::default(),
             tips: true,
             fade: true,
@@ -178,7 +190,7 @@ impl Theme {
     // Desenha o texto no estilo solicitado.
     pub fn text(&self, g: &Graphics, s: &str, r: BoxF, i: usize, c: u32) {
         unsafe {
-            g.brush.SetColor(&rgb(c));
+            g.brush.SetColor(&rgb(g.ui(c)));
             g.context.DrawText(
                 &s.encode_utf16().collect::<Vec<_>>(),
                 &self.formats[i],
@@ -195,11 +207,16 @@ impl Graphics {
     pub fn hover_round(&self,b:BoxF) {
         unsafe {
             let rr=D2D1_ROUNDED_RECT {rect:b,radiusX:9.,radiusY:9.};
-            self.brush.SetColor(&color(1.,1.,1.,0.07));
+            let tom=if self.claro.get(){0.}else{1.};
+            self.brush.SetColor(&color(tom,tom,tom,0.07));
             self.context.FillRoundedRectangle(&rr,&self.brush);
         }
     }
     pub fn round(&self, r: BoxF, radius: f32, c: u32, border: u32) {
+        self.round_raw(r,radius,self.ui(c),self.ui(border));
+    }
+    // Amostras preservam os valores originais, inclusive branco e preto.
+    pub fn round_raw(&self, r: BoxF, radius: f32, c: u32, border: u32) {
         unsafe {
             let rr = D2D1_ROUNDED_RECT {
                 rect: r,
@@ -217,7 +234,7 @@ impl Graphics {
     }
     // Separação de grupos na escala lógica das barras.
     pub fn divider(&self, x: f32, top: f32, h: f32) {
-        self.fill(rect(x, top + h * 0.2, 1., h * 0.6), rgb(0x262626));
+        self.fill(rect(x, top + h * 0.2, 1., h * 0.6), rgb(self.ui(0x262626)));
     }
     // Desenha o fundo do painel com granulação opcional.
     pub fn panel(&self, r: BoxF, grain: bool) {
@@ -273,8 +290,11 @@ impl Graphics {
     }
     // Desenha um marcador circular.
     pub fn dot(&self, x: f32, y: f32, r: f32, c: u32) {
+        self.dot_alpha(x,y,r,rgb(c));
+    }
+    pub fn dot_alpha(&self,x:f32,y:f32,r:f32,c:windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F){
         unsafe {
-            self.brush.SetColor(&rgb(c));
+            self.brush.SetColor(&c);
             self.context.FillEllipse(
                 &D2D1_ELLIPSE {
                     point: Vector2 { X: x, Y: y },

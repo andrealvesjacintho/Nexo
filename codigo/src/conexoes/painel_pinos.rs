@@ -89,7 +89,7 @@ impl App {
             .filter(|i| self.selected.contains(&i.id) && !i.locked)
             .filter_map(|i| i.pin.as_ref())
     }
-    fn first_pin(&self) -> Option<&Pin> {
+    pub(super) fn first_pin(&self) -> Option<&Pin> {
         if self.popup == 2 {
             Some(&self.settings.pin)
         } else {
@@ -97,20 +97,25 @@ impl App {
         }
     }
     pub(super) fn pins_box(&self) -> BoxF {
+        if let Some(b)=self.numero.as_ref().filter(|a|matches!(a.campo,Medida::Painel)).and_then(|a|a.barra){return b}
         let v = self.view();
+        // Fora do encaixe, acompanha a cabeça do PNG mesmo ao mover a câmera.
+        if self.popup==1 && !self.encaixando()
+            && let Some(id)=self.pin_context_id
+            && let Some(pin)=self.board().image(id).and_then(|i|i.pin.as_ref())
+            && let Some(ponta)=self.board().pin_position(id) {
+            let escala=pin.size*self.logical_camera().zoom/Pin::WIDTH;
+            let base=self.screen(ponta);
+            let x=base.x+(Pin::NECK.x-Pin::TIP.x)*escala;
+            let acima=base.y-Pin::TIP.y*escala-56.;
+            let y=if acima>=8. {acima} else {base.y+12.};
+            return rect((x-106.).clamp(8.,(v.x-220.).max(8.)) as _,y.clamp(8.,(v.y-52.).max(8.)) as _,212.,44.)
+        }
         // Desenho e clique seguem a mesma projeção da câmera.
-        // Centraliza sobre a cabeça do pino clicado, inclusive em seleção múltipla.
-        if self.popup == 1 && let Some(id) = self.pin_context_id
-            && let Some(anchor) = self.board().pin_position(id)
-            && let Some(pin) = self.board().image(id).and_then(|i| i.pin.as_ref())
-        {
-            let tip = self.screen(anchor);
-            let scale = pin.size * self.camera.zoom / self.ui_scale / Pin::WIDTH;
-            let x = tip.x + (Pin::HEAD.x - Pin::TIP.x) * scale - 106.;
-            let above = tip.y - Pin::TIP.y * scale - 258.;
-            let y = if above >= 8. { above } else { tip.y + 12. };
-            return rect(x.clamp(8., (v.x - 220.).max(8.)) as _,
-                y.clamp(8., (v.y - 254.).max(8.)) as _, 212., 246.);
+        if let Some((f, _)) = self.moldura_pinos() {
+            let (a, _) = f.bounds();
+            let x = (f.center.x - 106.).clamp(8., (v.x - 220.).max(8.));
+            return rect(x as _, (a.y-72.) as _, 212., 44.);
         }
         let origin = if self.popup == 1 { self.screen(self.pin_origin) } else { self.pin_origin };
         let mut y = origin.y;
@@ -168,13 +173,14 @@ impl App {
             self.popup = 0;
             return;
         };
-        if !inside(p, r) {
+        let escolha = (0..9).filter(|_|self.popup==2 || self.encaixando()).find(|&k| inside(p, self.pin_cell(r, k)));
+        if !inside(p, r) && escolha.is_none() {
             self.popup = 0;
             return;
         }
         let x = p.x as f32 - r.left;
         let y = p.y as f32 - r.top;
-        if y < 44. {
+        if escolha.is_none() && y < 44. {
             match ((x / 42.) as usize).min(4) {
                 4 => self.open_picker(
                     r,
@@ -196,7 +202,7 @@ impl App {
                 _ => {}
             }
         } else {
-            let Some(k) = (0..9).find(|&k| inside(p, Self::pin_cell(r, k))) else {
+            let Some(k) = escolha else {
                 return;
             };
             self.edit_pins(|v, loose| {
@@ -244,9 +250,12 @@ impl App {
         };
         self.theme
             .text(g, &size, rect(x + 84., y, 42., 44.), 6, 0xffffff);
+        if self.popup==1 && !self.encaixando() {return}
+        let moldura = self.moldura_pinos();
         for k in 0..9 {
-            let cell = Self::pin_cell(r, k);
+            let cell = self.pin_cell(r, k);
             let on = !pos && !pin.auto && pin.offset == Self::grid_uv(k);
+            if moldura.is_none() {
             g.round(
                 cell,
                 10.,
@@ -259,10 +268,26 @@ impl App {
                 },
                 if on { realce_pino(destaque, 72, 155) } else { 0x242424 },
             );
-            let center = Point::new((cell.left + 30.) as _, (cell.top + 30.) as _);
+            }
+            let center = Point::new(((cell.left + cell.right)/2.) as _, ((cell.top + cell.bottom)/2.) as _);
             let tint = if on { realce_pino(destaque, 92, 163) } else { 0xe8e8e8 };
             // A seta do Nexo aponta para nordeste na orientação original.
             let angle = [-90., -45., 0., -135., 0., 45., 180., 135., 90.][k];
+            if let Some((_,giro)) = moldura {
+                let sobre = inside(self.cursor,cell);
+                let angulo = if k==4 {0.} else {angle+giro};
+                let icone = if k==4 {9} else {15};
+                let cor = if on {tint} else if sobre {0xffffff} else {0xdadada};
+                // Contorno suave para manter o ícone legível também sobre papel branco.
+                g.oriented(Frame::new(center-Point::new(14.,14.),Point::new(28.,28.),angulo), || {
+                    let (x,y) = (center.x as f32,center.y as f32);
+                    for (dx,dy) in [(-1.,0.),(1.,0.),(0.,-1.),(0.,1.)] {
+                        g.chalk_scaled(x+dx,y+dy,icone,0,0.78,1.5);
+                    }
+                    g.chalk_scaled(x,y,icone,cor,1.,1.5);
+                });
+                continue;
+            }
             let size = Point::new(28., 28.);
             g.oriented(Frame::new(center - size / 2., size, angle), || {
                 g.icon(
@@ -274,7 +299,32 @@ impl App {
             });
         }
     }
-    pub(super) fn pin_cell(b: BoxF, i: usize) -> BoxF {
+    // Mantém as direções locais do elemento e reserva espaço para a barra de estilo.
+    fn moldura_pinos(&self) -> Option<(Frame, f64)> {
+        if self.popup != 1 { return None; }
+        let i = self.board().image(self.pin_context_id?)?;
+        if i.loose() { return None; }
+        let mut f = self.screen_frame(i);
+        let v = self.view();
+        let folga = i.pin.as_ref().map_or(42., |p|
+            (p.size*self.logical_camera().zoom*0.6+20.).max(42.));
+        let largura = (v.x-124.).max(1.);
+        let altura = (v.y-178.).max(1.);
+        f.half = f.half + Point::new(folga,folga);
+        let (_,s) = f.bounds();
+        let fator = (largura/s.x).min(altura/s.y).min(1.);
+        f.half = Point::new((f.half.x*fator).max(48.),(f.half.y*fator).max(48.));
+        let h = f.bounds().1/2.;
+        f.center.x = f.center.x.clamp(96.+h.x,(v.x-28.-h.x).max(96.+h.x));
+        f.center.y = f.center.y.clamp(148.+h.y,(v.y-30.-h.y).max(148.+h.y));
+        Some((f,i.angle()))
+    }
+    pub(super) fn pin_cell(&self, b: BoxF, i: usize) -> BoxF {
+        if let Some((f,_)) = self.moldura_pinos() {
+            let uv = Self::grid_uv(i);
+            let centro = f.center + f.turn(Point::new((2.*uv.x-1.)*f.half.x,(2.*uv.y-1.)*f.half.y));
+            return rect(centro.x as f32-16.,centro.y as f32-16.,32.,32.);
+        }
         rect(
             b.left + 12. + (i % 3) as f32 * 64.,
             b.top + 48. + (i / 3) as f32 * 64.,

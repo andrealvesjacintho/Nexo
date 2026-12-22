@@ -213,6 +213,8 @@ impl App {
     }
     // Posiciona a barra contextual da seleção.
     pub(super) fn bar(&self) -> Option<(BoxF, u32, f64, bool, bool)> {
+        // Durante a escrita, oculta a barra e suas áreas de clique.
+        if self.editing() { return None; }
         let (loc, c, size, cord, loose) = match self.selection? {
             Selection::Image(id) if self.selected.len() == 1 => {
                 let i = self.board().image(id)?;
@@ -225,19 +227,7 @@ impl App {
                     if !i.loose() {
                         // Reserva espaço para a alça projetada em cada nível de zoom.
                         let limite = self.rotation_handle().map_or(a.y-46., |(_,_,h)| (h.y-14.).min(a.y-46.));
-                        let mut y=(limite-52.).max(70.);
-                        // Evita a barra de formatação quando o editor está aberto.
-                        if self.editing() {
-                            let buttons=self.buttons();
-                            let top=buttons[0].top as f64;
-                            if top<y+46. && top+100.>y {
-                                y=(top-54.).max(70.);
-                                if y+40.>top {
-                                    let x=if buttons[0].left>140. {buttons[0].left as f64-36.} else {self.view().x-38.};
-                                    return Some((rect(x as f32-24.,y as _,48.,40.),0,0.,false,false))
-                                }
-                            }
-                        }
+                        let y=(limite-52.).max(70.);
                         let dx=if y+40.>limite {if i.pin.is_some() {120.} else {56.}} else {0.};
                         let center=a.x+s.x/2.;
                         Point::new((center+if center+dx+32.>self.view().x {-dx}else{dx}).max(100.),y)
@@ -286,7 +276,7 @@ impl App {
         let x = (loc.x - width / 2.).clamp(8., (v.x - width - 8.).max(8.));
         let y = loc.y.clamp(70., (v.y - 106.).max(70.));
         Some((
-            rect(x as f32, y as f32, width as _, 40.),
+            self.numero.as_ref().filter(|a|matches!(a.campo,Medida::Estilo)).and_then(|a|a.barra).unwrap_or_else(||rect(x as f32, y as f32, width as _, 40.)),
             c,
             size,
             cord,

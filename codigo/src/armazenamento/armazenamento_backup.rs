@@ -374,7 +374,7 @@ fn publish(source: PathBuf, dest: PathBuf, replace: bool, saved: PathBuf, tag: &
         }
     } else {
         if tag == "restauracao" && replace {
-            bail!("Original ausente. Use Como novo.");
+            bail!("Original ausente. Use Importar como novo.");
         }
         move_new(&source, &dest)?;
     }
@@ -475,7 +475,7 @@ pub fn restore(folder: &Path, c: &CopyInfo, action: Action) -> Result<()> {
             }
         }
     } else if !dest.is_file() {
-        bail!("Original ausente. Use Como novo.");
+        bail!("Original ausente. Use Importar como novo.");
     }
     // Valida em área descartável do mesmo volume. O arquivo escolhido nunca é movido.
     let dir = tempfile::tempdir_in(folder)?;

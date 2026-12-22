@@ -279,14 +279,6 @@ impl App {
         if self.editing() && self.toolbar_click(p) {
             return true;
         }
-        if self.editing() && let Some((b,_,0.,false,false))=self.bar() && inside(p,b) {
-            // Ao encerrar a escrita a barra volta à posição normal.
-            self.finish_edit();
-            if let Some((r,..))=self.bar() {
-                self.style_click(Point::new(r.left as f64+24.,r.top as f64+20.));
-            }
-            return true
-        }
         if !self.editing() && !double && !ctrl {
             return false;
         }

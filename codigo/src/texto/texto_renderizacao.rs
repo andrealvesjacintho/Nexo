@@ -399,9 +399,6 @@ impl App {
                     }
                 }
             }
-            if text.text.is_empty() && edit.is_some() {
-                g.label("Digite algo", rect(pad + 2., pad, 100., 24.), rgb(0x808080));
-            }
             g.brush.SetColor(&rgb(0xffffff));
             g.context.DrawTextLayout(
                 origin,

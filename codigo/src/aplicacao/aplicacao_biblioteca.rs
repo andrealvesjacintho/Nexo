@@ -33,7 +33,7 @@ pub(super) struct Library {
     pub(super) loading_since: Option<Instant>,
     lighter_since: Option<Instant>,
     lighter_slide: Slide,
-    lighter_art: std::cell::OnceCell<Option<(ID2D1Bitmap1, ID2D1Bitmap1)>>,
+    lighter_art: std::cell::OnceCell<Option<(ID2D1Bitmap1, ID2D1Bitmap1, ID2D1Bitmap1)>>,
     pub folder: PathBuf,
     cards: Vec<Card>,
     scroll: f32,
@@ -157,7 +157,8 @@ enum Done {
     BackupImport(storage::backup::Import),
     BackupApplied(storage::backup::Import, Result<()>),
     Refresh,
-    Renamed(PathBuf, Storage, Option<anyhow::Error>),
+    Renamed(PathBuf, PathBuf, Storage, Option<anyhow::Error>),
+    Alterado(PathBuf, Option<PathBuf>, bool),
     Opened(PathBuf, Storage, State, Assets, HashMap<Id, Pixels>),
     Imported(Vec<(Vec<u8>, Pixels)>, Point),
     Pasted(Fragment, HashMap<Id, Pixels>),
@@ -524,14 +525,14 @@ impl App {
                 let mut history_assets = self.assets.clone();
                 self.library.job = Some(media::spawn(move || {
                     let err = storage::operate(&old, Operation::Rename(p.clone())).err();
-                    let path = if err.is_some() { old } else { p };
+                    let path = if err.is_some() { old.clone() } else { p };
                     let (db, state, live) = Storage::open(&path)?;
                     // O fechamento removeu a mídia usada só por ações de desfazer.
                     history_assets.retain(|id, _| !live.contains_key(id));
                     if !history_assets.is_empty() {
                         db.save(state, history_assets)?;
                     }
-                    Ok(Done::Renamed(path, db, err))
+                    Ok(Done::Renamed(old, path, db, err))
                 }));
             }
         }
@@ -627,7 +628,12 @@ impl App {
                         self.refresh();
                     }
                 }
-                Ok(Done::Renamed(path, db, err)) => {
+                Ok(Done::Alterado(origem,destino,copia))=>{
+                    self.transferir_fundo(&origem,destino.as_deref(),copia);
+                    self.refresh();
+                }
+                Ok(Done::Renamed(old,path, db, err)) => {
+                    if err.is_none(){self.transferir_fundo(&old,Some(&path),false);}
                     self.path = path;
                     self.storage = Some(db);
                     self.sync_ropes();
@@ -918,11 +924,25 @@ impl App {
         self.library.dialog = None;
         Ok(())
     }
+    // A chave relativa mantém a biblioteca portátil sem gravar dados extras no quadro.
+    pub(super) fn chave_fundo(p:&Path)->String {
+        p.file_name().unwrap_or_default().to_string_lossy().to_lowercase()
+    }
+    pub(super) fn fundo_salvo(&self,p:&Path)->crate::model::Ink {
+        self.settings.fundos.get(&Self::chave_fundo(p)).copied().unwrap_or(self.settings.cores_quadro[0])
+    }
+    fn transferir_fundo(&mut self,p:&Path,dest:Option<&Path>,copia:bool){
+        let cor=self.fundo_salvo(p);
+        if !copia {self.settings.fundos.remove(&Self::chave_fundo(p));}
+        if let Some(d)=dest {self.settings.fundos.insert(Self::chave_fundo(d),cor);}
+        write_settings(&self.library.folder,&self.settings);
+    }
     // Agenda a operação da biblioteca sem bloquear a janela.
     fn operation(&mut self, p: PathBuf, op: Operation) {
         self.library.job = Some(media::spawn(move || {
+            let (dest,copia)=match &op {Operation::Rename(d)=>(Some(d.clone()),false),Operation::Duplicate(d)=>(Some(d.clone()),true),Operation::Delete=>(None,false)};
             storage::operate(&p, op)?;
-            Ok(Done::Refresh)
+            Ok(Done::Alterado(p,dest,copia))
         }));
     }
     // Atualiza a capa com a imagem escolhida.
@@ -1112,15 +1132,19 @@ impl App {
         }
         let g = &self.graphics;
         let t = &self.theme;
-        if let Some(at) = self.library.loading_since {
-            let x = self.view().x as f32 / 2.;
-            let y = if self.library.image_loading {
-                // Contraste também sobre fotos claras durante a decodificação.
-                self.view().y as f32/2.
-            } else if self.home() {112.} else {73.};
-            let fade = (1. - (at.elapsed().as_secs_f32() * 5.).cos()) * 0.35 + 0.3;
+        let opacidade=self.carga.amount();
+        if opacidade>0. {
+            let x=self.view().x as f32/2.;
+            let y=self.carga_y;
+            let tempo=self.library.loading_since.map_or(0.,|at|at.elapsed().as_secs_f32());
+            // A camada desaparece no mesmo ponto mesmo após a troca de tela.
+            unsafe {g.context.PushLayer(&windows::Win32::Graphics::Direct2D::D2D1_LAYER_PARAMETERS1 {
+                contentBounds:rect(x-36.,y-36.,72.,72.),opacity:opacidade,..Default::default()
+            },None);}
+            let claro=g.claro.replace(false);
+            let fade=0.92+0.08*(tempo*5.).cos();
             if self.library.image_loading {
-                let phase=at.elapsed().as_secs_f32()*5.;
+                let phase=tempo*5.;
                 for k in 0..12 {
                     let a=phase-k as f32*std::f32::consts::PI/6.;
                     let v=255-17*k;
@@ -1129,6 +1153,8 @@ impl App {
             }
             g.panel_radius(rect(x - 22., y - 22., 44., 44.), self.settings.grain, 22.);
             g.chalk_alpha(x, y, 10, 0xffffff, fade);
+            g.claro.set(claro);
+            unsafe {g.context.PopLayer();}
         }
         if let Some(dialog) = &self.library.dialog {
             let r = self.dialog_box();
@@ -1229,14 +1255,20 @@ impl App {
         let art = self.library.lighter_art.get_or_init(|| Some((
             g.decode_bitmap(include_bytes!("../../../recursos/icones/isqueiro.png")).ok()?.0,
             g.decode_bitmap(include_bytes!("../../../recursos/icones/isqueiro_fogo.png")).ok()?.0,
+            g.decode_bitmap(include_bytes!("../../../recursos/icones/isqueiro_preto.png")).ok()?.0,
         )));
-        let Some((lighter, flame)) = art else { return };
+        let Some((lighter, branca, preta)) = art else { return };
+        // Os dois atlas têm a mesma sequência e o mesmo ponto de ignição.
+        let flame=if g.claro.get(){preta}else{branca};
         // O isqueiro cresce para cima e para a esquerda até a ponta da folha.
         let t = self.library.lighter_slide.amount();
         let side = 39. + 9. * t;
         let b = rect(132. - side, 84. - side * 0.8, side, side);
         let hover = self.library.lighter_since;
-        g.bitmap(lighter, b, 0.25 + 0.75 * t);
+        if g.claro.get() {
+            // Mesma silhueta e pivô do fogo, com tinta escura no tema claro.
+            g.chalk_scaled(b.left+side/2.,b.top+side/2.,28,0xffffff,0.65+0.35*t,side/28.);
+        } else {g.bitmap(lighter, b, 0.25 + 0.75 * t);}
         if let Some(at) = hover {
             // Os 21 quadros preservam o alfa e a cadência de 3 fps do WEBM.
             let n = (at.elapsed().as_millis() * 3 / 1000).min(20) as usize;
@@ -1254,6 +1286,8 @@ impl App {
         let t = &self.theme;
         let w = self.view().x as f32;
         g.begin();
+        g.claro.set(self.settings.claro);
+        if self.settings.claro {g.fill(rect(0.,0.,w,self.view().y as _),rgb(0xeeeeee));}
         for (i, card) in self.library.cards.iter().enumerate() {
             let r = self.card_box(i);
             if r.bottom < 135. || r.top > self.view().y as f32 {
@@ -1272,10 +1306,12 @@ impl App {
             let width = r.right - r.left;
             let cx = r.left + width / 2.;
             let cy = r.top + 80.;
-            g.round(
+            let fundo=self.fundo_salvo(&card.path);
+            let canal=|n:u32| ((((fundo.rgb>>n)&255) as f32*fundo.alpha.clamp(0.,1.)).round() as u32)<<n;
+            g.round_raw(
                 rect(r.left + 7., r.top + 7., width - 14., 147.),
                 8.,
-                0x070707,
+                canal(16)|canal(8)|canal(0),
                 0,
             );
             if let Some(bitmap) = card.art.get(&0) {
@@ -1296,6 +1332,7 @@ impl App {
                     0xffffff,
                 );
             } else if !card.board.images.is_empty() {
+                g.claro.set(false);
                 let (a, b) = (card.board.min, card.board.max);
                 let z =
                     ((width - 48.) as f64 / (b.x - a.x).max(1.)).min(119. / (b.y - a.y).max(1.));
@@ -1337,6 +1374,7 @@ impl App {
             } else {
                 g.icon(cx, cy, 2, 0x676767);
             }
+            g.claro.set(self.settings.claro);
             t.text(
                 g,
                 &name(&card.path),
@@ -1346,7 +1384,7 @@ impl App {
             );
             g.icon(r.right - 27., r.bottom - 26., 10, 0xd0d0d0);
         }
-        g.fill(rect(0., 0., w, 134.), rgb(0));
+        g.fill(rect(0., 0., w, 134.), rgb(if self.settings.claro {0xeeeeee}else{0}));
         // O cabeçalho compartilha o acabamento e a preferência de granulação da lateral.
         g.panel(rect(-12., -12., w + 24., 124.), self.settings.grain);
         // Inclina a folha pelo centro, sincronizada com a chama.
@@ -1358,15 +1396,6 @@ impl App {
         self.draw_lighter();
         g.round(rect(w - 94., 34., 44., 44.), 9., if inside(self.cursor,rect(w-94.,34.,44.,44.)){0xd0d0d0}else{0xf2f2f2}, 0);
         g.icon(w - 72., 56., 7, 0x111111);
-        if self.library.cards.is_empty() {
-            t.text(
-                g,
-                "Crie seu primeiro quadro para começar.",
-                rect(50., 145., 430., 48.),
-                0,
-                0x999999,
-            );
-        }
         if let Some(i) = self.library.menu {
             let r = self.menu_box(i);
             g.panel(r, self.settings.grain);

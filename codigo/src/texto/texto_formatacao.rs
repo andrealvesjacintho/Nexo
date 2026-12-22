@@ -351,7 +351,7 @@ impl App {
                     g.dot(r.left + 18., r.top + 17., 9., 0x707070);
                     g.dot(r.left + 18., r.top + 17., 8., ink.rgb);
                 } else {
-                    g.round(
+                    g.round_raw(
                         rect(r.left + 10., r.top + 9., 16., 16.),
                         4.,
                         ink.rgb,
@@ -377,6 +377,9 @@ impl App {
                     if n == 1 { 8 } else { 7 },
                     0xffffff,
                 );
+            } else if n == 2 {
+                // Usa o campo inteiro para centralizar também valores com vários dígitos.
+                theme.text(g, labels[n], r, 6, c);
             } else {
                 theme.text(
                     g,

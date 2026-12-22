@@ -614,7 +614,7 @@ unsafe extern "system" fn window_proc(
                 let p=client_cursor(hwnd);
                 let kind=APP.with(|s|s.try_borrow().ok().and_then(|slot| {
                     let a=slot.as_ref()?;
-                    if a.name_field_at(p) {Some(IDC_IBEAM)} else if a.hint_at(p).is_some() {Some(IDC_HAND)} else {None}
+                    if a.cursor_numero(p) {Some(IDC_SIZEWE)} else if a.name_field_at(p) {Some(IDC_IBEAM)} else if a.hint_at(p).is_some() {Some(IDC_HAND)} else {None}
                 }));
                 if let Some(id)=kind && let Ok(cursor)=LoadCursorW(None,id) {
                     SetCursor(Some(cursor));
@@ -706,6 +706,10 @@ unsafe extern "system" fn window_proc(
                 let mut png = None;
                 change(hwnd, |app| {
                     let double = message == WM_LBUTTONDBLCLK;
+                    if message==WM_LBUTTONDOWN && app.iniciar_numero(p){
+                        if let Ok(cursor)=LoadCursorW(None,IDC_SIZEWE){SetCursor(Some(cursor));}
+                        handled=true;return
+                    }
                     handled = (message != WM_MBUTTONDOWN
                         && app.text_click(
                             p,
@@ -764,7 +768,7 @@ unsafe extern "system" fn window_proc(
                     if APP.with(|s| {
                         s.borrow()
                             .as_ref()
-                            .is_some_and(|a| a.picker_drag() || a.selecting() || a.name_dragging())
+                            .is_some_and(|a| a.dragging() || a.picker_drag() || a.selecting() || a.name_dragging())
                     }) {
                         SetCapture(hwnd);
                     }

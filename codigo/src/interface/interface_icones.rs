@@ -138,6 +138,11 @@ impl Graphics {
     }
     // A opacidade varia sem criar novas texturas no cache.
     pub fn chalk_alpha(&self, x: f32, y: f32, id: usize, tint: u32, alpha: f32) -> bool {
+        self.chalk_scaled(x,y,id,tint,alpha,1.)
+    }
+    // Reutiliza a textura original em tamanhos diferentes.
+    pub fn chalk_scaled(&self,x:f32,y:f32,id:usize,tint:u32,alpha:f32,fator:f32)->bool {
+        let tint=self.ui(tint);
         let Some(bytes) = ART.get(id) else {
             return false;
         };
@@ -148,15 +153,18 @@ impl Graphics {
             18 => 44.,
             26 | 23 => 26.,
             _ => 28.,
-        } * self.scale)
+        } * self.scale * fator)
             .round()
             .max(1.) as u32;
         let mut cache = self.chalk_cache.borrow_mut();
-        let key = (id, tint);
+        let key = (id, if id==18 && self.claro.get(){0xffffff}else{tint});
         if let std::collections::hash_map::Entry::Vacant(entry) = cache.entry(key) {
             let Ok(mut pixels) = crate::media::decode(bytes, if id == 18 { 192 } else { 128 }) else {
                 return false;
             };
+            if id==18 && self.claro.get() {
+                for p in pixels.bytes.chunks_exact_mut(4) {let a=p[3];for v in &mut p[..3] {*v=a.saturating_sub(*v);}}
+            }
             if id != 18 {
                 // BGRA pré-multiplicado. Os arquivos sem transparência usam luminância invertida.
                 let opaque = pixels.bytes.chunks_exact(4).all(|p| p[3] == 255);

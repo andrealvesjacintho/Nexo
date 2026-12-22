@@ -35,7 +35,8 @@ mod drawing;
 enum Gesture {
     Crop {
         start: crate::model::Crop,
-        k: usize,
+        alca: Option<usize>,
+        origem: Point,
     },
     Draw {
         points: Vec<Point>,
@@ -128,7 +129,12 @@ impl Slide {
     }
 }
 mod exportacao_png;
+#[derive(Clone, Copy)]
+enum Medida { Fonte, Estilo, Vetor, Caneta(usize), Painel }
+struct AjusteNumero { barra:Option<BoxF>, campo: Medida, x:f64, passos:i32, mudou:bool, antes:Board, inicial:f64 }
 pub struct App {
+    numero: Option<AjusteNumero>,
+    clique_pino: Option<(Id,Point,bool)>,
     text_slide: Slide,
     pin_slide: Slide,
     pin_target: Option<Id>,
@@ -144,6 +150,9 @@ pub struct App {
     pub graphics: Graphics,
     ui_scale: f64,
     menu_scale: Option<f64>,
+    transicoes: [(f32,Slide);12],
+    carga: Slide,
+    carga_y: f32,
     associated: bool,
     pub camera: Camera,
     editor: Editor,
@@ -235,12 +244,14 @@ impl App {
             paper,
             tip: Tip::default(),
             typeset: typeset::Typeset::new()?,
-            writing: None,
+            clique_pino: None, numero: None, writing: None,
             missing: None,
             open_url: None,
             graphics,
             ui_scale: 1.,
             menu_scale: None,
+            transicoes: Default::default(),
+            carga: Default::default(), carga_y:0.,
             associated: false,
             camera: Camera::default(),
             editor: Editor::default(),
@@ -426,12 +437,13 @@ impl App {
     }
     // Indica se outra apresentação é necessária.
     pub fn moving(&self) -> bool {
-        self.edge_velocity().is_some() || self.busy() || self.lighter_playing() || self.library.confirmed.is_some_and(|at| {
+        self.carga.start.is_some() || self.edge_velocity().is_some() || self.busy() || self.lighter_playing() || self.library.confirmed.is_some_and(|at| {
             let ms = at.elapsed().as_millis();
             ms < 280 || (1520..1800).contains(&ms)
         }) || self.save_fade.start.is_some()
             || self.text_slide.start.is_some()
             || self.pin_slide.start.is_some()
+            || (self.menu && self.transicoes.iter().any(|(_,s)|s.start.is_some()))
             || self.active
             || self.tween.is_some()
             || self.hover.borrow().animating
@@ -444,14 +456,82 @@ impl App {
         )
     }
     // Indica se o ponteiro está capturado por um gesto.
+    fn medida_em(&self,p:Point)->Option<(Medida,f64)> {
+        if self.home() || self.modal() || self.busy() || self.menu || self.picker.is_some() || self.dragging() || self.focus || self.cropping() {return None}
+        let faixa=|b:BoxF,l:f32,w:f32|inside(p,rect(b.left+l,b.top,w,b.bottom-b.top));
+        let (campo,inicial)=if let Some(e)=&self.writing {
+            if e.font_search.is_some() || !inside(p,self.buttons()[2]) {return None}
+            (Medida::Fonte,e.doc.selected_style().size as f64)
+        } else if self.popup!=0 {
+            let b=self.pins_box();
+            if !inside(p,rect(b.left+84.,b.top,42.,44.)){return None}
+            let pin=self.first_pin()?;
+            (Medida::Painel,pin.size)
+        } else if matches!(self.tool,Tool::Pen|Tool::Marker) && faixa(self.pen_box(),96.,30.) {
+            let k=usize::from(self.tool==Tool::Marker);
+            (Medida::Caneta(k),self.pens[k].1)
+        } else if let Some((b,f))=self.vector_bar() && faixa(b,136.,36.) {
+            (Medida::Vetor,f.width as f64)
+        } else if let Some((b,_,s,..))=self.bar() && s>0. && faixa(b,84.,40.) {
+            (Medida::Estilo,s)
+        } else {return None};
+        Some((campo,inicial))
+    }
+    // A captura mantém o cursor horizontal mesmo fora do campo.
+    pub fn cursor_numero(&self,p:Point)->bool {
+        self.numero.is_some() || self.medida_em(p).is_some()
+    }
+    pub fn iniciar_numero(&mut self,p:Point)->bool {
+        let Some((campo,inicial))=self.medida_em(p) else{return false};
+        // Só recalcula a posição da barra ao soltar o valor.
+        let barra=match campo {
+            Medida::Estilo=>self.bar().map(|b|b.0),
+            Medida::Painel=>Some(self.pins_box()),
+            _=>None
+        };
+        self.numero=Some(AjusteNumero{barra,campo,x:p.x,passos:0,mudou:false,antes:self.board().clone(),inicial});
+        true
+    }
+    // A origem fixa evita deriva quando a barra muda de lugar durante o gesto.
+    fn ajustar_numero(&mut self,p:Point){
+        let a=self.numero.as_mut().unwrap();
+        let n=((p.x-a.x)/5.) as i32;
+        if n==a.passos{return}
+        a.passos=n;
+        a.mudou=true;
+        let valor=a.inicial+n as f64;
+        let tamanho=(a.inicial+4.*n as f64).clamp(4.,256.);
+        match a.campo {
+            Medida::Fonte=>self.mark(|mut s|{s.size=valor.clamp(1.,2048.) as u16;s}),
+            Medida::Caneta(k)=>self.pens[k].1=valor.clamp(1.,128.),
+            Medida::Painel if self.popup==2=>self.settings.pin.size=tamanho,
+            Medida::Vetor=>if let Some(Selection::Image(id))=self.selection && let Some(f)=self.editor.board.image_mut(id).and_then(|i|i.shape.as_mut()){f.width=valor.clamp(1.,64.) as f32},
+            Medida::Estilo if matches!(self.selection,Some(Selection::Cord(_)))=>{
+                if let Some(Selection::Cord(id))=self.selection && let Some(c)=self.editor.board.cords.iter_mut().find(|c|c.id==id){c.width=valor.clamp(1.,80.)}
+            }
+            campo=>for i in &mut self.editor.board.images {
+                if i.locked || !self.selected.contains(&i.id){continue}
+                if matches!(campo,Medida::Estilo) && !matches!(self.selection,Some(Selection::Image(id)) if id==i.id){continue}
+                let solto=i.loose();
+                if let Some(pin)=&mut i.pin {
+                    pin.size=tamanho;
+                    if solto {let s=Point::new(tamanho,tamanho);i.position=i.position+(i.size-s)/2.;i.size=s;}
+                }
+            }
+        }
+    }
     pub fn dragging(&self) -> bool {
+        if self.numero.is_some(){return true}
         self.gesture.is_some()
     }
     // Permite recalcular o encaixe ao mudar Shift com o mouse parado.
+    pub(super) fn encaixando(&self)->bool {
+        self.edge_shift && matches!(self.gesture,Some(Gesture::Adjust{pin:true,..}))
+    }
     pub fn shift_snap(&self) -> bool {
         matches!(
             self.gesture,
-            Some(Gesture::Rotate { .. } | Gesture::Vector { .. } | Gesture::Duplicate { .. })
+            Some(Gesture::Adjust{pin:true,..} | Gesture::Rotate { .. } | Gesture::Vector { .. } | Gesture::Duplicate { .. })
         )
     }
     // Rampa quadrática em pixels de interface por segundo, independente do zoom.
@@ -475,7 +555,13 @@ impl App {
     }
     // Atualiza câmera, física e desenho no instante atual.
     pub fn frame(&mut self) {
-        if self.busy() {
+        let ocupado=self.busy();
+        if ocupado!=self.carga.open {
+            self.carga.flip();
+            if ocupado {self.carga_y=if self.library.image_loading {self.view().y as f32/2.} else if self.home(){112.}else{73.};}
+        }
+        self.carga.tick();
+        if ocupado {
             self.library.loading_since.get_or_insert_with(Instant::now);
         } else {
             self.library.loading_since = None;
@@ -485,6 +571,7 @@ impl App {
         self.save_fade.tick();
         self.text_slide.tick();
         self.pin_slide.tick();
+        for (_,s) in &mut self.transicoes {s.tick();}
         if let Some(z) = &self.tween {
             let t = (z.time.elapsed().as_secs_f64() / 0.13).min(1.);
             let goal = z.to + (z.from - z.to) * (1. - t).powi(3);
@@ -618,13 +705,53 @@ impl App {
     }
     // O painel conserva a escala de abertura para manter os botões sob o cursor.
     fn menu_factor(&self) -> f64 {
-        (self.menu_scale.unwrap_or(self.ui_scale) / self.ui_scale).min((self.view().y / 480.).max(0.1))
+        (self.menu_scale.unwrap_or(self.ui_scale) / self.ui_scale).min((self.view().y / (self.altura_menu()+16.)).max(0.1))
+    }
+    // Retoma da posição atual mesmo em inversões rápidas.
+    fn posicao_opcao(&self,linha:usize,destino:f32)->f32 {
+        let (inicio,s)=&self.transicoes[linha];
+        if s.start.is_none() {return destino}
+        inicio+(destino-inicio)*s.amount()
+    }
+    fn animar_opcao(&mut self,linha:usize,antes:f32) {
+        let inicio=self.posicao_opcao(linha,antes);
+        let mut s=Slide::default();
+        s.flip();
+        self.transicoes[linha]=(inicio,s);
+    }
+    fn modo_grade(&self)->usize {
+        if !self.settings.grid {0} else if self.settings.linhas {2} else {1}
+    }
+    // Desenho, dicas e clique usam a mesma área em qualquer escala.
+    fn amostra_quadro(&self,k:usize)->BoxF {
+        rect(174.+k as f32*34.,self.settings_rect().top+116.,32.,32.)
+    }
+    // Ordem visual compartilhada pela pintura, dicas e áreas de clique.
+    const OPCOES:[usize;12]=[3,4,9,12,13,14,15,5,6,7,10,2];
+    // As linhas originais conservam seus identificadores ao recolher uma seção.
+    fn linha_menu(&self,n:usize)->Option<usize>{
+        let mut linha=n;
+        for (k,(titulo,total)) in [(1,6),(8,2),(11,3)].into_iter().enumerate(){
+            if !self.settings.categorias[k] && n>titulo {
+                if n<=titulo+total {return None}
+                linha-=total;
+            }
+        }
+        Some(linha)
+    }
+    fn altura_menu(&self)->f64 {48.+36.*self.linha_menu(15).unwrap() as f64}
+    fn opcao_em(&self,p:Point)->Option<usize> {
+        let r=self.settings_rect();
+        if !inside(p,r) || p.y<r.top as f64+6. {return None}
+        let linha=((p.y-r.top as f64-6.)/36.) as usize;
+        Self::OPCOES.iter().position(|&n|self.linha_menu(n)==Some(linha))
     }
     fn settings_rect(&self) -> BoxF {
         let height = (self.view().y / self.menu_factor()) as f32;
         let step = ((height - 86.) / 12.).clamp(28., 42.);
         let top = ((height - step * 12. - 14.) / 2.).max(65.);
-        rect(80., (top + 60.).min((height - 472.).max(0.)), 230., 464.)
+        let h=self.altura_menu() as f32;
+        rect(80., (top + 24.).min((height - h - 8.).max(0.)), 316., h)
     }
     // Encaminha o clique aos controles e informa se foi consumido.
     fn controls(&mut self, p: Point) -> bool {
@@ -680,26 +807,49 @@ impl App {
             let p = p / self.menu_factor();
             let r = self.settings_rect();
             if inside(p, r) {
-                let i = (p.y - r.top as f64 - 38.) / 38.;
-                if i >= 0. {
-                    if (i as usize==7 || i as usize==9) && p.x < 200. { return true; }
+                for (k,n) in [1,8,11].into_iter().enumerate(){
+                    let y=r.top+6.+36.*self.linha_menu(n).unwrap() as f32;
+                    if inside(p,rect(r.left,y,316.,36.)){
+                        self.settings.categorias[k]^=true;
+                        write_settings(&self.library.folder,&self.settings);
+                        return true;
+                    }
+                }
+                for k in 0..=self.settings.grid as usize {
+                    if !self.settings.categorias[0] {break}
+                    let b=self.amostra_quadro(k);
+                    if inside(p,b) {
+                        let s=self.menu_factor() as f32;
+                        self.open_picker(rect((r.right-32.)*s,b.top*s,32.*s,32.*s),self.cor_quadro(k),picker::Target::Quadro(k));
+                        return true;
+                    }
+                }
+                if let Some(i)=self.opcao_em(p) {
+                    if (i==7 || i==9) && p.x < 272. || i==9 && !self.settings.fade || i==4 && !self.settings.discord { return true; }
                     match i as usize {
-                        0 => self.settings.grid ^= true,
-                        1 => self.settings.grain ^= true,
-                        2 => self.settings.physics ^= true,
-                        3 => self.settings.discord ^= true,
-                        4 => self.settings.discord_title ^= true,
-                        8 => self.settings.fade ^= true,
+                        0 => {
+                            if !(254.0..380.0).contains(&p.x) {return true}
+                            let modo=((p.x-254.)/42.) as usize;
+                            if modo!=self.modo_grade() {self.animar_opcao(0,self.modo_grade() as f32);}
+                            self.settings.grid=modo!=0;
+                            self.settings.linhas=modo==2;
+                        }
+                        11 => {self.animar_opcao(11,self.settings.claro as u8 as f32); self.settings.claro ^= true},
+                        1 => {self.animar_opcao(1,self.settings.grain as u8 as f32); self.settings.grain ^= true},
+                        2 => {self.animar_opcao(2,self.settings.physics as u8 as f32); self.settings.physics ^= true},
+                        3 => {self.animar_opcao(3,self.settings.discord as u8 as f32); self.settings.discord ^= true},
+                        4 => {self.animar_opcao(4,self.settings.discord_title as u8 as f32); self.settings.discord_title ^= true},
+                        8 => {self.animar_opcao(8,self.settings.fade as u8 as f32); self.settings.fade ^= true},
                         9 => {
                             let a=self.settings.intensity.min(100);
-                            self.settings.intensity=if p.x<229. {a.saturating_sub(5)} else if p.x<275. {75} else {(a+5).min(100)};
+                            self.settings.intensity=if p.x<302. {a.saturating_sub(5)} else if p.x<350. {75} else {(a+5).min(100)};
                         }
-                        10 => self.settings.tips ^= true,
+                        10 => {self.animar_opcao(10,self.settings.tips as u8 as f32); self.settings.tips ^= true},
                         7 => {
                             let current = (self.ui_scale * 100.).round() as u32;
-                            let next = if p.x < 229. {
+                            let next = if p.x < 302. {
                                 (current - 10).max(80)
-                            } else if p.x < 275. {
+                            } else if p.x < 350. {
                                 100
                             } else {
                                 (current + 10).min(self.ui_limit())
@@ -720,7 +870,10 @@ impl App {
                             match crate::window::associate(!self.associated)
                                 .and_then(|()| crate::window::associated())
                             {
-                                Ok(on) => self.associated = on,
+                                Ok(on) => {
+                                    self.animar_opcao(5,self.associated as u8 as f32);
+                                    self.associated=on;
+                                }
                                 Err(e) => self.error(e),
                             }
                             return true;
@@ -1090,22 +1243,21 @@ impl App {
                 if self.protected() {
                     return false;
                 }
+                if !shift {self.clique_pino=Some((id,p,false));}
                 self.gesture = Some(Gesture::Move {
                     before: self.board().clone(),
                     start: self.world(p),
                 });
                 return true;
             }
-            if shift && self.tool==Tool::Select {
-                self.pick_unit(id,true);
-                return false
-            }
+
             // Preserva as origens ao clicar no destino ou arrastar de uma delas.
             if self.tool == Tool::Cord && self.selected.len() > 1 {
                 self.gesture = Some(Gesture::Connect(id));
                 return true;
             }
-            self.select_only(id);
+            let combinar=shift && self.tool==Tool::Select;
+            if !combinar {self.select_only(id)}
             if matches!(self.tool, Tool::Pin | Tool::Select) {
                 if self
                     .board()
@@ -1120,6 +1272,7 @@ impl App {
                     pin: true,
                     grab: self.world(p) - self.board().pin_position(id).unwrap(),
                 });
+                self.clique_pino=Some((id,p,combinar));
             } else {
                 self.gesture = Some(Gesture::Connect(id));
             }
@@ -1200,6 +1353,7 @@ impl App {
     }
     // Atualiza o ponteiro e encaminha gestos ativos.
     pub fn move_cursor(&mut self, p: Point, free_resize: bool) {
+        if self.numero.is_some(){self.cursor=p;self.ajustar_numero(p);return}
         self.edge_shift=free_resize;
         self.tip.motion(self.settings.tips && !self.dragging() && (self.cloud_open() || self.hint_at(p).is_some()));
         if let Some(q) = &mut self.picker {
@@ -1254,6 +1408,12 @@ impl App {
     // Aplica a posição atual ao gesto em curso.
     fn drag(&mut self, p: Point, free_resize: bool) {
         self.cursor = p;
+        // Shift com clique preserva a seleção múltipla. O arraste ativa o encaixe.
+        if let Some((id,inicio,combinar))=self.clique_pino {
+            if (p-inicio).length()<3. {return}
+            self.clique_pino=None;
+            if combinar {self.select_only(id)}
+        }
         let shift = free_resize;
         // Texto puro escala uniformemente. A nota conserva a caixa de dimensões livres.
         let note = self
@@ -1310,7 +1470,13 @@ impl App {
             if pin {
                 let world = world - grab;
                 if let Some(i) = self.editor.board.image_mut(id) {
-                    let uv = i.pin_uv(world);
+                    let mut uv = i.pin_uv(world);
+                    // Shift restringe a posição aos três níveis de cada eixo local.
+                    if !i.loose(){
+                        self.popup=if shift {1}else{0};
+                        self.pin_context_id=Some(id);
+                        if shift {uv=Point::new((uv.x*2.).round()/2.,(uv.y*2.).round()/2.)}
+                    }
                     if i.loose() {
                         i.position = world - i.size / 2.;
                     } else if let Some(pin) = &mut i.pin {
@@ -1457,6 +1623,16 @@ impl App {
                     y = x;
                 }
                 if x.is_finite() && y.is_finite() {
+                    // A média geométrica mantém os pinos circulares na escala livre.
+                    let escala=(x*y).sqrt();
+                    if self.selected.len()>1 {
+                        for (c,base) in self.editor.board.cords.iter_mut().zip(&before.cords) {
+                            if self.selected.contains(&c.from) && self.selected.contains(&c.to) {
+                                c.width=(base.width*escala).clamp(1.,80.);
+                                c.bend=Point::new(base.bend.x*x,base.bend.y*y);
+                            }
+                        }
+                    }
                     for (i, b) in self.editor.board.images.iter_mut().zip(&before.images) {
                         if self.selected.contains(&i.id) {
                             let v = b.position - *anchor;
@@ -1481,7 +1657,9 @@ impl App {
                             {
                                 Arc::make_mut(t).auto_size = 2;
                             }
-                            if i.loose()
+                            if self.selected.len()>1 {
+                                groups::escala_pino(i,b,escala);
+                            } else if i.loose()
                                 && let Some(pin) = &mut i.pin
                             {
                                 pin.size = i.size.x.min(i.size.y).clamp(4., 256.);
@@ -1540,8 +1718,30 @@ impl App {
             _ => {}
         }
     }
+    // Ignora pequenos desvios do clique e evita caixas estreitas em zoom alto.
+    fn arraste_texto(&self, inicio: Point, fim: Point) -> bool {
+        (fim.x-inicio.x).abs() >= 16_f64.max(48. * self.logical_camera().zoom)
+    }
     // Confirma o gesto como ação do quadro.
     pub fn finish_gesture(&mut self, p: Point) {
+        if let Some((id,_,combinar))=self.clique_pino.take(){
+            self.gesture=None;
+            if combinar {self.pick_unit(id,true)} else {
+                // Só abre ao soltar, sem confundir um arraste com um clique.
+                self.open_pins(p,false);
+                self.pin_context_id=Some(id);
+            }
+            return
+        }
+        if let Some(a)=self.numero.take(){
+            match a.campo {
+                Medida::Fonte=>if !a.mudou {self.format_action(2)},
+                Medida::Caneta(_)=>{},
+                Medida::Painel if self.popup==2=>write_settings(&self.library.folder,&self.settings),
+                _=>if a.mudou {self.commit(a.antes,Assets::new())}
+            }
+            return
+        }
         if self.edge_time.take().is_some() {self.save_view()}
         if let Some(e) = &mut self.writing {
             e.selecting = false;
@@ -1550,11 +1750,15 @@ impl App {
             q.drag = 0;
         }
         self.cursor = p;
+        // Uma seta nova encerra a ferramenta. Editar pontas e traçar linhas não altera o modo.
+        if self.tool==Tool::Arrow && let Some(Gesture::Vector{before,id,..})=&self.gesture && before.image(*id).is_none() {
+            self.tool=Tool::Select;
+        }
         match self.gesture.take() {
             Some(Gesture::Draw { points, ink, width }) => self.finish_pen(&points, ink, width),
             Some(Gesture::Erase { before, .. }) => self.commit(before, Assets::new()),
             Some(Gesture::TextBox(start)) => {
-                let drag = (p.x - start.x).abs() > 5.;
+                let drag = self.arraste_texto(start, p);
                 let pos = if drag {
                     Point::new(start.x.min(p.x), start.y.min(p.y))
                 } else {
@@ -1570,7 +1774,7 @@ impl App {
                     self.persist(Assets::new());
                 }
             }
-            Some(Gesture::Adjust {pin:true,before,..}) => {
+            Some(Gesture::Adjust {pin:true,before,..}) => { self.popup=0;
                 self.tool = Tool::Select;
                 self.commit(before, Assets::new())
             }
@@ -1625,6 +1829,9 @@ impl App {
                     }
                     // Uma única entrada no histórico para o gesto inteiro.
                     if let Some(cord) = ultima {
+                        // Só encerra a ferramenta depois de criar pelo menos uma corda.
+                        self.tool = Tool::Select;
+                        self.cord_menu = false;
                         self.selected.clear();
                         self.selection = Some(Selection::Cord(cord));
                         self.commit(before, Assets::new());
@@ -1644,6 +1851,16 @@ impl App {
     }
     // Restaura o estado anterior ao gesto interrompido.
     pub fn cancel_gesture(&mut self) {
+        self.clique_pino=None;
+        if let Some(a)=self.numero.take(){
+            match a.campo {
+                Medida::Caneta(k)=>self.pens[k].1=a.inicial,
+                Medida::Painel if self.popup==2=>self.settings.pin.size=a.inicial,
+                Medida::Fonte=>{},
+                _=>self.editor.board=a.antes
+            }
+        }
+        if matches!(self.gesture,Some(Gesture::Adjust{pin:true,..})){self.popup=0}
         if self.edge_time.take().is_some() {self.save_view()}
         if let Some(e) = &mut self.writing {
             e.selecting = false;
@@ -1850,9 +2067,9 @@ impl App {
 pub fn path_for_new(folder: &Path) -> PathBuf {
     for number in 1.. {
         let name = if number == 1 {
-            "Meu quadro.nexo".into()
+            "Quadro.nexo".into()
         } else {
-            format!("Meu quadro {number}.nexo")
+            format!("Quadro {number}.nexo")
         };
         let path = folder.join(name);
         if !path.exists() {

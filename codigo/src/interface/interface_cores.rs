@@ -14,6 +14,7 @@ pub(super) enum Target {
     Note,
     Vector,
     VectorTool(usize),
+    Quadro(usize),
     Pen(usize),
 }
 pub(super) struct Picker {
@@ -125,6 +126,10 @@ impl App {
             .filter(|q| matches!(q.target, Target::Letters))
             .map(Picker::ink)
     }
+    pub(super) fn cor_quadro(&self,k:usize)->Ink {
+        if let Some(q)=&self.picker && matches!(q.target,Target::Quadro(n) if k==n){return q.ink()}
+        if k==0 {self.fundo_salvo(&self.path)} else {self.settings.cores_quadro[k]}
+    }
     // A prévia é descartada imediatamente depois da apresentação.
     pub(super) fn draw_preview(&mut self) {
         // Alterar somente o desenho deste quadro. Nem a fila de gravação nem o histórico veem a prévia.
@@ -154,6 +159,10 @@ impl App {
                 }
                 return
             }
+            (Target::Quadro(_), _) => {
+                self.draw();
+                return;
+            }
             (Target::Pen(k), _) => {
                 let old = self.pens[k].0;
                 self.pens[k].0 = c;
@@ -177,7 +186,7 @@ impl App {
                     let old = i.clone();
                     match target {
                         Target::VectorTool(_) | Target::Pins => {},
-                        Target::Pen(_) => return,
+                        Target::Pen(_) | Target::Quadro(_) => return,
                         Target::Vector => {
                             if let Some(f) = &mut i.shape {
                                 f.stroke = c;
@@ -317,6 +326,9 @@ impl App {
         }
         let q = self.picker.take().unwrap();
         let c = q.ink();
+        if let Target::Quadro(k)=q.target {
+            if k==0 {self.settings.fundos.insert(Self::chave_fundo(&self.path),c);} else {self.settings.cores_quadro[k]=c;}
+        }
         if let Target::VectorTool(k) = q.target {
             self.settings.vector_colors[k] = c;
         }
@@ -324,7 +336,7 @@ impl App {
         write_settings(&self.library.folder, &self.settings);
         match q.target {
             Target::Pen(k) => self.pens[k].0 = c,
-            Target::VectorTool(_) => {}
+            Target::VectorTool(_) | Target::Quadro(_) => {}
             Target::Letters => self.mark(|s| crate::rich::Style { ink: c, ..s }),
             Target::Background => self.update_box(|r| r.background = c),
             Target::Vector => self.change_vector(|f| {
@@ -393,7 +405,7 @@ impl App {
         if q.notes {
             g.panel(rect(x, y - 84., 288., 548.), self.settings.grain);
             for (n, &c) in notes::PALETTE.iter().enumerate() {
-                g.round(
+                g.round_raw(
                     rect(
                         x + 14. + 44. * (n % 6) as f32,
                         y - 76. + 36. * (n / 6) as f32,

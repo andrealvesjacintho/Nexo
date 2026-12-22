@@ -142,22 +142,36 @@ impl App {
         {
             self.gesture = Some(Gesture::Crop {
                 start: session.area,
-                k,
+                alca: Some(k),
+                origem: q,
             });
             return true;
         }
         // Fora da área mantida, confirma o recorte após testar as alças.
         let a = Crop::scale(session.area.a, f.half * 2.);
         let b = Crop::scale(session.area.b, f.half * 2.);
-        if q.x < a.x || q.y < a.y || q.x > b.x || q.y > b.y { self.end_crop(true); }
-        false
+        if q.x < a.x || q.y < a.y || q.x > b.x || q.y > b.y {
+            self.end_crop(true);
+            return false;
+        }
+        self.gesture = Some(Gesture::Crop { start: session.area, alca: None, origem: q });
+        true
     }
     pub(super) fn crop_drag(&mut self, p: Point, shift: bool) {
-        if let (Some(session), Some(Gesture::Crop { start, k })) = (self.cropper, &self.gesture) {
+        if let (Some(session), Some(Gesture::Crop { start, alca, origem })) = (self.cropper, &self.gesture) {
             let f = self.crop_frame(session.id);
             let v = f.unproject(p) - (f.center - f.half);
             let uv = Point::new(v.x / (2. * f.half.x), v.y / (2. * f.half.y));
-            self.cropper.as_mut().unwrap().area = start.drag(*k, uv, shift);
+            self.cropper.as_mut().unwrap().area = if let Some(k) = alca {
+                start.drag(*k, uv, shift)
+            } else {
+                // Limita o deslocamento no espaço local, preservando largura e altura.
+                let d = v - *origem;
+                let delta = Point::new(
+                    (d.x / (2.*f.half.x)).clamp(-start.a.x, 1.-start.b.x),
+                    (d.y / (2.*f.half.y)).clamp(-start.a.y, 1.-start.b.y));
+                Crop { a: start.a + delta, b: start.b + delta }
+            };
         }
     }
     pub(super) fn crop_overlay(&self) {

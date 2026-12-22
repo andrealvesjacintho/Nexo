@@ -39,6 +39,7 @@ pub struct Graphics {
     pub scale: f32,
     pub chalk_cache: std::cell::RefCell<std::collections::HashMap<(usize, u32), ID2D1Bitmap1>>,
     pub pen_style: std::cell::OnceCell<Option<ID2D1StrokeStyle>>,
+    pub claro: std::cell::Cell<bool>,
     pub pending_present: std::cell::Cell<bool>,
     pub icons: std::cell::OnceCell<Option<(ID2D1StrokeStyle, Vec<ID2D1PathGeometry>)>>,
     pub grain: std::cell::OnceCell<Option<ID2D1BitmapBrush1>>,
@@ -160,6 +161,7 @@ impl Graphics {
                 chalk_cache: Default::default(),
                 pen_style: Default::default(),
                 icons: Default::default(),
+                claro: Default::default(),
                 pending_present: Default::default(),
                 swap_flags,
                 text,
@@ -233,7 +235,21 @@ impl Graphics {
     }
 
     // Prepara o contexto gráfico para a próxima camada.
+    // Apenas tons neutros da interface. Fotos e documentos são desenhados antes do tema.
+    pub fn ui(&self,c:u32)->u32 {
+        if !self.claro.get(){return c}
+        match c {
+            0x060606|0x080808|0x070707=>0xf3f3f3, 0x101010=>0xfafafa, 0x111111=>0xffffff,
+            0x212121|0x222222|0x191919|0x202020|0x1e1e1e|0x161616|0x141414|0x1c1c1c|0x181818=>0xeeeeee,
+            0x242424|0x282828|0x292929|0x262626=>0xdadada,
+            0x363636|0x343434|0x383838|0x404040|0x2b2b2b|0x303030|0x393939|0x373737|0x313131|0x353535=>0xcacaca, 0x333333=>0xcccccc,
+            0xfafafa|0xeeeeee|0xf4f4f4|0xf2f2f2|0xf0f0f0|0xf5f5f5|0xffffff|0xededed|0xe5e5e5|0xe8e8e8=>0x191919,
+            0xbebebe|0xbbbbbb|0xcdcdcd|0xd0d0d0|0xbdbdbd|0xdddddd|0xcccccc|0xaaaaaa=>0x565656,
+            _=>c
+        }
+    }
     pub fn begin(&self) {
+        self.claro.set(false);
         unsafe {
             self.context.BeginDraw();
             self.context.Clear(Some(&color(0.0, 0.0, 0.0, 1.0)));

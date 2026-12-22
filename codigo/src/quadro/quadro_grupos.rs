@@ -52,6 +52,17 @@ pub(super) fn frame(b: &Board, ids: &BTreeSet<Id>) -> Option<Frame> {
         ..axis
     })
 }
+// Recalcula a partir do começo do gesto para não acumular arredondamento.
+pub(super) fn escala_pino(i:&mut Image, old:&Image, escala:f64) {
+    if let (Some(pin),Some(base))=(&mut i.pin,&old.pin) {
+        pin.size=(base.size*escala).clamp(4.,256.);
+    }
+    if i.loose() && let Some(pin)=&i.pin {
+        let lado=Point::new(pin.size,pin.size);
+        i.position=i.position+(i.size-lado)/2.;
+        i.size=lado;
+    }
+}
 fn wrap(a: f64) -> f64 {
     (a + 180.).rem_euclid(360.) - 180.
 }
@@ -85,6 +96,7 @@ fn apply(out: &mut Board, b: &Board, ids: &BTreeSet<Id>, pivot: Point, scale: f6
                 i.rotation = wrap(old.angle() + angle);
             }
             i.position = point(old.frame().center) - i.size / 2.;
+            if angle == 0. { escala_pino(i,old,scale); }
             if scale != 1.
                 && let Some(t) = &mut i.text
             {
@@ -99,6 +111,7 @@ fn apply(out: &mut Board, b: &Board, ids: &BTreeSet<Id>, pivot: Point, scale: f6
     for (c, old) in out.cords.iter_mut().zip(&b.cords) {
         if ids.contains(&c.from) && ids.contains(&c.to) {
             c.bend = axis.turn(old.bend) * scale;
+            if angle == 0. { c.width=(old.width*scale).clamp(1.,80.); }
         }
     }
 }

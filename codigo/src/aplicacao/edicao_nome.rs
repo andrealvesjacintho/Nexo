@@ -220,7 +220,7 @@ impl App {
         let (a, z) = (at(n.range().start), at(n.range().end));
         let g = &self.graphics;
         if z > a {
-            g.fill(rect(a, y + 8., z - a, 26.), rgb(0x484848))
+            g.fill(rect(a, y + 8., z - a, 26.), rgb(if g.claro.get(){0xbdbdbd}else{0x484848}))
         }
         unsafe {
             g.context.PushAxisAlignedClip(
@@ -235,7 +235,7 @@ impl App {
             1,
             0xffffff,
         );
-        g.fill(rect(at(n.caret), y + 10., 1.4, 22.), rgb(0xffffff));
+        g.fill(rect(at(n.caret), y + 10., 1.4, 22.), rgb(g.ui(0xffffff)));
         unsafe {
             g.context.PopAxisAlignedClip();
         }

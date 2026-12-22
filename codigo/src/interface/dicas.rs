@@ -54,8 +54,8 @@ impl App {
         }
         if self.popup != 0 {
             let b = self.pins_box();
-            for i in 0..9 {
-                let cell = Self::pin_cell(b, i);
+            for i in (0..9).filter(|_|self.popup==2 || self.encaixando()) {
+                let cell = self.pin_cell(b, i);
                 if inside(p, cell) {
                     return Some((
                         cell,
@@ -86,41 +86,27 @@ impl App {
             );
         }
         if self.menu {
-            let k = self.menu_factor() as f32;
-            let b = self.settings_rect();
-            let i = ((p.y as f32 / k - b.top) / 38.) as usize;
-            if inside(p / self.menu_factor(), b) && (1..=11).contains(&i) {
-                let line = rect(b.left * k, (b.top + i as f32 * 38.) * k, 230. * k, 38. * k);
-                if i == 8 || i == 10 {
-                    return row(
-                        p,
-                        line,
-                        &[
-                            (120. * k, ""),
-                            (149. * k, "Diminuir"),
-                            (195. * k, "Restaurar padrão"),
-                            (230. * k, "Aumentar"),
-                        ],
-                    );
-                }
-                return Some((
-                    line,
-                    [
-                        "",
-                        "Mostrar ou ocultar a grade",
-                        "Textura dos painéis",
-                        "Animar os barbantes",
-                        "Compartilhar atividade no Discord",
-                        "Exibir o nome do quadro",
-                        "Abrir arquivos .nexo neste aplicativo",
-                        "Exportar o quadro em PNG",
-                        "",
-                        "Esmaecer pinos e cordas sob o cursor",
-                        "",
-                        "Mostrar dicas ao passar o mouse",
-                    ][i],
-                ));
+            let k=self.menu_factor() as f32;
+            let local=p/self.menu_factor();
+            let r=self.settings_rect();
+            for (indice,n) in [1,8,11].into_iter().enumerate(){
+                let y=r.top+6.+36.*self.linha_menu(n)? as f32;
+                if inside(local,rect(r.left,y,316.,36.)){return Some((rect(r.left*k,y*k,316.*k,36.*k),if self.settings.categorias[indice]{"Recolher"}else{"Expandir"}))}
             }
+            let i=self.opcao_em(local)?;
+            let y=self.settings_rect().top+6.+self.linha_menu(Self::OPCOES[i])? as f32*36.;
+            if i==0 {
+                for n in 0..=self.settings.grid as usize {
+                    let a=self.amostra_quadro(n);
+                    if inside(local,a) {return Some((rect(a.left*k,a.top*k,32.*k,32.*k),if n==0 {"Cor do fundo"}else{"Cor da grade"}))}
+                }
+                return row(p,rect(254.*k,y*k,126.*k,36.*k),&[(42.*k,"Desligado"),(84.*k,"Pontilhado"),(126.*k,"Grade")]);
+            }
+            if i==9 && !self.settings.fade || i==4 && !self.settings.discord {return None}
+            if i==7 || i==9 {
+                return row(p,rect(272.*k,y*k,108.*k,36.*k),&[(30.*k,"Diminuir"),(78.*k,"Restaurar padrão"),(108.*k,"Aumentar")]);
+            }
+            return Some((rect(88.*k,y*k,300.*k,36.*k),["","Textura dos painéis","Animar os barbantes","Compartilhar atividade no Discord","Exibir o nome do quadro","Abrir arquivos .nexo neste aplicativo","Exportar o quadro em PNG","","Esmaecer pinos e cordas sob o cursor","","Mostrar dicas ao passar o mouse","Alternar tema claro e escuro"][i]));
         }
         if self.cord_menu {
             let b = rect(80., self.sidebar() + 108., 195., 92.);
@@ -148,6 +134,7 @@ impl App {
             rect(16., 15., 365., 46.),
             &[
                 (47., "Voltar à biblioteca"),
+                (55., ""),
                 (277., "Duplo clique para renomear"),
                 (320., "Desfazer · Ctrl+Z"),
                 (361., "Refazer · Ctrl+Y"),
@@ -207,13 +194,23 @@ impl App {
         if let Some((b, _)) = self.vector_bar()
             && inside(p, b)
         {
+            // Centraliza a caixa sobre o desenho de cada ponta, mantendo a área de clique.
+            let x = p.x - b.left as f64;
+            if x < 30. || (71.0..101.0).contains(&x) {
+                let (centro, dica) = if x < 30. {
+                    (21., "Alternar ponta esquerda")
+                } else {
+                    (79., "Alternar ponta direita")
+                };
+                return Some((rect(b.left + centro - 13., b.top + 5., 26., 28.), dica));
+            }
             return row(
                 p,
                 b,
                 &[
-                    (30., "Alternar ponta esquerda"),
+                    (30., ""),
                     (71., "Alternar tracejado"),
-                    (101., "Alternar ponta direita"),
+                    (101., ""),
                     (136., "Diminuir espessura"),
                     (172., ""),
                     (207., "Aumentar espessura"),

@@ -10,12 +10,19 @@ Quadro infinito pessoal para Windows x64, em português brasileiro. Organize ima
 |---|---|---|
 | <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/selecionar_branco.png"><img src="recursos/icones/selecionar.png" width="32" alt=""></picture> | Quadro infinito | Cole imagens, recorte, agrupe, redimensione e gire os elementos. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nota_branco.png"><img src="recursos/icones/nota.png" width="32" alt=""></picture> | Notas e texto | Use notas simples, folhas pautadas e texto com formatação por trecho. |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/corda_branco.png"><img src="recursos/icones/corda.png" width="32" alt=""></picture> | Nexos | Conecte pinos com barbantes ou linhas. Use o botão direito para escolher uma das nove posições do pino ou arraste-o com **V**. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/corda_branco.png"><img src="recursos/icones/corda.png" width="32" alt=""></picture> | Nexos | Conecte pinos com barbantes ou linhas. Arraste o pino com **V** e segure **Shift** para encaixar em uma das nove posições. Clique no pino para editar cor e tamanho. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nova_caneta_branco.png"><img src="recursos/icones/nova_caneta.png" width="32" alt=""></picture> | Desenho | Faça traços à mão livre, marque trechos e desenhe linhas e setas. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nuvem_branco.png"><img src="recursos/icones/nuvem.png" width="32" alt=""></picture> | Cópias locais | A nuvem indica que o Nexo salvou uma cópia antes de atualizar um quadro antigo. Os arquivos permanecem no computador. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/exportar_branco.png"><img src="recursos/icones/exportar.png" width="32" alt=""></picture> | Exportação | Salve a área ocupada do quadro em PNG, com quatro opções de resolução. |
 
+## Aparência e configurações
+
+No menu **···**, abra Aparência, Comportamento ou Integrações e arquivos. O Nexo lembra as categorias abertas. Em Aparência, escolha o tema e alterne entre fundo sem marcações, pontilhado e grade. A cor do fundo de cada quadro aparece na biblioteca e fica nas preferências locais, fora do arquivo .nexo.
+
 ## Atalhos e edição
+
+- Arraste valores numéricos na horizontal para ajustar tamanhos. Ao redimensionar uma seleção, os pinos e as cordas internas acompanham a escala.
+- Após criar uma seta ou conectar pinos, a ferramenta volta à seleção. Para reposicionar o recorte de uma imagem, arraste o interior da área de recorte.
 
 - Use **B** para a caneta, **Shift+B** para o marca-texto e **E** para a borracha. A borracha apaga o traço inteiro.
 - Use o botão do meio ou Espaço e arraste para navegar. A roda controla o zoom do quadro. No menu lateral, ajuste a interface de 80% a 150%, conforme o espaço disponível. Clique no percentual para voltar a 100%.
