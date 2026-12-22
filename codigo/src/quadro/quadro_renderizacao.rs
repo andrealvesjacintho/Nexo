@@ -26,6 +26,27 @@ impl Graphics {
     }
 }
 impl App {
+    // Dicas com doze pontos de margem por lado, sempre dentro da janela.
+    pub(super) fn draw_hint(&self, label: &str, anchor: BoxF, top: f32) {
+        self.draw_hint_panel(label, anchor, top, false);
+    }
+
+    fn draw_hint_panel(&self, label: &str, anchor: BoxF, top: f32, grain: bool) {
+        let view = self.view();
+        let width = self.theme.hint_width(label).unwrap_or(304.)
+            .min((view.x as f32 - 16.).max(1.));
+        let left = if anchor.right == anchor.left {
+            anchor.left
+        } else {
+            (anchor.left + anchor.right - width) / 2.
+        };
+        let x = left.clamp(8., (view.x as f32 - width - 8.).max(8.));
+        let y = if top + 40. > view.y as f32 { anchor.top - 40. } else { top };
+        let bounds = rect(x, y.max(8.), width, 32.);
+        self.graphics.panel(bounds, grain);
+        self.theme.text(&self.graphics, label, bounds, 6, 0xffffff);
+    }
+
     // Desenha o quadro ou a biblioteca e apresenta a cena.
     pub fn draw(&self) {
         let g = &self.graphics;
@@ -69,7 +90,7 @@ impl App {
             }
             let (p, s) = self.image_bounds(image);
             let frame = Frame::new(p, s, image.angle());
-            if !(self.offscreen && image.shape.is_some()) && !frame.intersects(Point::default(), v)
+            if !image.shape.is_some_and(|s| self.offscreen || s.bend.is_some()) && !frame.intersects(Point::default(), v)
             {
                 continue;
             }
@@ -82,7 +103,7 @@ impl App {
                 } else if image.text.is_some() {
                     self.draw_text_box(image, bounds);
                 } else if let Some(bitmap) = self.bitmaps.get(&image.asset) {
-                    g.photo(bitmap, bounds, image.opacity, image.crop);
+                    g.photo(bitmap, bounds, image.opacity, image.crop, image.corner_radius);
                 }
                 if self.selected.contains(&image.id)
                     && self.selected_line().is_none()
@@ -107,7 +128,10 @@ impl App {
         }
         if self.cropping() {
             self.crop_overlay();
-        } else if let Some((_, a, b)) = self.selected_line() {
+        } else if let Some((id, a, b)) = self.selected_line() {
+            let m = self.line_middle(id,a,b);
+            g.dot(m.x as _, m.y as _, 6., 0xffffff);
+            g.dot(m.x as _, m.y as _, 3.5, 0x202020);
             for q in [a, b] {
                 g.dot(q.x as _, q.y as _, 5., 0xffffff);
             }
@@ -148,6 +172,10 @@ impl App {
                     );
                 }
             });
+            if let Some((_, _, knob)) = self.radius_handle() {
+                g.dot(knob.x as _, knob.y as _, 6., 0xffffff);
+                g.dot(knob.x as _, knob.y as _, 3.5, 0x202020);
+            }
             if let Some((_, top, knob)) = self.rotation_handle() {
                 g.line(top, knob, white, 1.25);
                 g.dot(knob.x as _, knob.y as _, 6., 0xffffff);
@@ -255,6 +283,7 @@ impl App {
             }
         }
         self.draw_vector_bar();
+        self.draw_vector_color();
         self.draw_note_bar();
         if !self.cropping() {
             self.draw_styles();
@@ -285,17 +314,9 @@ impl App {
                     );
                 }
                 if hover && self.tip.visible && !self.menu && i < 11 {
-                    g.panel(
-                        rect(79., top + 4., if i == 9 { 78. } else { 36. }, 32.),
-                        false,
-                    );
-                    self.theme.text(
-                        g,
-                        ["V", "H", "P", "C", "T", "N", "L", "A", "B", "Shift+B", "E"][i],
-                        rect(92., top, 65., 40.),
-                        0,
-                        0xffffff,
-                    );
+                    let key = ["V", "H", "P", "C", "T", "N", "L", "A", "B", "Shift+B", "E"][i];
+                    // A dica de atalho acompanha o acabamento da barra lateral.
+                    self.draw_hint_panel(key, rect(79., top, 0., 40.), top + 4., self.settings.grain);
                 }
             }
             let x = v.x as f32 - 224.;
@@ -323,6 +344,12 @@ impl App {
         }
         if self.menu {
             let r = self.settings_rect();
+            let k = self.menu_factor() as f32;
+            let mut old = Matrix3x2::default();
+            unsafe {
+                g.context.GetTransform(&mut old);
+                g.context.SetTransform(&Matrix3x2 { M11: k, M22: k, ..Default::default() });
+            }
             g.panel(r, grain);
             let tint = if self.board().images.is_empty() {
                 0x676767
@@ -330,7 +357,7 @@ impl App {
                 0xffffff
             };
             // O percentual central restaura a escala padrão.
-            let y = r.top + 342.;
+            let y = r.top + 304.;
             let percent = (self.ui_scale * 100.).round() as u32;
             self.theme.text(g, "Zoom da interface", rect(96., y, 104., 38.), 4, 0xffffff);
             // Reutiliza os PNGs de menos e mais, centralizados nas áreas de clique.
@@ -338,26 +365,14 @@ impl App {
                 g.icon(x, y + 19., icon, if enabled { 0xffffff } else { 0x676767 });
             }
             self.theme.text(g, &format!("{percent}%"), rect(229., y, 46., 38.), 6, 0xffffff);
-            g.icon(110., r.top + 323., 16, tint);
+            g.icon(110., r.top + 285., 16, tint);
             self.theme.text(
                 g,
                 "Exportar imagem",
-                rect(134., r.top + 304., 160., 38.),
+                rect(134., r.top + 266., 160., 38.),
                 0,
                 tint,
             );
-            for (i, label) in ["Associar arquivos .nexo", "Remover associação"]
-                .iter()
-                .enumerate()
-            {
-                self.theme.text(
-                    g,
-                    label,
-                    rect(96., r.top + 228. + i as f32 * 38., 203., 38.),
-                    0,
-                    0xffffff,
-                );
-            }
             self.theme
                 .text(g, "Configurações", rect(96., r.top, 180., 38.), 1, 0xffffff);
             for (i, (name, on)) in [
@@ -366,6 +381,7 @@ impl App {
                 ("Física do barbante", self.settings.physics),
                 ("Discord Rich Presence", self.settings.discord),
                 ("Mostrar nome no Discord", self.settings.discord_title),
+                ("Associar arquivos .nexo", self.associated),
             ]
             .iter()
             .enumerate()
@@ -386,6 +402,7 @@ impl App {
                     if *on { 0x161616 } else { 0xbdbdbd },
                 );
             }
+            unsafe { g.context.SetTransform(&old); }
         }
 
         if self.cord_menu {

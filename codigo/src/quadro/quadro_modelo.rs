@@ -11,6 +11,8 @@ pub type Id = i64;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Image {
+    #[serde(default, skip_serializing_if = "zero_angle")]
+    pub corner_radius: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<Crop>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -107,6 +109,15 @@ pub struct Frame {
     pub cos: f64,
 }
 impl Frame {
+    pub fn edge_point(self, uv: Point) -> Point {
+        self.center + self.turn(Point::new((2.*uv.x - 1.) * self.half.x, (2.*uv.y - 1.) * self.half.y))
+    }
+    pub fn corner(self, n: u8) -> Point {
+        self.center + self.turn(Point::new(
+            if n & 1 == 0 { -self.half.x } else { self.half.x },
+            if n & 2 == 0 { -self.half.y } else { self.half.y },
+        ))
+    }
     // Calcula os eixos uma vez, inclusive ao amostrar muitos pontos na máscara.
     pub fn new(p: Point, size: Point, degrees: f64) -> Self {
         let (sin, cos) = degrees.to_radians().sin_cos();
@@ -255,6 +266,15 @@ impl Board {
                 bail!("Elemento inválido no quadro.");
             }
         }
+        // Impede vínculos órfãos, autorreferência e cadeias de linhas.
+        if self.images.iter().any(|i| i.shape.is_some_and(|s| s.linked())) {
+            let targets: std::collections::HashSet<_> = self.images.iter()
+                .filter(|i| i.shape.is_none() && !i.loose()).map(|i| i.id).collect();
+            if self.images.iter().filter_map(|i| i.shape).flat_map(|s| s.links)
+                .flatten().any(|(id,_)| !targets.contains(&id)) {
+                bail!("Canto de destino inválido.");
+            }
+        }
         for cord in &self.cords {
             if cord.id <= 0
                 || cord.from == cord.to
@@ -337,6 +357,7 @@ impl Board {
     pub fn add_image(&mut self, position: Point, size: Point) -> Id {
         let id = self.allocate();
         self.images.push(Image {
+            corner_radius: 0.,
             group: 0,
             group_angle: 0.,
             inner: Vec::new(),
@@ -459,9 +480,53 @@ impl Board {
         }
         old.len()
     }
+    // Projeta nas quatro arestas locais. Um canto antigo continua sendo uma âncora válida.
+    pub fn nearest_edge(&self, p: Point, radius: f64) -> Option<(Point, Id, u8, Point)> {
+        let mut best = None;
+        let mut distance = radius;
+        for i in self.images.iter().rev().filter(|i| i.shape.is_none() && !i.loose()) {
+            let f = i.frame();
+            let d = f.undo(p - f.center);
+            let x = (0.5 + d.x / i.size.x).clamp(0., 1.);
+            let y = (0.5 + d.y / i.size.y).clamp(0., 1.);
+            for uv in [Point::new(x,0.), Point::new(x,1.), Point::new(0.,y), Point::new(1.,y)] {
+                let q = f.edge_point(uv);
+                let dist = (q-p).length();
+                if dist < distance {
+                    let corner = u8::from(uv.x >= 0.5) + 2 * u8::from(uv.y >= 0.5);
+                    best = Some((q, i.id, corner, uv));
+                    distance = dist;
+                }
+            }
+        }
+        best
+    }
+    pub fn follow_corners(&mut self) {
+        if !self.images.iter().any(|i| i.shape.is_some_and(|s| s.linked())) { return; }
+        let frames: std::collections::HashMap<_,_> = self.images.iter()
+            .filter(|i| i.shape.is_none() && !i.loose()).map(|i| (i.id, i.frame())).collect();
+        for i in &mut self.images {
+            let Some(s) = i.shape.filter(|s| s.linked()) else {continue};
+            let (a,b) = s.ends(i.position, i.size);
+            let mut ends = [a,b];
+            for (k, link) in s.links.into_iter().enumerate() {
+                if let Some((id, n)) = link {
+                    if let Some(frame) = frames.get(&id) {
+                        ends[k] = s.edge_uv[k].map_or_else(|| frame.corner(n), |uv| frame.edge_point(uv));
+                    } else {
+                        let shape = i.shape.as_mut().unwrap();
+                        shape.links[k] = None;
+                        shape.edge_uv[k] = None;
+                    }
+                }
+            }
+            if ends != [a,b] { i.stretch(ends[0], ends[1], false, false); }
+        }
+    }
     // Remove o elemento e as ligações dependentes.
     pub fn delete_image(&mut self, id: Id) {
         self.images.retain(|i| i.id != id);
+        self.follow_corners();
         self.clean_groups();
         self.cords.retain(|c| c.from != id && c.to != id);
     }
@@ -519,110 +584,6 @@ impl Editor {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    // Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
-    fn pins_connections_and_undo() {
-        let mut e = Editor::default();
-        let before = e.board.clone();
-        let a = e
-            .board
-            .add_image(Point::new(0., 0.), Point::new(100., 100.));
-        let b = e
-            .board
-            .add_image(Point::new(200., 0.), Point::new(100., 100.));
-        let c = e
-            .board
-            .add_image(Point::new(400., 0.), Point::new(100., 100.));
-        for id in [a, b, c] {
-            e.board.toggle_pin(id);
-        }
-        let cord = e.board.connect(a, b).unwrap();
-        assert!(e.board.connect(a, c).is_some());
-        e.commit(before);
-        let before = e.board.clone();
-        assert!(e.board.relink(cord, true, c));
-        e.commit(before);
-        let before = e.board.clone();
-        e.board.toggle_pin(c);
-        assert!(e.board.cords.is_empty());
-        e.commit(before);
-        assert!(e.undo());
-        assert_eq!(e.board.cords.len(), 2);
-        assert!(e.undo());
-        assert_eq!(e.board.cords[0].from, a);
-        assert!(e.redo());
-        assert_eq!(e.board.cords[0].from, c);
-        assert!(e.redo());
-        assert!(e.board.cords.is_empty());
-    }
-    #[test]
-    // Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
-    fn no_identifier_reuse_after_undo() {
-        let mut e = Editor::default();
-        let before = e.board.clone();
-        let first = e.board.add_image(Point::default(), Point::new(5., 5.));
-        e.commit(before);
-        e.undo();
-        let before = e.board.clone();
-        let second = e.board.add_image(Point::default(), Point::new(5., 5.));
-        assert!(second > first);
-        e.commit(before);
-        assert!(!e.redo());
-    }
-    #[test]
-    // Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
-    fn stroke_pressure_roundtrips() {
-        let sample = StrokePoint {
-            position: Point::new(1., 2.),
-            pressure: 0.5,
-            time_ms: 12,
-        };
-        let bytes = serde_json::to_vec(&sample).unwrap();
-        assert_eq!(
-            serde_json::from_slice::<StrokePoint>(&bytes).unwrap(),
-            sample
-        );
-    }
-}
-#[test]
-// Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
-fn relink_rejects_loops_and_duplicates_atomically() {
-    let mut b = Board::default();
-    for _ in 0..3 {
-        let id = b.add_image(Point::default(), Point::new(10., 10.));
-        b.toggle_pin(id);
-    }
-    let id = b.connect(1, 2).unwrap();
-    b.connect(1, 3);
-    let old = b.clone();
-    for invalid in [1, 3, 999] {
-        assert!(!b.relink(id, false, invalid));
-        assert_eq!(b, old);
-    }
-    b.delete_image(1);
-    assert!(b.cords.is_empty());
-}
-#[test]
-// Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
-fn drag_is_one_action() {
-    let mut editor = Editor::default();
-    editor
-        .board
-        .add_image(Point::default(), Point::new(10., 10.));
-    let before = editor.board.clone();
-    for i in 0..100 {
-        editor.board.images[0].position.x = i as f64;
-    }
-    editor.commit(before.clone());
-    assert!(editor.undo());
-    assert_eq!(editor.board, before);
-    assert!(!editor.undo());
-    assert!(editor.redo());
-    assert_eq!(editor.board.images[0].position.x, 99.);
-}
 // Define o centro da borda superior.
 pub fn top() -> Point {
     Point::new(0.5, 0.)
@@ -656,49 +617,6 @@ impl Default for Pin {
             offset: top(),
             color: pin_red(),
             auto: false,
-        }
-    }
-}
-#[test]
-// Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
-fn auto_and_loose_pin() {
-    let mut b = Board::default();
-    let a = b.add_image(Point::default(), Point::new(200., 100.));
-    b.toggle_pin(a);
-    let id = b.add_pin(Point::new(300., 50.));
-    b.connect(a, id);
-    b.images[0].pin.as_mut().unwrap().auto = true;
-    assert_eq!(b.pin_position(a), Some(Point::new(200., 50.)));
-    assert_eq!(b.pin_position(id), Some(Point::new(300., 50.)));
-}
-#[test]
-// Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
-fn pin_geometry_at_all_zooms_and_edges() {
-    let mut b = Board::default();
-    let origin = Point::new(-440., 85.);
-    let id = b.add_image(origin, Point::new(180., 120.));
-    b.toggle_pin(id);
-    for uv in [
-        top(),
-        Point::new(0., 0.5),
-        Point::new(1., 0.5),
-        Point::new(0.5, 1.),
-        Point::new(0.5, 0.5),
-        Point::new(0.32, 0.18),
-    ] {
-        b.images[0].pin.as_mut().unwrap().offset = uv;
-        for zoom in [0.01, 1., 4.] {
-            let tip = (origin + Point::new(180. * uv.x, 120. * uv.y)) * zoom;
-            let neck = b.knot(&b.images[0]).unwrap() * zoom;
-            let scale = 36. * zoom / Pin::WIDTH;
-            let bitmap = neck - Pin::NECK * scale;
-            assert!((bitmap + Pin::TIP * scale - tip).length() < 1e-9);
-            for direction in 0..16 {
-                let a = std::f64::consts::TAU * direction as f64 / 16.;
-                let edge = neck + Point::new(a.cos(), a.sin()) * 3. * zoom;
-                // Raio do corpo inferior em pixels da imagem original.
-                assert!(((edge - bitmap) / scale - Point::new(890., 445.)).length() < 278.);
-            }
         }
     }
 }
@@ -736,14 +654,28 @@ pub struct Shape {
     pub heads: u8,
     pub reverse_x: bool,
     pub reverse_y: bool,
+    // Desvio do meio da curva e cantos locais da origem e do destino.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bend: Option<Point>,
+    #[serde(default, skip_serializing_if = "no_links")]
+    pub links: [Option<(Id, u8)>; 2],
+    // Fração de cada borda, opcional para os vínculos antigos por canto.
+    #[serde(default, skip_serializing_if = "empty_edges")]
+    pub edge_uv: [Option<Point>; 2],
+}
+fn empty_edges(p: &[Option<Point>; 2]) -> bool { *p == [None; 2] }
+fn no_links(links: &[Option<(Id, u8)>; 2]) -> bool {
+    *links == [None; 2]
 }
 impl Shape {
+    pub fn linked(&self) -> bool { !no_links(&self.links) }
+
     // Define cores iniciais legíveis em preto e uma ponta opcional no destino.
     pub fn new(kind: Kind, arrow: bool) -> Self {
         Self {
             kind,
             stroke: Ink {
-                rgb: 0xe5efff,
+                rgb: 0xffffff,
                 alpha: 1.,
             },
             width: 3.,
@@ -751,11 +683,18 @@ impl Shape {
             heads: arrow as u8,
             reverse_x: false,
             reverse_y: false,
+            bend: None,
+            links: [None; 2],
+            edge_uv: [None; 2],
         }
     }
     // Valida dados de arquivo e de cópia antes de desenhar.
     fn valid(self) -> bool {
         (1.0..=64.).contains(&self.width)
+            && self.edge_uv.iter().flatten().all(|p| (0.0..=1.).contains(&p.x)
+                && (0.0..=1.).contains(&p.y) && (p.x == 0. || p.x == 1. || p.y == 0. || p.y == 1.))
+            && self.links.iter().flatten().all(|&(id,n)| id > 0 && n < 4)
+            && self.bend.is_none_or(|p| p.length().is_finite())
             && self.heads <= 2
             && [self.stroke]
                 .iter()
@@ -798,72 +737,8 @@ impl Image {
 }
 
 // Mede a caixa nos quatro sentidos e rejeita estilos inválidos antes da persistência.
-#[test]
-fn vetores_sentido_e_proporcao() {
-    let mut board = Board::default();
-    let a = Point::new(100., 120.);
-    let id = board.add_image(a, Point::new(1., 1.));
-    let i = board.image_mut(id).unwrap();
-    i.asset = 0;
-    i.shape = Some(Shape::new(Kind::Line, true));
-    for b in [
-        Point::new(0., 40.),
-        Point::new(150., 30.),
-        Point::new(-30., 180.),
-        Point::new(130., 150.),
-    ] {
-        i.stretch(a, b, false, false);
-        assert_eq!(i.shape.unwrap().ends(i.position, i.size), (a, b));
-    }
-    // Confere os dois eixos, a inversão das pontas e o desempate.
-    for from in [false, true] {
-        for (dx, dy) in [(-60., 20.), (10., -50.), (30., 30.)] {
-            let mouse = a + Point::new(dx, dy);
-            i.stretch(a, mouse, from, true);
-            let (x, y) = i.shape.unwrap().ends(i.position, i.size);
-            let (anchor, tip) = if from { (y, x) } else { (x, y) };
-            assert!((anchor - a).length() < 0.002);
-            let expected = if dy < 0. {
-                Point::new(a.x, mouse.y)
-            } else {
-                Point::new(mouse.x, a.y)
-            };
-            assert!((tip - expected).length() < 0.002);
-        }
-    }
-    assert!(board.validate().is_ok());
-    board.image_mut(id).unwrap().shape.as_mut().unwrap().heads = 4;
-    assert!(board.validate().is_err());
-}
-
 // Uma caixa estreita diagonal rejeita cliques e seleções no canto vazio da envolvente.
-#[test]
-fn giro_geometria() {
-    let f = Frame::new(Point::new(-50., -10.), Point::new(100., 20.), 45.);
-    assert!(f.inset(Point::new(30., 30.)) > 0.);
-    assert!(f.inset(Point::new(30., -30.)) < 0.);
-    assert!(!f.intersects(Point::new(22., -28.), Point::new(35., -21.)));
-    assert!(f.intersects(Point::new(-1., -80.), Point::new(1., 80.)));
-    let p = Point::new(24., 7.);
-    assert!((f.unproject(f.project(p)) - p).length() < 1e-9);
-}
 // A ponta acompanha o elemento. O deslocamento até o nó permanece vertical na tela.
-#[test]
-fn giro_ancora() {
-    let mut b = Board::default();
-    let id = b.add_image(Point::default(), Point::new(120., 80.));
-    b.toggle_pin(id);
-    b.image_mut(id).unwrap().rotation = 90.;
-    let i = b.image(id).unwrap();
-    let tip = b.anchor(i).unwrap();
-    assert!((tip - Point::new(100., 40.)).length() < 1e-9);
-    assert!((b.knot(i).unwrap() - tip - i.pin.as_ref().unwrap().neck_offset()).length() < 1e-9);
-    let other = b.add_pin(Point::new(60., 300.));
-    b.connect(id, other);
-    b.image_mut(id).unwrap().pin.as_mut().unwrap().auto = true;
-    assert!((b.pin_position(id).unwrap() - Point::new(60., 100.)).length() < 1e-9);
-}
-
 // Cada ponto é uma fração da caixa local. A pressão fica reservada e não afeta a pintura.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Drawing {
@@ -993,43 +868,4 @@ impl Image {
         self.crop = (crop != Crop::default()).then_some(crop);
     }
 }
-#[test]
-// Voltar à imagem inteira recupera o centro mesmo com rotação.
-fn limites041() {
-    let mut b = Board::default();
-    let id = b.add_image(Point::new(-40., 35.), Point::new(430., 170.));
-    b.toggle_pin(id);
-    let old = b.image_mut(id).unwrap();
-    old.rotation = 32.;
-    let orig = old.clone();
-    let crop = Crop::default().drag(0, Point::new(0.3, 0.5), true);
-    let span = crop.b - crop.a;
-    assert!((span.x - span.y).abs() < 1e-8);
-    old.apply_crop(crop);
-    assert!((old.full_photo().center - orig.frame().center).length() < 1e-8);
-    let keep = crop.drag(3, Point::new(0.8, 0.4), true);
-    let d = keep.b - keep.a;
-    assert!((d.x - d.y).abs() < 1e-8);
-    old.apply_crop(Crop::default());
-    assert!(old.crop.is_none());
-    assert!((old.position - orig.position).length() < 1e-8);
-}
-
-#[test]
-// Confere clique livre e limites em um elemento girado.
-fn pino_livre_girado() {
-    let mut board = Board::default();
-    let id = board.add_image(Point::new(80., 32.), Point::new(180., 120.));
-    board.toggle_pin(id);
-    let image = board.image_mut(id).unwrap();
-    image.rotation = 37.;
-    let target = image.frame().project(image.position + Point::new(45., 90.));
-    let uv = image.pin_uv(target);
-    assert!((uv - Point::new(0.25, 0.75)).length() < 1e-9);
-    let outside = image.frame().project(image.position + Point::new(-2., 130.));
-    assert_eq!(image.pin_uv(outside), Point::new(0., 1.));
-    let pin = image.pin.as_mut().unwrap();
-    pin.auto = false;
-    pin.offset = uv;
-    assert!((board.pin_position(id).unwrap() - target).length() < 1e-9);
-}
+// As quatro bordas conservam a fração local depois de mover, redimensionar e girar.

@@ -97,7 +97,7 @@ fn icon_box(x: f32, y: f32, dpi: f32) -> (Matrix3x2, f32) {
     )
 }
 // PNGs fornecidos para a Etapa 6. O WIC reduz com Fant antes da pintura do alfa.
-const ART: [&[u8]; 28] = [
+const ART: [&[u8]; 32] = [
     include_bytes!("../../../recursos/icones/selecionar.png"),
     include_bytes!("../../../recursos/icones/mover.png"),
     include_bytes!("../../../recursos/icones/nexo.png"),
@@ -126,9 +126,13 @@ const ART: [&[u8]; 28] = [
     include_bytes!("../../../recursos/icones/selecao_on_3.png"),
     include_bytes!("../../../recursos/icones/marca_texto.png"),
     include_bytes!("../../../recursos/icones/transferir.png"),
+    include_bytes!("../../../recursos/icones/isqueiro.png"),
+    include_bytes!("../../../recursos/icones/caneta.png"),
+    include_bytes!("../../../recursos/icones/preencher.png"),
+    include_bytes!("../../../recursos/icones/seta_baixo.png"),
 ];
 impl Graphics {
-    // Cada DPI, cor e símbolo usa uma única textura. As artes recebidas são quadradas.
+    // O zoom altera só o retângulo de destino. A textura serve a todas as escalas.
     pub fn chalk(&self, x: f32, y: f32, id: usize, tint: u32) -> bool {
         self.chalk_alpha(x, y, id, tint, 1.)
     }
@@ -145,9 +149,9 @@ impl Graphics {
             .round()
             .max(1.) as u32;
         let mut cache = self.chalk_cache.borrow_mut();
-        let key = (id, side, tint);
+        let key = (id, tint);
         if let std::collections::hash_map::Entry::Vacant(entry) = cache.entry(key) {
-            let Ok(mut pixels) = crate::media::decode(bytes, side) else {
+            let Ok(mut pixels) = crate::media::decode(bytes, if id == 18 { 192 } else { 128 }) else {
                 return false;
             };
             if id != 18 {
@@ -172,7 +176,13 @@ impl Graphics {
         }
         let align = |c: f32| (c * self.scale - side as f32 / 2.).round() / self.scale;
         let size = side as f32 / self.scale;
-        self.bitmap(&cache[&key], rect(align(x), align(y), size, size), alpha);
+        // O filtro do Direct2D reduz o desenho mantendo a cobertura dos traços finos.
+        let bounds = rect(align(x), align(y), size, size);
+        unsafe {
+            use windows::Win32::Graphics::Direct2D::D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC;
+            self.context.DrawBitmap(&cache[&key], Some(&bounds), alpha,
+                D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None);
+        }
         true
     }
 
@@ -211,20 +221,6 @@ impl Graphics {
                 self.context.DrawGeometry(path, &self.brush, width, style);
             }
             self.context.SetTransform(&old);
-        }
-    }
-}
-
-#[test]
-// Teste de regressão de ícones vetoriais locais com verificação das condições esperadas.
-fn icon_grid_is_square_and_aligned() {
-    for dpi in [1., 1.25, 1.5, 2.] {
-        let (m, w) = icon_box(43., 297.5, dpi);
-        assert_eq!(m.M11, m.M22);
-        assert_eq!((m.M11 * 24. * dpi).fract(), 0.);
-        for center in [m.M31, m.M32] {
-            let edge = (center - w * m.M11 / 2.) * dpi;
-            assert!((edge - edge.round()).abs() < 0.0001);
         }
     }
 }

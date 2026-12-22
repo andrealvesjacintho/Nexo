@@ -3,15 +3,26 @@ use super::*;
 use std::sync::atomic::Ordering::Relaxed;
 use storage::backup::{Action, Choice};
 // Reserva espaço para os nomes das três ações em cada linha.
+fn backup_button(r: BoxF, n: usize) -> BoxF {
+    let width = (r.right - r.left - 28.) / 2.;
+    rect(r.left + 10. + n as f32 * (width + 8.), r.top + 8., width, 36.)
+}
+// Os mesmos retângulos orientam o desenho e a resposta ao clique.
+fn conflict_button(r: BoxF, n: usize) -> BoxF {
+    rect(r.left + 16. + n as f32 * 78., r.top + 80., 70., 38.)
+}
+fn page_button(r: BoxF, next: bool) -> BoxF {
+    rect(if next { r.right - 60. } else { r.left + 10. }, r.bottom - 40., 50., 32.)
+}
 fn action_box(r: BoxF, top: f32, n: usize) -> BoxF {
-    rect(r.right - 124. + n as f32 * 38., top, 34., 32.)
+    rect(r.right - 130. + n as f32 * 38., top, 34., 32.)
 }
 impl App {
     // Pagina sem cobrir o botão de nuvem. Desenho e cliques usam a mesma geometria.
-    fn copy_panel(&self) -> (BoxF, usize) {
+    pub(super) fn copy_panel(&self) -> (BoxF, usize) {
         let v = self.view();
         let count = self.library.automatic.len();
-        let rows = (((v.y - 201.) / 38.) as usize).clamp(1, 10);
+        let rows = (((v.y - 188.) / 66.) as usize).clamp(1, 4);
         let shown = count.max(1).min(rows);
         let w = 340f32.min(v.x as f32 - 16.);
         (
@@ -22,7 +33,7 @@ impl App {
                 if self.library.confirm_copy.is_some() {
                     196.
                 } else {
-                    62. + shown as f32 * 38. + if count > rows { 40. } else { 0. }
+                    62. + shown as f32 * 66. + if count > rows { 40. } else { 0. }
                 },
             ),
             rows,
@@ -35,8 +46,10 @@ impl App {
             return;
         };
         let folder = l.folder.clone();
+        self.message = None;
         l.confirm_copy = None;
         l.backup_menu = false;
+        l.reopen_copies = action == Action::Delete;
         l.job = Some(media::spawn(move || {
             storage::backup::restore(&folder, &c, action)?;
             Ok(Done::Refresh)
@@ -61,7 +74,7 @@ impl App {
             return;
         }
         for n in 0..2 {
-            if inside(p, rect(x + 10. + n as f32 * 46., y + 8., 40., 36.)) {
+            if inside(p, backup_button(r, n)) {
                 self.library.backup_menu = false;
                 self.library.backup_pick = Some(n == 0);
                 return;
@@ -72,12 +85,12 @@ impl App {
         l.page = l.page.min(l.automatic.len().saturating_sub(1) / rows);
         let start = l.page * rows;
         for j in 0..rows.min(l.automatic.len().saturating_sub(start)) {
-            let top = y + 56. + j as f32 * 38.;
+            let top = y + 56. + j as f32 * 66.;
             for (n, action) in [Action::New, Action::Replace, Action::Delete]
                 .into_iter()
                 .enumerate()
             {
-                if inside(p, action_box(r, top, n)) {
+                if inside(p, action_box(r, top + 13., n)) {
                     if action == Action::New {
                         self.act_copy(start + j, action);
                     } else {
@@ -88,9 +101,9 @@ impl App {
             }
         }
         if l.automatic.len() > rows && p.y >= r.bottom as f64 - 40. {
-            if p.x < (x + 110.) as f64 {
+            if inside(p, page_button(r, false)) {
                 l.page = l.page.saturating_sub(1);
-            } else if p.x > (r.right - 110.) as f64 && start + rows < l.automatic.len() {
+            } else if inside(p, page_button(r, true)) && start + rows < l.automatic.len() {
                 l.page += 1;
             }
         }
@@ -143,7 +156,7 @@ impl App {
         let mut icon = |row: BoxF, id: usize, msg: &'static str| {
             let hover = inside(self.cursor, row);
             if hover {
-                tip = Some(msg);
+                tip = Some((msg, row));
             }
             g.round(row, 6., if hover { 0x363636 } else { 0x212121 }, 0);
             g.icon(
@@ -162,7 +175,7 @@ impl App {
             .enumerate()
         {
             icon(
-                rect(x + 10. + n as f32 * 46., y + 8., 40., 36.),
+                backup_button(r, n),
                 16 + n,
                 title,
             );
@@ -177,54 +190,45 @@ impl App {
             );
         }
         for (j, c) in l.automatic.iter().skip(page * rows).take(rows).enumerate() {
-            let top = y + 56. + j as f32 * 38.;
-            label(&c.details, rect(x + 14., top, w - 144., 32.), 0, 0xeeeeee);
+            let top = y + 56. + j as f32 * 66.;
+            g.round(rect(x + 10., top, w - 20., 58.), 8., 0x191919, 0x282828);
+            label(&name(std::path::Path::new(&c.board)), rect(x + 20., top + 4., w - 153., 26.), 1, 0xeeeeee);
+            label(&c.details, rect(x + 20., top + 29., w - 153., 22.), 4, 0xbebebe);
             for (n, title) in ["Como novo", "Substituir original", "Excluir cópia"]
                 .into_iter()
                 .enumerate()
             {
-                icon(action_box(r, top, n), 18 + n, title);
+                icon(action_box(r, top + 13., n), 18 + n, title);
             }
         }
         if self.tip.visible
-            && let Some(msg) = tip
+            && let Some((msg, row)) = tip
         {
-            let w = (msg.chars().count() as f32 * 7.5 + 24.).min(self.view().x as f32 - 10.);
-            let tx = (self.cursor.x as f32 + 10.).min(self.view().x as f32 - w - 5.);
-            let ty = (self.cursor.y as f32 - 47.).max(5.);
-            g.panel(rect(tx, ty, w, 34.), false);
-            label(msg, rect(tx + 10., ty, w - 16., 34.), 0, 0xffffff);
+            self.draw_hint(msg, row, row.top - 40.);
         }
         if l.automatic.len() > rows {
             let pages = l.automatic.len().div_ceil(rows);
-            if page > 0 {
-                label(
-                    "‹ Anterior",
-                    rect(x + 18., r.bottom - 40., 92., 34.),
-                    0,
-                    0xffffff,
-                );
+            for next in [false, true] {
+                let button = page_button(r, next);
+                let enabled = if next { page + 1 < pages } else { page > 0 };
+                let hover = enabled && inside(self.cursor, button);
+                g.round(button, 6., if hover { 0x383838 } else { 0x202020 }, 0);
+                let center = Point::new((button.left + 25.) as _, (button.top + 16.) as _);
+                g.oriented(Frame::new(center, Point::default(), if next { 180. } else { 0. }), || {
+                    g.chalk_alpha(center.x as _, center.y as _, 4, 0xffffff, if enabled { 1. } else { 0.25 });
+                });
             }
-            label(
-                &format!("{} / {}", page + 1, pages),
-                rect(x + w / 2. - 22., r.bottom - 40., 82., 34.),
-                0,
-                0xbbbbbb,
-            );
-            if page + 1 < pages {
-                label(
-                    "Próxima ›",
-                    rect(r.right - 88., r.bottom - 40., 82., 34.),
-                    0,
-                    0xffffff,
-                );
-            }
+            label(&format!("{} / {}", page + 1, pages),
+                rect(x + w / 2. - 22., r.bottom - 40., 82., 34.), 0, 0xbbbbbb);
         }
     }
 
     // Calcula a janela central compartilhada por progresso e decisões.
     fn backup_box(&self) -> BoxF {
         let v = self.view();
+        if self.library.backup_import.is_some() && self.library.backup_progress.is_none() {
+            return rect((v.x as f32 - 336.) / 2., (v.y as f32 - 134.) / 2., 336., 134.);
+        }
         rect(
             (v.x as f32 - 410.) / 2.,
             (v.y as f32 - 240.) / 2.,
@@ -243,14 +247,11 @@ impl App {
             return true;
         }
         if self.library.backup_import.is_some() {
-            if inside(p, rect(boxr.left + 20., boxr.top + 92., 370., 124.)) {
-                let row = ((p.y - boxr.top as f64 - 92.) / 31.) as usize;
-                if let Some(&choice) =
-                    [Choice::Keep, Choice::Replace, Choice::Both, Choice::Skip].get(row)
-                {
-                    let import = self.library.backup_import.take().unwrap();
-                    self.continue_backup(import, Some(choice));
-                }
+            if let Some((_, choice)) = [Choice::Keep, Choice::Replace, Choice::Both, Choice::Skip]
+                .into_iter().enumerate().find(|(n, _)| inside(p, conflict_button(boxr, *n)))
+            {
+                let import = self.library.backup_import.take().unwrap();
+                self.continue_backup(import, Some(choice));
             } else if inside(p, rect(boxr.right - 44., boxr.top + 6., 38., 32.)) {
                 self.library.backup_import = None;
                 self.refresh();
@@ -293,14 +294,7 @@ impl App {
         if self.library.backup_menu {
             self.draw_copies();
         } else if hover {
-            g.panel(rect(v - 172., 81., 104., 30.), false);
-            t.text(
-                g,
-                "Backup local",
-                rect(v - 162., 81., 94., 30.),
-                0,
-                0xffffff,
-            );
+            self.draw_hint("Backup local", r, 81.);
         }
         let r = self.backup_box();
         if let Some(p) = &self.library.backup_progress {
@@ -367,7 +361,7 @@ impl App {
             t.text(
                 g,
                 "Quadro já existente",
-                rect(r.left + 20., r.top + 10., 350., 33.),
+                rect(r.left + 16., r.top + 10., 278., 33.),
                 2,
                 0xffffff,
             );
@@ -375,37 +369,23 @@ impl App {
             t.text(
                 g,
                 &name,
-                rect(r.left + 20., r.top + 49., 370., 32.),
+                rect(r.left + 16., r.top + 42., 304., 32.),
                 1,
                 0xd0d0d0,
             );
-            for (n, label) in [
-                "Manter o local",
-                "Substituir (guardar cópia local)",
-                "Manter ambos",
-                "Ignorar",
-            ]
-            .iter()
-            .enumerate()
-            {
-                let row = rect(r.left + 20., r.top + 92. + n as f32 * 31., 370., 30.);
-                g.round(
-                    row,
-                    5.,
-                    if inside(self.cursor, row) {
-                        0x474747
-                    } else {
-                        0x202020
-                    },
-                    0,
-                );
-                t.text(
-                    g,
-                    label,
-                    rect(row.left + 10., row.top, 350., 30.),
-                    0,
-                    0xffffff,
-                );
+            for (n, (id, label)) in [
+                (17, "Manter o local"),
+                (27, "Substituir e guardar cópia local"),
+                (19, "Manter ambos"),
+                (16, "Ignorar este quadro"),
+            ].into_iter().enumerate() {
+                let button = conflict_button(r, n);
+                let hover = inside(self.cursor, button);
+                g.round(button, 6., if hover { 0x404040 } else { 0x222222 }, 0);
+                g.chalk(button.left + 35., button.top + 19., id, 0xffffff);
+                if hover {
+                    self.draw_hint(label, button, r.bottom + 5.);
+                }
             }
         }
     }

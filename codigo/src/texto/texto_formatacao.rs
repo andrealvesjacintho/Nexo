@@ -414,10 +414,7 @@ impl App {
                 );
             }
             if hover && e.font_search.is_none() {
-                let x = r.left.min(self.view().x as f32 - 224.);
-                let y = b[14].bottom + 12.;
-                g.panel(rect(x, y, 214., 30.), false);
-                theme.text(g, HINTS[n], rect(x + 10., y, 200., 30.), 4, 0xececec);
+                self.draw_hint(HINTS[n], r, b[14].bottom + 12.);
             }
         }
         if let Some(q) = &e.font_search {

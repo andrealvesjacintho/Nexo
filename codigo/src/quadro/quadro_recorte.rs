@@ -8,7 +8,35 @@ pub(super) struct Session {
 }
 impl Graphics {
     // Converte as frações para a resolução real do bitmap, inclusive o reduzido da biblioteca.
-    pub(super) fn photo(&self, pic: &ID2D1Bitmap1, b: BoxF, alpha: f32, crop: Option<Crop>) {
+    pub(super) fn photo(&self, pic: &ID2D1Bitmap1, b: BoxF, alpha: f32, crop: Option<Crop>, radius: f64) {
+        use std::mem::ManuallyDrop;
+        use windows::{core::Interface, Win32::Graphics::Direct2D::*};
+        let radius = (radius as f32).clamp(0., 0.5) * (b.right-b.left).min(b.bottom-b.top);
+        unsafe {
+            let mask = (radius > 0.).then(|| {
+                self.context.GetFactory()?.CreateRoundedRectangleGeometry(
+                    &D2D1_ROUNDED_RECT { rect: b, radiusX: radius, radiusY: radius }
+                )?.cast::<ID2D1Geometry>()
+            }).and_then(Result::ok);
+            if let Some(mask) = mask {
+                let mut layer = D2D1_LAYER_PARAMETERS1 {
+                    contentBounds: b,
+                    geometricMask: ManuallyDrop::new(Some(mask)),
+                    maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
+                    maskTransform: windows_numerics::Matrix3x2::identity(),
+                    opacity: 1.,
+                    ..Default::default()
+                };
+                self.context.PushLayer(&layer, None::<&ID2D1Layer>);
+                ManuallyDrop::drop(&mut layer.geometricMask);
+                self.photo_rect(pic, b, alpha, crop);
+                self.context.PopLayer();
+            } else {
+                self.photo_rect(pic, b, alpha, crop);
+            }
+        }
+    }
+    fn photo_rect(&self, pic: &ID2D1Bitmap1, b: BoxF, alpha: f32, crop: Option<Crop>) {
         let Some(c) = crop else {
             return self.bitmap(pic, b, alpha);
         };
@@ -32,6 +60,22 @@ impl Graphics {
     }
 }
 impl App {
+    // A alça nasce ao lado do canto superior esquerdo e segue a rotação.
+    pub(super) fn radius_handle(&self) -> Option<(Id, Frame, Point)> {
+        if self.selected.len() != 1 { return None; }
+        let (id, frame) = self.single_frame()?;
+        let i = self.board().image(id)?;
+        if i.group != 0 { return None; }
+        if self.tool != Tool::Select || self.frozen_size() || i.asset == 0
+            || i.shape.is_some() || i.text.is_some() || i.drawing.is_some()
+            || frame.half.x.min(frame.half.y) < 12. {
+            return None;
+        }
+        let half = frame.half.x.min(frame.half.y);
+        let inset = (i.corner_radius * half * 2.).max(11.);
+        Some((id, frame, frame.corner(0) + frame.turn(Point::new(inset, inset))))
+    }
+
     pub fn cropping(&self) -> bool {
         self.cropper.is_some()
     }

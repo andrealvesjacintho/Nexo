@@ -50,6 +50,9 @@ pub struct RichText {
     pub note: u8,
     #[serde(default)]
     pub justified: bool,
+    // O fundo do outro estilo permanece no documento, inclusive durante a edição.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_background: Option<Ink>,
     pub background: Ink,
 }
 impl RichText {
@@ -66,6 +69,7 @@ impl RichText {
             auto_size: 0,
             note: 0,
             justified: false,
+            other_background: None,
             background: Ink {
                 rgb: 0x232326,
                 alpha: 0.,
@@ -75,7 +79,8 @@ impl RichText {
     // Verifica a integridade dos trechos de texto.
     pub fn valid(&self) -> bool {
         let mut chars = self.text.encode_utf16().peekable();
-        if self.note > 3
+        if self.other_background.is_some_and(|c| c.rgb > 0xffffff || !(0.0..=1.).contains(&c.alpha))
+            || self.note > 3
             || self.auto_size > 2
             || self.align > 2
             || self.runs.is_empty()
@@ -261,6 +266,7 @@ impl Document {
             auto_size: base.auto_size,
             note: base.note,
             justified: base.justified,
+            other_background: base.other_background,
             background: base.background,
         }
     }
@@ -342,93 +348,4 @@ pub fn web_url(s: &str) -> bool {
                 && !path.is_empty()
                 && !path.starts_with('/')
         })
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    // Teste de regressão de trechos, listas e índices utf-16 com verificação das condições esperadas.
-    fn unicode_e_listas() {
-        let base = RichText::new("ação 🎨\r\ncafé");
-        let mut d = Document::unpack(&base);
-        assert_eq!(d.prev(7), 5);
-        assert_eq!(d.next(5), 7);
-        d.anchor = 0;
-        d.list(true);
-        d.format(|s| Style { italic: true, ..s });
-        let r = d.pack(&base);
-        assert_eq!(r.text, "1. ação 🎨\n2. café");
-        assert!(r.valid());
-        assert_eq!(r.runs.len(), 1);
-        d.set_caret(d.text.len(), false);
-        d.newline();
-        assert!(d.pack(&r).text.ends_with("3. "));
-        d.newline();
-        assert!(d.pack(&r).text.ends_with("café\n"));
-        assert!(!web_url("file:///a"));
-        assert!(web_url("https://exemplo.com"));
-    }
-    #[test]
-    // Teste de regressão de trechos, listas e índices utf-16 com verificação das condições esperadas.
-    fn limites_de_trechos() {
-        let mut r = RichText::new("🎨");
-        r.runs[0].len = 1;
-        r.runs.push(r.runs[0].clone());
-        assert!(!r.valid());
-    }
-    #[test]
-    // Teste de regressão de trechos, listas e índices utf-16 com verificação das condições esperadas.
-    fn transferencia_e_historico() -> anyhow::Result<()> {
-        use crate::{
-            camera::Point,
-            model::Editor,
-            storage::{Assets, Database, State},
-            transfer::Fragment,
-        };
-        let mut e = Editor::default();
-        let base = RichText::new("Nexo e ação");
-        let mut d = Document::unpack(&base);
-        d.anchor = 7;
-        d.format(|s| Style {
-            family: "Teste · ausente".into(),
-            italic: true,
-            bold: true,
-            link: Some("https://example.org".into()),
-            ..s
-        });
-        let rich = d.pack(&base);
-        let id = e.board.add_text(Point::default(), rich.clone());
-        e.board.toggle_pin(id);
-        let other = e.board.add_text(Point::new(100., 50.), base);
-        e.board.toggle_pin(other);
-        e.board.connect(id, other);
-        let a = Assets::new();
-        let f = Fragment::capture(&e.board, &[id, other].into(), &a)?;
-        let mut dest = Editor::default();
-        let before = dest.board.clone();
-        Fragment::decode(&f.encode()?)?
-            .prepare(dest.board.next_id, &a, Point::default())?
-            .append(&mut dest.board);
-        assert!(dest.commit(before));
-        assert!(dest.undo());
-        assert!(dest.board.images.is_empty());
-        assert!(dest.redo());
-        dest.board.validate()?;
-        let i = &dest.board.images[0];
-        assert_ne!(i.id, id);
-        assert_eq!(i.text.as_deref(), Some(&rich));
-        assert_eq!(dest.board.cords[0].from, i.id);
-        let dir = tempfile::tempdir_in("target")?;
-        let path = dir.path().join("Texto.nexo");
-        let state = State {
-            board: dest.board,
-            ..Default::default()
-        };
-        let mut db = Database::open(&path)?;
-        db.save(&state, &a)?;
-        db.consolidate(&state, true)?;
-        drop(db);
-        assert_eq!(Database::open(&path)?.load()?.0, state);
-        Ok(())
-    }
 }

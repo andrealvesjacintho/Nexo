@@ -32,6 +32,9 @@ pub(super) fn frame(b: &Board, ids: &BTreeSet<Id>) -> Option<Frame> {
             let (a, b) = s.ends(i.position, i.size);
             include(a);
             include(b);
+            if let Some(bend) = s.bend {
+                for p in connections::curve(a,b,bend) { include(p); }
+            }
         } else if i.loose() {
             include(f.center);
         } else {
@@ -75,6 +78,7 @@ fn apply(out: &mut Board, b: &Board, ids: &BTreeSet<Id>, pivot: Point, scale: f6
         if let Some(s) = old.shape {
             let (a, b) = s.ends(old.position, old.size);
             i.stretch(point(a), point(b), false, false);
+            i.shape.as_mut().unwrap().bend = s.bend.map(|d| axis.turn(d) * scale);
         } else {
             if !old.loose() {
                 i.size = old.size * scale;

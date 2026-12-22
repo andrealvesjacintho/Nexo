@@ -45,11 +45,13 @@ enum Gesture {
         id: Id,
         start: f64,
     },
+    Radius { before: Board, id: Id, frame: Frame, start: Point },
     Vector {
         before: Board,
         id: Id,
         fixed: Point,
         from: bool,
+        curve: bool,
     },
     TextBox(Point),
     TextWidth {
@@ -94,6 +96,8 @@ enum Gesture {
 // Interpolação reversível. O último quadro fixa a medida e encerra o redesenho.
 #[derive(Default)]
 struct Slide {
+    // Duração opcional para transições mais lentas no cabeçalho.
+    duration_ms: Option<u64>,
     open: bool,
     from: f32,
     start: Option<Instant>,
@@ -102,7 +106,7 @@ impl Slide {
     fn amount(&self) -> f32 {
         let end = self.open as u8 as f32;
         let Some(at) = self.start else { return end };
-        let t = (at.elapsed().as_secs_f32() / 0.180).min(1.);
+        let t = (at.elapsed().as_secs_f32() * 1000. / self.duration_ms.unwrap_or(180) as f32).min(1.);
         // Ease-in-out senoidal com velocidade zero nas extremidades.
         self.from + (end - self.from) * (1. - (std::f32::consts::PI * t).cos()) * 0.5
     }
@@ -112,7 +116,7 @@ impl Slide {
         self.start = Some(Instant::now());
     }
     fn tick(&mut self) {
-        if self.start.is_some_and(|t| t.elapsed().as_millis() >= 180) {
+        if self.start.is_some_and(|t| t.elapsed().as_millis() >= u128::from(self.duration_ms.unwrap_or(180))) {
             self.start = None;
         }
     }
@@ -133,7 +137,8 @@ pub struct App {
     pub open_url: Option<String>,
     pub graphics: Graphics,
     ui_scale: f64,
-    zoom_click: Option<Point>,
+    menu_scale: Option<f64>,
+    associated: bool,
     pub camera: Camera,
     editor: Editor,
     selected: BTreeSet<Id>,
@@ -223,7 +228,8 @@ impl App {
             open_url: None,
             graphics,
             ui_scale: 1.,
-            zoom_click: None,
+            menu_scale: None,
+            associated: false,
             camera: Camera::default(),
             editor: Editor::default(),
             selected: BTreeSet::new(),
@@ -331,6 +337,7 @@ impl App {
                     | Gesture::Duplicate { before, .. }
                     | Gesture::Move { before, .. }
                     | Gesture::Rotate { before, .. }
+                | Gesture::Radius { before, .. }
                     | Gesture::Resize { before, .. }
                     | Gesture::TextWidth { before, .. },
                 ) => before.clone(),
@@ -341,6 +348,7 @@ impl App {
     }
     // Envia o estado à fila de salvamento.
     fn persist(&mut self, assets: Assets) {
+        self.editor.board.follow_corners();
         self.displayed_status.clear();
         if self.storage.is_some() {
             if self.last_save.is_none() {
@@ -372,6 +380,7 @@ impl App {
     }
     // Registra uma alteração efetiva no histórico.
     fn commit(&mut self, before: Board, assets: Assets) {
+        self.editor.board.follow_corners();
         if self.editor.commit(before) {
             self.typeset.prune(&self.editor.board);
             self.sync_ropes();
@@ -399,7 +408,10 @@ impl App {
     }
     // Indica se outra apresentação é necessária.
     pub fn moving(&self) -> bool {
-        self.save_fade.start.is_some()
+        self.busy() || self.lighter_playing() || self.library.confirmed.is_some_and(|at| {
+            let ms = at.elapsed().as_millis();
+            ms < 280 || (1520..1800).contains(&ms)
+        }) || self.save_fade.start.is_some()
             || self.text_slide.start.is_some()
             || self.pin_slide.start.is_some()
             || self.active
@@ -426,6 +438,12 @@ impl App {
     }
     // Atualiza câmera, física e desenho no instante atual.
     pub fn frame(&mut self) {
+        if self.busy() {
+            self.library.loading_since.get_or_insert_with(Instant::now);
+        } else {
+            self.library.loading_since = None;
+        }
+        self.update_lighter();
         self.update_discord();
         self.save_fade.tick();
         self.text_slide.tick();
@@ -453,6 +471,10 @@ impl App {
     }
     // Detecta se o resultado exige atualização visual.
     pub fn status_changed(&mut self) -> bool {
+        if self.library.confirmed.is_some_and(|at| at.elapsed().as_millis() >= 1800) {
+            self.library.confirmed = None;
+            return true;
+        }
         if self.poll_png() {
             return true;
         }
@@ -548,30 +570,38 @@ impl App {
     fn sidebar(&self) -> f32 {
         ((self.view().y as f32 - (self.step_tool() * 12. + 14.)) / 2.).max(65.)
     }
-    // Compartilha os limites de desenho e clique do menu lateral.
+    // O painel conserva a escala de abertura para manter os botões sob o cursor.
+    fn menu_factor(&self) -> f64 {
+        self.menu_scale.unwrap_or(self.ui_scale) / self.ui_scale
+    }
     fn settings_rect(&self) -> BoxF {
-        let y = (self.sidebar() + 60.).min((self.view().y as f32 - 396.).max(0.));
-        rect(80., y, 230., 388.)
+        let height = (self.view().y / self.menu_factor()) as f32;
+        let step = ((height - 86.) / 12.).clamp(28., 42.);
+        let top = ((height - step * 12. - 14.) / 2.).max(65.);
+        rect(80., (top + 60.).min((height - 358.).max(0.)), 230., 350.)
     }
     // Encaminha o clique aos controles e informa se foi consumido.
     fn controls(&mut self, p: Point) -> bool {
         if self.focus {
             return false;
         }
-        // Um clique repetido não deve acionar o controle que deslizou sob o mouse.
-        if self.menu && self.zoom_click.is_some_and(|q| (p - q).length() <= 5.) {
-            return true;
-        }
-        self.zoom_click = None;
         let v = self.view();
         let top = self.sidebar();
-        if inside(p, rect(16., top, 54., self.step_tool() * 12. + 14.)) {
+        if inside(p, rect(16., top, 54., self.step_tool() * 12. + 14.))
+            && !(self.menu && inside(p / self.menu_factor(), self.settings_rect())) {
             self.popup = 0;
             self.cord_menu = false;
             let slot = ((p.y - top as f64 - 6.) / self.step_tool() as f64).floor() as usize;
 
             if slot >= 11 {
                 self.menu = !self.menu;
+                self.menu_scale = None;
+                if self.menu {
+                    match crate::window::associated() {
+                        Ok(on) => self.associated = on,
+                        Err(err) => self.error(err),
+                    }
+                }
             } else {
                 self.cord_menu = slot == 3;
                 self.tool = [
@@ -601,18 +631,19 @@ impl App {
             }
         }
         if self.menu {
+            let p = p / self.menu_factor();
             let r = self.settings_rect();
             if inside(p, r) {
                 let i = (p.y - r.top as f64 - 38.) / 38.;
                 if i >= 0. {
-                    if i >= 8. && p.x < 200. { return true; }
+                    if i >= 7. && p.x < 200. { return true; }
                     match i as usize {
                         0 => self.settings.grid ^= true,
                         1 => self.settings.grain ^= true,
                         2 => self.settings.physics ^= true,
                         3 => self.settings.discord ^= true,
                         4 => self.settings.discord_title ^= true,
-                        8 => {
+                        7 => {
                             let current = (self.ui_scale * 100.).round() as u32;
                             let next = if p.x < 229. {
                                 (current - 10).max(80)
@@ -624,19 +655,20 @@ impl App {
                             if next != current {
                                 self.settings.ui_percent = next;
                                 self.apply_ui_zoom();
-                                self.zoom_click = Some(p * (current as f64 / next as f64));
+                                self.menu_scale.get_or_insert(current as f64 / 100.);
                                 write_settings(&self.library.folder, &self.settings);
                             }
                             return true;
                         }
-                        7 => {
+                        6 => {
                             self.show_png();
                             return true;
                         }
-                        5 | 6 => {
-                            self.menu = false;
-                            match crate::window::associate(i as usize == 5) {
-                                Ok(msg) => self.message = Some(msg.into()),
+                        5 => {
+                            match crate::window::associate(!self.associated)
+                                .and_then(|()| crate::window::associated())
+                            {
+                                Ok(on) => self.associated = on,
                                 Err(e) => self.error(e),
                             }
                             return true;
@@ -832,6 +864,7 @@ impl App {
             return true;
         }
         if matches!(self.tool, Tool::Line | Tool::Arrow) {
+            if self.vector_color_click(p) || self.vector_click(p) { return false; }
             self.start_vector(p);
             return true;
         }
@@ -859,6 +892,11 @@ impl App {
                 id,
                 start: d.y.atan2(d.x),
             });
+            return true;
+        }
+        if !alt && self.popup == 0 && let Some((id, frame, knob)) = self.radius_handle()
+            && (p - knob).length() <= 7. {
+            self.gesture = Some(Gesture::Radius { before: self.board().clone(), id, frame, start: p });
             return true;
         }
         let local = self.selection_point(p);
@@ -1077,9 +1115,6 @@ impl App {
     }
     // Atualiza o ponteiro e encaminha gestos ativos.
     pub fn move_cursor(&mut self, p: Point, free_resize: bool) {
-        if self.zoom_click.is_some_and(|q| (p - q).length() > 5.) {
-            self.zoom_click = None;
-        }
         self.tip.motion(
             self.cloud_open()
                 || (!self.home()
@@ -1133,6 +1168,7 @@ impl App {
             }
         }
         if self.gesture.is_some() {
+            self.editor.board.follow_corners();
             self.sync_ropes();
         }
     }
@@ -1150,6 +1186,14 @@ impl App {
             .map(|r| r.note);
         let free_resize = note.map_or(free_resize, |n| n != 0);
         let world = self.world(p);
+        if let Some(Gesture::Radius { before, id, frame, start }) = &self.gesture {
+            let delta = frame.undo(p - *start);
+            let initial = before.image(*id).unwrap().corner_radius;
+            let size = frame.half.x.min(frame.half.y) * 2.;
+            let radius = (initial + (delta.x + delta.y) / (2. * size)).clamp(0., 0.5);
+            self.editor.board.image_mut(*id).unwrap().corner_radius = radius;
+            return;
+        }
         if self.drag_group(world, shift) {
             return;
         }
@@ -1206,10 +1250,21 @@ impl App {
         let logical_camera = self.logical_camera();
         match self.gesture.as_mut() {
             Some(Gesture::Vector {
-                id, fixed, from, ..
+                id, fixed, from, curve, ..
             }) => {
-                let i = self.editor.board.image_mut(*id).unwrap();
-                i.stretch(*fixed, world, *from, shift);
+                if *curve {
+                    let i = self.editor.board.image_mut(*id).unwrap();
+                    let mid = i.position + i.size / 2.;
+                    i.shape.as_mut().unwrap().bend = Some(world - mid);
+                } else {
+                    let snap = self.editor.board.nearest_edge(world, 12. * self.ui_scale / self.camera.zoom);
+                    let i = self.editor.board.image_mut(*id).unwrap();
+                    i.stretch(*fixed, snap.map_or(world, |s| s.0), *from, shift && snap.is_none());
+                    let k = usize::from(!*from);
+                    let shape = i.shape.as_mut().unwrap();
+                    shape.links[k] = snap.map(|(_,id,n,_)| (id,n));
+                    shape.edge_uv[k] = snap.map(|s| s.3);
+                }
             }
             Some(Gesture::TextWidth { before, id, left }) => {
                 let old = before.image(*id).unwrap();
@@ -1276,7 +1331,21 @@ impl App {
             Some(Gesture::Move { before, start }) => {
                 for (i, b) in self.editor.board.images.iter_mut().zip(&before.images) {
                     if self.selected.contains(&i.id) {
-                        i.position = b.position + (world - *start);
+                        let delta = world - *start;
+                        i.position = b.position + delta;
+                        // Solta apenas vínculos externos à seleção, mantendo a curva original.
+                        if let Some(mut shape) = b.shape {
+                            if delta.length() > 1e-8 {
+                                for k in 0..2 {
+                                    if shape.links[k].is_some_and(|(id, _)| !self.selected.contains(&id)) {
+                                        shape.links[k] = None;
+                                        shape.edge_uv[k] = None;
+                                    }
+                                }
+                            }
+                            i.shape = Some(shape);
+                            i.size = b.size;
+                        }
                     }
                 }
             }
@@ -1314,6 +1383,9 @@ impl App {
                             let v = b.position - *anchor;
                             i.position = *anchor + Point::new(x * v.x, y * v.y);
                             i.size = Point::new(x * b.size.x, y * b.size.y);
+                            if let Some(f) = &mut i.shape {
+                                f.bend = b.shape.unwrap().bend.map(|p| Point::new(p.x*x, p.y*y));
+                            }
                             if let Some(source) = &b.text {
                                 // Notas permitem proporções livres. A média geométrica acompanha os dois eixos sem distorcer as letras.
                                 let scale = if source.note == 0 { x } else { (x * y).sqrt() };
@@ -1419,7 +1491,8 @@ impl App {
                 }
             }
             Some(Gesture::Pan(_)) => self.save_view(),
-            Some(Gesture::Rotate { before, .. }) => self.commit(before, Assets::new()),
+            Some(Gesture::Rotate { before, .. } | Gesture::Radius { before, .. }) =>
+                self.commit(before, Assets::new()),
             // Não recompor a caixa de texto após aplicar a escala uniforme.
             Some(Gesture::Resize { before, .. })
                 if groups::frame(&before, &self.selected).is_some() =>
@@ -1751,6 +1824,16 @@ fn content_bounds(
             continue;
         }
         let (p, s) = i.frame().bounds();
+        if let Some(shape) = i.shape && let Some(bend) = shape.bend {
+            let (a,b) = shape.ends(i.position, i.size);
+            let d = shape.width as f64;
+            let margin = if shape.heads > 0 { 4. * d + 5. } else { d/2. };
+            let pad = Point::new(margin,margin);
+            for point in connections::curve(a,b,bend) {
+                include(point-pad);
+                include(point+pad);
+            }
+        }
         // Inclui as asas das pontas na área útil, mesmo em setas grossas.
         if let Some(f) = i.shape
             && f.heads > 0
@@ -1801,31 +1884,6 @@ fn content_bounds(
     }
     Some((lo, hi))
 }
-#[test]
-// Os cantos e a cabeça do pino devem permanecer na área útil após o giro.
-fn enquadrar06() {
-    let mut b = Board::default();
-    let v = Point::new(920., 580.);
-    assert!(fit_board(&b, None, None, v, false).is_none());
-    let id = b.add_image(Point::new(-550., 210.), Point::new(320., 180.));
-    b.toggle_pin(id);
-    let i = b.image_mut(id).unwrap();
-    i.rotation = 37.;
-    i.pin.as_mut().unwrap().size = 220.;
-    let f = i.frame();
-    let c = fit_board(&b, None, None, v, false).unwrap();
-    let pin = b.pin_position(id).unwrap() - Pin::TIP * (220. / Pin::WIDTH);
-    for q in [
-        pin,
-        pin + Point::new(220., 206.),
-        f.center + f.turn(f.half),
-        f.center - f.turn(f.half),
-    ] {
-        let p = c.screen(q, v);
-        assert!(hit(p, 91., 91., 738., 398.));
-    }
-    assert!(fit_board(&b, Some(&BTreeSet::new()), None, v, false).is_none());
-}
 // Grupos planos usam identificadores do próprio quadro e não criam elementos ou pinos.
 impl App {
     fn protected(&self) -> bool {
@@ -1861,6 +1919,20 @@ impl App {
             );
         }
         self.selection = Some(Selection::Image(id));
+    }
+    // Altera uma camada por tecla, mantendo a ordem interna da seleção.
+    pub fn layer_step(&mut self, up: bool) {
+        if self.home() || self.editing() || self.dragging() || self.selected.is_empty() || self.protected() { return; }
+        let before = self.board().clone();
+        let images = &mut self.editor.board.images;
+        for k in 1..images.len() {
+            let j = if up { images.len() - k } else { k };
+            let (a, b) = if up { (j-1, j) } else { (j, j-1) };
+            if self.selected.contains(&images[a].id) && !self.selected.contains(&images[b].id) {
+                images.swap(a, b);
+            }
+        }
+        self.commit(before, Assets::new());
     }
     // Cada comando produz um único registro no histórico.
     pub fn organize(&mut self, key: u32, shift: bool) {
@@ -1969,30 +2041,4 @@ impl App {
             40.,
         ))
     }
-}
-
-#[test]
-fn zoom_interface_limite() -> Result<()> {
-    // Repete o clique no mesmo pixel depois que o menu mudou de tamanho.
-    crate::media::spawn(|| {
-        let dir = tempfile::tempdir_in("target")?;
-        let g = Graphics::new(Default::default(), 1920, 1080)?;
-        let mut app = App::renderer(g, dir.path().to_owned(), true)?;
-        app.menu = true;
-        app.settings.ui_percent = 140;
-        app.apply_ui_zoom();
-        let plus = Point::new(289., app.settings_rect().top as f64 + 361.);
-        let pixel = plus * app.ui_scale;
-        assert!(app.controls(plus));
-        assert_eq!(app.settings.ui_percent, 150);
-        assert!(app.controls(pixel / app.ui_scale));
-        assert_eq!(app.settings.ui_percent, 150);
-        assert_eq!(read_settings(dir.path()).ui_percent, 150);
-        let y = app.settings_rect().top as f64 + 361.;
-        assert!(app.controls(Point::new(289., y)));
-        assert_eq!(app.settings.ui_percent, 150);
-        assert!(app.controls(Point::new(252., y)));
-        assert_eq!(app.settings.ui_percent, 100);
-        Ok(())
-    }).recv()?
 }

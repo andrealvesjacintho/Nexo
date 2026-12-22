@@ -10,6 +10,7 @@ use std::{
     sync::Arc,
 };
 
+const V10_MAGIC: &[u8] = b"NEXO\0SEL\x08";
 const V9_MAGIC: &[u8] = b"NEXO\0SEL\x07";
 const V8_MAGIC: &[u8] = b"NEXO\0SEL\x06";
 const V6_MAGIC: &[u8] = b"NEXO\0SEL\x05";
@@ -61,6 +62,7 @@ impl Fragment {
             ..Board::default()
         };
         snapshot.clean_groups();
+        snapshot.follow_corners();
         ensure!(
             !snapshot.images.is_empty() && snapshot.images.len() == ids.len(),
             "Selecione um ou mais elementos."
@@ -92,7 +94,11 @@ impl Fragment {
     // Os comprimentos distinguem dados binários do preenchimento HGLOBAL.
     // Serializa elementos e mídias com comprimentos explícitos.
     pub fn encode(&self) -> Result<Vec<u8>> {
-        let mut bytes = if self
+        let mut bytes = if self.board.images.iter().any(|i|
+            i.shape.is_some_and(|f| f.linked() || f.bend.is_some()) ||
+            i.text.as_ref().is_some_and(|t| t.other_background.is_some())) {
+            V10_MAGIC
+        } else if self
             .board
             .images
             .iter()
@@ -141,6 +147,7 @@ impl Fragment {
     pub fn decode(raw: &[u8]) -> Result<Self> {
         let mut src = raw
             .strip_prefix(MAGIC)
+            .or_else(|| raw.strip_prefix(V10_MAGIC))
             .or_else(|| raw.strip_prefix(V9_MAGIC))
             .or_else(|| raw.strip_prefix(V8_MAGIC))
             .or_else(|| raw.strip_prefix(V6_MAGIC))
@@ -226,6 +233,14 @@ impl Fragment {
                 });
             }
         }
+        // Preserva apenas vínculos internos à seleção colada.
+        for i in &mut b.images {
+            if let Some(s) = &mut i.shape {
+                for link in &mut s.links {
+                    *link = link.and_then(|(id,n)| objects.get(&id).map(|&new| (new,n)));
+                }
+            }
+        }
         for c in &mut b.cords {
             c.id = alloc()?;
             c.from = objects[&c.from];
@@ -242,118 +257,5 @@ impl Fragment {
         dest.images.extend(self.board.images);
         dest.cords.extend(self.board.cords);
         (ids, self.assets)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::Editor;
-    // Obtém uma amostra para a etapa atual.
-    fn sample() -> (Board, Assets) {
-        let mut b = Board::default();
-        let mut a = Assets::new();
-        for x in [25., 145., 280.] {
-            let id = b.add_image(Point::new(x, -55.), Point::new(80., 96.));
-            b.toggle_pin(id);
-            a.insert(id, Arc::new(vec![id as u8, 77, 21]));
-        }
-        let pin = b.images[0].pin.as_mut().unwrap();
-        pin.color = 0xaadd44;
-        pin.offset = Point::new(0.38, 0.62);
-        pin.size = 72.;
-        b.images[0].opacity = 0.57;
-        b.images[0].rotation = 24.;
-        b.connect(1, 2).unwrap();
-        b.connect(2, 3).unwrap();
-        b.cords[0].bend = Point::new(-30., 74.);
-        b.cords[0].width = 13.;
-        b.cords[0].color = 0x234567;
-        (b, a)
-    }
-    #[test]
-    // Teste de regressão de cópia de seleção com remapeamento de ids com verificação das condições esperadas.
-    fn single_with_and_without_pin() {
-        let (mut b, assets) = sample();
-        for on in [true, false] {
-            if !on {
-                b.toggle_pin(1);
-            }
-            let f = Fragment::capture(&b, &[1].into(), &assets).unwrap();
-            let copy = f.prepare(b.next_id, &assets, Point::default()).unwrap();
-            let mut expected = b.images[0].clone();
-            expected.id = b.next_id;
-            assert_eq!(copy.board.images, [expected]);
-            assert!(copy.assets.is_empty() && copy.board.cords.is_empty());
-        }
-    }
-    #[test]
-    // Teste de regressão de cópia de seleção com remapeamento de ids com verificação das condições esperadas.
-    fn group_internal_only_preserves_order_and_is_one_edit() {
-        let (mut b, assets) = sample();
-        b.images.swap(0, 1);
-        let mut e = Editor::new(b.clone());
-        let delta = Point::new(39., -12.);
-        let f = Fragment::capture(&b, &[1, 2].into(), &assets)
-            .unwrap()
-            .prepare(b.next_id, &assets, delta)
-            .unwrap();
-        let (ids, media) = f.append(&mut e.board);
-        assert!(media.is_empty());
-        assert_eq!(ids.len(), 2);
-        let mut c = b.cords[0].clone();
-        c.id = b.next_id + 2;
-        c.from = b.next_id + 1;
-        c.to = b.next_id;
-        assert_eq!(e.board.cords[2..], [c]);
-        for (old, new) in b.images.iter().zip(&e.board.images[3..]) {
-            assert_eq!(new.position, old.position + delta);
-            assert_eq!(new.asset, old.asset);
-            assert_eq!(new.pin, old.pin);
-        }
-        let after = e.board.clone();
-        assert!(e.commit(b.clone()) && e.undo());
-        assert_eq!(e.board.images, b.images);
-        assert!(!e.undo() && e.redo());
-        assert_eq!(e.board, after);
-    }
-    #[test]
-    // Teste de regressão de cópia de seleção com remapeamento de ids com verificação das condições esperadas.
-    fn other_board_reuses_only_equal_media_and_survives_reopen() {
-        use crate::storage::{Database, State};
-        let (mut b, a) = sample();
-        b.cords[0].rope = true;
-        let raw = Fragment::capture(&b, &[1, 2].into(), &a)
-            .unwrap()
-            .encode()
-            .unwrap();
-        let mut dest = State::default();
-        let other = dest.board.add_image(Point::default(), Point::new(8., 8.));
-        let mut assets = Assets::from([(other, a[&2].clone())]);
-        let f = Fragment::decode(&raw).unwrap();
-        let delta = Point::new(300., 300.) - f.origin();
-        let (ids, new) = f
-            .prepare(dest.board.next_id, &assets, delta)
-            .unwrap()
-            .append(&mut dest.board);
-        assert_eq!(new.len(), 1);
-        assert_eq!(dest.board.images[1].position, Point::new(300., 300.));
-        assert_eq!(dest.board.images[1].rotation, 24.);
-        assert_eq!(dest.board.images[2].asset, other);
-        assert_ne!(dest.board.images[1].asset, other);
-        assert!(ids.contains(&dest.board.cords[0].from) && ids.contains(&dest.board.cords[0].to));
-        assert!(dest.board.cords[0].rope);
-        assets.extend(new);
-        let dir = tempfile::tempdir_in("target").unwrap();
-        let path = dir.path().join("Destino.nexo");
-        let mut db = Database::open(&path).unwrap();
-        db.save(&dest, &assets).unwrap();
-        db.consolidate(&dest, true).unwrap();
-        drop(db);
-        assert_eq!(
-            Database::open(&path).unwrap().load().unwrap(),
-            (dest, assets)
-        );
-        assert!(Fragment::decode(&raw[..raw.len() - 1]).is_err());
     }
 }

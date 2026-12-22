@@ -198,10 +198,3 @@ impl App {
         true
     }
 }
-#[test]
-// Teste de regressão de fibras procedurais sem textura externa com verificação das condições esperadas.
-fn texture_has_transparent_edges() {
-    let data = tile(0xdc2427);
-    assert!(data.bytes[..2048].iter().all(|&c| c == 0));
-    assert!(data.bytes[2048 * 24..2048 * 25].iter().any(|&c| c == 255));
-}

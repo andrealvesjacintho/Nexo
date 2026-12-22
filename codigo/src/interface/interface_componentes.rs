@@ -71,6 +71,7 @@ pub struct Zoom {
 #[serde(default)]
 pub struct Settings {
     pub recent: Vec<crate::model::Ink>,
+    pub vector_colors: [crate::model::Ink; 2],
     // Preferências locais, independentes do arquivo do quadro.
     pub discord: bool,
     pub discord_title: bool,
@@ -85,6 +86,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             recent: vec![],
+            vector_colors: [crate::model::Ink { rgb: 0xffffff, alpha: 1. }; 2],
             discord: false,
             discord_title: false,
             ui_percent: 100,
@@ -96,6 +98,7 @@ impl Default for Settings {
     }
 }
 pub struct Theme {
+    factory: IDWriteFactory,
     formats: Vec<IDWriteTextFormat>,
 }
 impl Theme {
@@ -129,7 +132,17 @@ impl Theme {
                 }
                 formats.push(fmt);
             }
-            Ok(Self { formats })
+            Ok(Self { factory: f, formats })
+        }
+    }
+    // Mede a dica com a mesma fonte centralizada usada no desenho.
+    pub fn hint_width(&self, label: &str) -> Option<f32> {
+        let units: Vec<_> = label.encode_utf16().collect();
+        unsafe {
+            let layout = self.factory.CreateTextLayout(&units, &self.formats[6], 2048., 32.).ok()?;
+            let mut metrics = DWRITE_TEXT_METRICS::default();
+            layout.GetMetrics(&mut metrics).ok()?;
+            Some(metrics.width.ceil() + 24.)
         }
     }
     // Desenha o texto no estilo solicitado.

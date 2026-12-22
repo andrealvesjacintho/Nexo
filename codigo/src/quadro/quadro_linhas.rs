@@ -1,7 +1,7 @@
 //! Ferramentas vetoriais independentes de cordas. O quadro guarda a caixa e o estilo.
 use super::*;
 use crate::model::{Ink, Kind, Shape};
-use windows::Win32::Graphics::Direct2D::Common::*;
+use windows::Win32::Graphics::Direct2D::{Common::*, *};
 use windows_numerics::Vector2;
 // Converte coordenadas do quadro para Direct2D.
 fn vec2(p: Point) -> Vector2 {
@@ -39,20 +39,51 @@ fn polygon(
 impl App {
     // Inicia criação reversível. O gesto conserva a versão anterior até soltar.
     pub(super) fn start_vector(&mut self, p: Point) {
-        let fixed = self.world(p);
+        let world = self.world(p);
+        let snap = self.board().nearest_edge(world, 12. / self.logical_camera().zoom);
+        let fixed = snap.map_or(world, |s| s.0);
         let before = self.board().clone();
         let id = self.editor.board.add_image(fixed, Point::new(2., 2.));
         let i = self.editor.board.image_mut(id).unwrap();
         i.asset = 0;
         i.shape = Some(Shape::new(Kind::Line, self.tool == Tool::Arrow));
+        let shape = i.shape.as_mut().unwrap();
+        shape.stroke = self.settings.vector_colors[usize::from(self.tool == Tool::Arrow)];
+        shape.links[0] = snap.map(|(_,id,n,_)| (id,n));
+        shape.edge_uv[0] = snap.map(|s| s.3);
         self.select_only(id);
-        self.tool = Tool::Select;
         self.gesture = Some(Gesture::Vector {
             before,
             id,
             fixed,
             from: false,
+            curve: false,
         });
+    }
+    // A cor de criação fica ao lado da ferramenta que está ativa.
+    fn vector_color_box(&self) -> Option<(BoxF, usize)> {
+        if self.focus || self.menu || !matches!(self.tool, Tool::Line | Tool::Arrow) {
+            return None;
+        }
+        let k = usize::from(self.tool == Tool::Arrow);
+        let row = 6. + k as f32;
+        Some((rect(80., self.sidebar() + 2. + self.step_tool() * row, 44., 40.), k))
+    }
+    pub(super) fn draw_vector_color(&self) {
+        if let Some((b, k)) = self.vector_color_box() {
+            let g = &self.graphics;
+            g.panel(b, self.settings.grain);
+            let ink = self.vector_tool_preview(k).unwrap_or(self.settings.vector_colors[k]);
+            g.dot(b.left + 22., b.top + 20., 10., 0x858585);
+            g.dot(b.left + 22., b.top + 20., 9., ink.rgb);
+        }
+    }
+    pub(super) fn vector_color_click(&mut self, p: Point) -> bool {
+        if let Some((b, k)) = self.vector_color_box() && inside(p, b) {
+            self.open_picker(b, self.settings.vector_colors[k], picker::Target::VectorTool(k));
+            return true;
+        }
+        false
     }
     // Obtém as duas alças de uma linha selecionada, em tela.
     pub(super) fn selected_line(&self) -> Option<(Id, Point, Point)> {
@@ -71,13 +102,19 @@ impl App {
         let (a, b) = f.ends(p, s);
         Some((id, a, b))
     }
+    pub(super) fn line_middle(&self, id: Id, a: Point, b: Point) -> Point {
+        let bend = self.board().image(id).and_then(|i| i.shape?.bend).unwrap_or_default();
+        (a+b)/2. + bend * self.logical_camera().zoom
+    }
     // Arrasta somente uma ponta preservando o sentido da seta.
     pub(super) fn start_endpoint(&mut self, p: Point) -> bool {
         let Some((id, a, b)) = self.selected_line() else {
             return false;
         };
         let from = (p - a).length() <= (p - b).length();
-        if (p - if from { a } else { b }).length() > 8. || self.pin_at(p).is_some() {
+        let end = (p - if from { a } else { b }).length() <= 8.;
+        let middle = self.line_middle(id, a, b);
+        if (!end && (p - middle).length() > 8.) || self.pin_at(p).is_some() {
             return false;
         }
         self.gesture = Some(Gesture::Vector {
@@ -85,6 +122,7 @@ impl App {
             id,
             fixed: self.world(if from { b } else { a }),
             from,
+            curve: !end,
         });
         true
     }
@@ -94,10 +132,23 @@ impl App {
             return d.touches(i, self.world(q), 5. / (self.camera.zoom / self.ui_scale));
         }
         let Some(f) = i.shape else {
-            return Frame::new(p, s, i.angle()).inset(q) >= -1e-8;
+            let frame = Frame::new(p, s, i.angle());
+            if i.corner_radius <= 0. {
+                return frame.inset(q) >= -1e-8;
+            }
+            let d = frame.undo(q - frame.center);
+            let radius = i.corner_radius.clamp(0., 0.5) * s.x.min(s.y);
+            let x = (d.x.abs() - frame.half.x + radius).max(0.);
+            let y = (d.y.abs() - frame.half.y + radius).max(0.);
+            return x.hypot(y) <= radius;
+
         };
         let tol = 4. + f.width as f64 * (self.camera.zoom / self.ui_scale) / 2.;
         let (a, b) = f.ends(p, s);
+        if let Some(bend) = f.bend {
+            return connections::curve(a,b,bend * self.logical_camera().zoom).windows(2)
+                .any(|pair| segment_distance(q,pair[0],pair[1]) <= tol);
+        }
         segment_distance(q, a, b) <= tol
     }
     // Desenha a figura na ordem do quadro, antes dos pinos e das conexões.
@@ -118,48 +169,67 @@ impl App {
             if len < 0.001 {
                 return;
             }
-            let u = (b - a) / len;
-            let head = (w as f64 * 4. + 5. * z).min(len * 0.42);
-            let cap = |tip: Point, dir: Point| {
+            // A tangente da curva orienta cada ponta. O tracejado mantém a fase entre segmentos.
+            let line = [a,b];
+            let points = f.bend.map(|d| connections::curve(a,b,d*z));
+            let path = points.as_deref().unwrap_or(&line);
+            let total: f64 = path.windows(2).map(|p| (p[1]-p[0]).length()).sum();
+            let head = (w as f64 * 4. + 5. * z).min(total * 0.42);
+            let cap = |tip: Point, neighbor: Point| {
+                let d = tip - neighbor;
+                let dir = d / d.length().max(1e-9);
                 let back = tip - dir * head;
                 let wing = Point::new(dir.y, -dir.x) * (head * 0.42);
                 let _ = polygon(g, &[tip, back + wing, back - wing], edge, edge, 0.);
             };
-            let mut start = a;
-            let mut end = b;
-            if f.heads > 0 {
-                cap(b, u);
-                end = b - u * (head * 0.95);
+            if f.heads > 0 { cap(b, path[path.len()-2]); }
+            if f.heads == 2 { cap(a, path[1]); }
+            let first = if f.heads == 2 {head * 0.9} else {0.};
+            let last = total - if f.heads > 0 {head * 0.9} else {0.};
+            if path.len() == 2 && !f.dashed {
+                let dir = (b - a) / len;
+                g.line(a + dir * first, a + dir * last, edge, w);
+                return;
             }
-            if f.heads == 2 {
-                cap(a, u * (-1.));
-                start = a + u * (head * 0.95);
-            }
-            if f.dashed {
-                // Só percorre o trecho próximo da janela, mesmo em uma reta muito longa.
-                let step = (w as f64 * 6.).max(3.);
-                let view = self.view();
-                let mid = view / 2. - start;
-                let dist = mid.x * u.x + mid.y * u.y;
-                let radius = view.length() / 2. + w as f64;
-                let limit = (end - start).length().min(dist + radius);
-                let mut t = ((dist - radius) / step).floor().max(0.) * step;
-                while t < limit {
-                    g.line(
-                        start + u * t,
-                        start + u * (t + step * 0.6).min(limit),
-                        edge,
-                        w,
-                    );
-                    let next = t + step;
-                    if next == t {
-                        break;
+            let _ = (|| -> windows::core::Result<()> {
+                let mut offset = 0.;
+                let mut visible = Vec::with_capacity(path.len());
+                for pair in path.windows(2) {
+                    let d = pair[1] - pair[0];
+                    let length = d.length();
+                    let lo = (first - offset).max(0.);
+                    let hi = (last - offset).min(length);
+                    offset += length;
+                    if hi > lo {
+                        if visible.is_empty() {
+                            visible.push(vec2(pair[0] + d * (lo / length)));
+                        }
+                        visible.push(vec2(pair[0] + d * (hi / length)));
                     }
-                    t = next;
                 }
-            } else {
-                g.line(start, end, edge, w);
-            }
+                if let Some((start, rest)) = visible.split_first() {
+                    unsafe {
+                        let factory = g.context.GetFactory()?;
+                        let geometry = factory.CreatePathGeometry()?;
+                        let sink = geometry.Open()?;
+                        sink.BeginFigure(*start, D2D1_FIGURE_BEGIN_HOLLOW);
+                        sink.AddLines(rest);
+                        sink.EndFigure(D2D1_FIGURE_END_OPEN);
+                        sink.Close()?;
+                        let dashed = [3.6, 2.4];
+                        let props = D2D1_STROKE_STYLE_PROPERTIES {
+                            lineJoin: D2D1_LINE_JOIN_ROUND,
+                            miterLimit: 2.,
+                            dashStyle: if f.dashed { D2D1_DASH_STYLE_CUSTOM } else { D2D1_DASH_STYLE_SOLID },
+                            ..Default::default()
+                        };
+                        let style = factory.CreateStrokeStyle(&props, f.dashed.then_some(&dashed[..]))?;
+                        g.brush.SetColor(&edge);
+                        g.context.DrawGeometry(&geometry, &g.brush, w, &style);
+                    }
+                }
+                Ok(())
+            })();
         }
     }
     // Painel complementar à barra do Nexo, com reposicionamento no rodapé.
@@ -176,16 +246,24 @@ impl App {
         let i = self.board().image(id)?;
         let f = i.shape?;
         // A barra fica diretamente sob o vetor, inclusive após rotação.
-        let (a, s) = self.controls_bounds(i);
+        let (mut a, mut s) = self.controls_bounds(i);
+        if let Some(bend) = f.bend {
+            let (start, end) = f.ends(a,s);
+            for q in connections::curve(start,end,bend * self.logical_camera().zoom) {
+                let bottom = (a.y+s.y).max(q.y);
+                a.y = a.y.min(q.y);
+                s.y = bottom-a.y;
+            }
+        }
         let v = self.view();
-        let x = (a.x + s.x / 2. - 186.).clamp(8., (v.x - 380.).max(8.));
+        let x = (a.x + s.x / 2. - 200.).clamp(8., (v.x - 408.).max(8.));
         let y = if a.y + s.y + 60. < v.y {
             a.y + s.y + 14.
         } else {
             a.y - 52.
         };
         Some((
-            rect(x as _, y.clamp(70., (v.y - 46.).max(70.)) as _, 372., 38.),
+            rect(x as _, y.clamp(70., (v.y - 46.).max(70.)) as _, 400., 38.),
             f,
         ))
     }
@@ -196,11 +274,13 @@ impl App {
         };
         let g = &self.graphics;
         g.panel(r, self.settings.grain);
-        for dx in [101., 156., 262.] {
+        for dx in [101., 156., 262., 360.] {
             g.divider(r.left + dx, r.top, 38.);
         }
         // A amostra representa o tracejado e as pontas configuradas.
         let y = r.top + 19.;
+        let curved = f.bend.is_some_and(|d| d.length() >= 0.01);
+        g.chalk_alpha(r.left + 380., y, 5, 0xffffff, if curved { 1. } else { 0.25 });
         let p = |x: f32| Point::new((r.left + x) as _, y as _);
         for n in 0..5 {
             let x = 16. + n as f32 * 14.;
@@ -271,6 +351,10 @@ impl App {
                 self.change_vector(|f| {
                     f.width = (f.width + if x < 191. { -1. } else { 1. }).clamp(1., 64.)
                 });
+            }
+        } else if x >= 360. {
+            if f.bend.is_some_and(|d| d.length() >= 0.01) {
+                self.change_vector(|f| f.bend = None);
             }
         } else if f.kind == Kind::Line {
             self.change_vector(|f| f.heads = (f.heads + 1) % 3);

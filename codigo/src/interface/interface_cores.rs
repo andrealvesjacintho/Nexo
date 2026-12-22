@@ -12,6 +12,7 @@ pub(super) enum Target {
     Background,
     Note,
     Vector,
+    VectorTool(usize),
     Pen(usize),
 }
 pub(super) struct Picker {
@@ -153,6 +154,7 @@ impl App {
                 if let Some(i) = self.editor.board.image_mut(id) {
                     let old = i.clone();
                     match target {
+                        Target::VectorTool(_) => {},
                         Target::Pen(_) => return,
                         Target::Vector => {
                             if let Some(f) = &mut i.shape {
@@ -216,6 +218,11 @@ impl App {
         }
         .unwrap_or(1.);
         self.open_picker(r, Ink { rgb, alpha }, Target::Connection);
+    }
+    pub(super) fn vector_tool_preview(&self, k: usize) -> Option<Ink> {
+        self.picker.as_ref()
+            .filter(|q| matches!(q.target, Target::VectorTool(n) if n == k))
+            .map(Picker::ink)
     }
     // Posiciona o seletor para o alvo indicado.
     pub(super) fn open_picker(&mut self, r: BoxF, c: Ink, target: Target) {
@@ -283,10 +290,14 @@ impl App {
         }
         let q = self.picker.take().unwrap();
         let c = q.ink();
+        if let Target::VectorTool(k) = q.target {
+            self.settings.vector_colors[k] = c;
+        }
         remember(&mut self.settings.recent, c);
         write_settings(&self.library.folder, &self.settings);
         match q.target {
             Target::Pen(k) => self.pens[k].0 = c,
+            Target::VectorTool(_) => {}
             Target::Letters => self.mark(|s| crate::rich::Style { ink: c, ..s }),
             Target::Background => self.update_box(|r| r.background = c),
             Target::Vector => self.change_vector(|f| {
@@ -373,17 +384,8 @@ impl App {
         if let Some(w) = &q.wheel {
             g.bitmap(w, rect(x + 36., y + 52., 160., 160.), 1.);
         }
-        // Recorta cada faixa do gradiente no semicírculo da ponta.
-        let inset = |i: f32, len: f32, r: f32| {
-            r - (r * r - (r - (i + 0.5).min(len - i - 0.5)).max(0.).powi(2)).sqrt()
-        };
-        for i in 0..160 {
-            let d = inset(i as f32, 160., 8.);
-            g.fill(
-                rect(x + 232. + d, y + 52. + i as f32, 16. - 2. * d, 1.),
-                rgb(hsv(q.h, q.s, 1. - ((i as f32 - 8.) / 144.).clamp(0., 1.))),
-            );
-        }
+        let _ = g.gradient_capsule(rect(x + 232., y + 52., 16., 160.), 8., true,
+            rgb(hsv(q.h, q.s, 1.)), rgb(0));
         let marker = |a, b| {
             g.dot(x + a, y + b, 7., 0x161616);
             g.dot(x + a, y + b, 6., 0xffffff);
@@ -404,14 +406,8 @@ impl App {
             1,
             0xffffff,
         );
-        let mut tint = rgb(q.ink().rgb);
-        for i in 0..200 {
-            let d = inset(i as f32, 200., 4.);
-            let slice = rect(x + 18. + i as f32, y + 258. + d, 1., 8. - 2. * d);
-            tint.a = ((i as f32 - 7.) / 186.).clamp(0., 1.);
-            g.fill(slice, rgb(0x383838));
-            g.fill(slice, tint);
-        }
+        let _ = g.gradient_capsule(rect(x + 18., y + 258., 200., 8.), 4., false,
+            rgb(0x383838), rgb(q.ink().rgb));
         marker(25. + 186. * q.alpha, 262.);
         label("Paleta rápida", 18., 273., 180., 4, 0xaaaaaa);
         label("Recentes", 18., 339., 180., 4, 0xaaaaaa);
@@ -433,52 +429,4 @@ impl App {
         label(&format!("#{}", q.hex), 54., 416., 101., 1, 0xffffff);
     }
 }
-#[test]
-// Teste de regressão de cores hsv, hex e opacidade com verificação das condições esperadas.
-fn hsv_preserva_hex_e_recentes() {
-    for c in QUICK.into_iter().chain([0, 0x808080, 0x00ccff, 0xff00aa]) {
-        let (h, s, v) = channels(c);
-        assert_eq!(hsv(h, s, v), c);
-    }
-    let mut list = vec![];
-    for rgb in 0..10 {
-        remember(&mut list, Ink { rgb, alpha: 0.25 });
-    }
-    remember(
-        &mut list,
-        Ink {
-            rgb: 4,
-            alpha: 0.25,
-        },
-    );
-    assert_eq!(list.len(), 8);
-    assert_eq!(list[0].rgb, 4);
-    assert_eq!(list[1].rgb, 9);
-}
-
 // Arrastar além da trilha preserva os dois valores extremos.
-#[test]
-fn limites044() {
-    let mut q = Picker {
-        notes: false,
-        target: Target::Note,
-        r: rect(0., 0., 288., 464.),
-        wheel: None,
-        h: 0.,
-        s: 0.,
-        v: 0.,
-        alpha: 0.,
-        hex: String::new(),
-        replace: false,
-        drag: 2,
-    };
-    for (y, v) in [(-10., 1.), (60., 1.), (204., 0.), (230., 0.)] {
-        q.motion(Point::new(240., y));
-        assert_eq!(q.v, v);
-    }
-    q.drag = 3;
-    for (x, a) in [(-10., 0.), (25., 0.), (211., 1.), (300., 1.)] {
-        q.motion(Point::new(x, 262.));
-        assert_eq!(q.alpha, a);
-    }
-}

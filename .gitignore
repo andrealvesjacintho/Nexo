@@ -5,7 +5,7 @@
 /builds/**/configuracao.json
 
 
-# Distribuição e dados locais ficam fora do Git.
+# DistribuiÃ§Ã£o e dados locais ficam fora do Git.
 target/
 builds/
 logs/
@@ -21,3 +21,6 @@ backup*/
 *.pdb
 .preferencias.json
 nexo_config.ini
+
+/testes/
+/codigo/src/bin/

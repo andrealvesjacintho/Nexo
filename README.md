@@ -15,6 +15,21 @@ Quadro infinito pessoal para Windows x64, em português brasileiro. Organize ima
 | <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nuvem_branco.png"><img src="recursos/icones/nuvem.png" width="32" alt=""></picture> | Cópias locais | A nuvem indica que o Nexo salvou uma cópia antes de atualizar um quadro antigo. Os arquivos permanecem no computador. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/exportar_branco.png"><img src="recursos/icones/exportar.png" width="32" alt=""></picture> | Exportação | Salve a área ocupada do quadro em PNG, com quatro opções de resolução. |
 
+## Atalhos e edição
+
+- Use o botão do meio ou Espaço e arraste para navegar. A roda controla o zoom do quadro. No menu lateral, ajuste a interface de 80% a 150%, conforme o espaço disponível. Clique no percentual para voltar a 100%.
+- Use V para selecionar, H para navegar, T para texto, N para notas e P para pinos. Alterne entre nota e folha pautada mantendo a cor de cada estilo.
+- Com L ou A, desenhe linhas ou setas. Cada ferramenta lembra sua cor. Shift trava o eixo. Arraste a alça central para curvar e as pontas para ligar às bordas. Arrastar pelo corpo solta os vínculos externos.
+- Com C, conecte pinos. Use as duas setas na barra da conexão para alternar entre linha e barbante.
+- Arraste a bolinha no canto de uma foto selecionada individualmente para arredondá-la. Use PgUp e PgDn para mudar a ordem, Ctrl+G para agrupar e Ctrl+Shift+G para desagrupar.
+- Alt e arraste duplica a seleção. Ctrl+Z desfaz e Ctrl+Y refaz. F11 alterna a tela cheia. Na biblioteca, clique no isqueiro ao lado da marca para sair.
+
+## Quadros e backups
+
+No menu de cada quadro, escolha um dos 32 ícones, use uma capa ou exporte uma cópia individual com a mídia. A nuvem permite exportar a biblioteca em ZIP e importar ZIP ou .nexo. Se um nome já existir, passe o mouse sobre as opções para conferir cada ação. Ao exportar, escolha um nome disponível.
+
+Antes de atualizar o formato de um quadro antigo, o Nexo guarda uma cópia .bak.nexo ao lado dele. O formato 10 preserva fundos alternativos, vínculos e curvas. O formato 11 guarda cantos arredondados. Edições anteriores que leem até o formato 9 precisam da cópia anterior à migração.
+
 ## Usar sem instalar
 
 1. Baixe o ZIP do repositório pelo botão **Code → Download ZIP**. O executável está na raiz.
@@ -34,12 +49,12 @@ rustup toolchain install 1.99.1-x86_64-pc-windows-msvc --profile minimal
 ./scripts/empacotar_portatil.ps1
 ```
 
-O primeiro script só verifica o ambiente. O segundo gera `codigo/target/release/nexo.exe`. O terceiro monta o ZIP em `builds/` sem dados pessoais. Para gerar a edição local, execute `./scripts/empacotar.ps1`. Para os testes regulares, use `cargo test --locked --manifest-path codigo/Cargo.toml`.
+O primeiro script só verifica o ambiente. O segundo gera `codigo/target/release/nexo.exe`. O terceiro monta o ZIP em `builds/` sem dados pessoais. Para gerar a edição local, execute `./scripts/empacotar.ps1`.
 
 ## Dados e estrutura
 
 - Com INI, `pasta_quadros=quadros` é relativa à pasta do executável. Ali ficam os arquivos .nexo, as cópias automáticas e .preferencias.json. Caminhos absolutos também são aceitos.
-- Nos três pontos da lateral, **Associar arquivos .nexo** registra o caminho atual somente para seu usuário. Ao mover, refaça a associação. **Remover associação** desativa o registro do Nexo. Abrir um arquivo edita o original no local.
+- Nos três pontos da lateral, **Associar arquivos .nexo** registra o caminho atual somente para seu usuário. Ao mover, refaça a associação. Desligue o mesmo controle para remover a associação. Abrir um arquivo edita o original no local.
 - Sem INI, vale configuracao.json junto ao executável ou a biblioteca padrão em Documentos/Nexo/boards. A configuração antiga pode usar Documentos/Nexo/app/preferencias.json. Atualizar o executável não move quadros.
 - `codigo/` contém o aplicativo Rust nativo e a integração com Win32 e Direct2D. `.cargo/` configura o runtime estático. `recursos/` contém os ícones, a logo e o pino embutidos.
 - `scripts/` contém os comandos de compilação e distribuição.
@@ -53,7 +68,7 @@ O primeiro script só verifica o ambiente. O segundo gera `codigo/target/release
 | 0.2 | Biblioteca, barbantes com física e conexões editáveis. |
 | 0.3 | Texto rico, notas, backup, rotação, grupos e edição portátil. As formas geométricas e o estilo decorativo de post-it saíram do editor. |
 | 0.4 | Ícones desenhados à mão, ferramentas de desenho, recorte e barras compactas. A opção livre do pino saiu do menu nessa série. |
-| 0.5 | Exportação PNG, transformação de grupos e retorno da posição livre do pino. Rich Presence opcional com ícones brancos. |
+| 0.5 | Exportação PNG, transformação de grupos e retorno da posição livre do pino. |
 
 ## Escopo
 

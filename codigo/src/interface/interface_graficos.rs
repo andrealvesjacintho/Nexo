@@ -37,8 +37,9 @@ pub struct Graphics {
     swap: Option<IDXGISwapChain1>,
     frame: Option<OwnedHandle>,
     pub scale: f32,
-    pub chalk_cache: std::cell::RefCell<std::collections::HashMap<(usize, u32, u32), ID2D1Bitmap1>>,
+    pub chalk_cache: std::cell::RefCell<std::collections::HashMap<(usize, u32), ID2D1Bitmap1>>,
     pub pen_style: std::cell::OnceCell<Option<ID2D1StrokeStyle>>,
+    pub pending_present: std::cell::Cell<bool>,
     pub icons: std::cell::OnceCell<Option<(ID2D1StrokeStyle, Vec<ID2D1PathGeometry>)>>,
     pub grain: std::cell::OnceCell<Option<ID2D1BitmapBrush1>>,
     swap_flags: DXGI_SWAP_CHAIN_FLAG,
@@ -85,13 +86,6 @@ impl Graphics {
             }
             let device = device.unwrap();
             let dxgi: IDXGIDevice = device.cast()?;
-            #[cfg(test)]
-            if let Ok(adapter) = dxgi.GetAdapter().and_then(|a| a.GetDesc()) {
-                println!(
-                    "DXGI: {}",
-                    String::from_utf16_lossy(&adapter.Description).trim_end_matches('\0')
-                );
-            }
             let factory: ID2D1Factory1 =
                 D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
             let d2d = factory.CreateDevice(&dxgi)?;
@@ -146,10 +140,6 @@ impl Graphics {
             } else if interactive {
                 dxgi.cast::<IDXGIDevice1>()?.SetMaximumFrameLatency(1)?;
             }
-            #[cfg(test)]
-            if interactive {
-                println!("espera DXGI: {}", frame.is_some());
-            }
             let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let text = write.CreateTextFormat(
                 w!("Segoe UI"),
@@ -170,6 +160,7 @@ impl Graphics {
                 chalk_cache: Default::default(),
                 pen_style: Default::default(),
                 icons: Default::default(),
+                pending_present: Default::default(),
                 swap_flags,
                 text,
                 brush,
@@ -253,11 +244,42 @@ impl Graphics {
     pub fn finish(&self) -> Result<()> {
         unsafe {
             self.context.EndDraw(None, None)?;
-            self.swap
-                .as_ref()
-                .unwrap()
-                .Present(1, DXGI_PRESENT(0))
-                .ok()?;
+            let flags = if self.frame.is_some() { DXGI_PRESENT_DO_NOT_WAIT } else { DXGI_PRESENT(0) };
+            let result = self.swap.as_ref().unwrap().Present(1, flags);
+            self.pending_present.set(result == DXGI_ERROR_WAS_STILL_DRAWING);
+            if !self.pending_present.get() {
+                result.ok()?;
+            }
+
+        }
+        Ok(())
+    }
+
+    // Preenche a cápsula inteira com um gradiente contínuo.
+    pub fn gradient_capsule(&self, bounds: D2D_RECT_F, radius: f32, vertical: bool,
+        start: D2D1_COLOR_F, end: D2D1_COLOR_F) -> windows::core::Result<()> {
+        unsafe {
+            let target: ID2D1RenderTarget = self.context.cast()?;
+            let stops = target.CreateGradientStopCollection(&[
+                D2D1_GRADIENT_STOP { position: 0., color: start },
+                D2D1_GRADIENT_STOP { position: 1., color: end },
+            ], D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP)?;
+            let xy = |x, y| windows_numerics::Vector2 { X: x, Y: y };
+            let props = if vertical {
+                D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                    startPoint: xy(bounds.left, bounds.top + radius),
+                    endPoint: xy(bounds.left, bounds.bottom - radius),
+                }
+            } else {
+                D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                    startPoint: xy(bounds.left + 7., bounds.top),
+                    endPoint: xy(bounds.right - 7., bounds.top),
+                }
+            };
+            let brush = target.CreateLinearGradientBrush(&props, None, &stops)?;
+            self.context.FillRoundedRectangle(&D2D1_ROUNDED_RECT {
+                rect: bounds, radiusX: radius, radiusY: radius,
+            }, &brush);
         }
         Ok(())
     }

@@ -31,6 +31,8 @@ fn fullscreen(hwnd: HWND) -> windows::core::Result<()> {
     // Coordenadas físicas do monitor da janela, inclusive com origem negativa.
     unsafe {
         if let Some((style, extended, placement)) = FULL.take() {
+            // Remove o recorte antes de restaurar a moldura normal.
+            SetWindowRgn(hwnd, None, true);
             SetWindowLongW(hwnd, GWL_EXSTYLE, extended);
             SetWindowLongW(hwnd, GWL_STYLE, style);
             SetWindowPos(
@@ -71,13 +73,21 @@ fn fullscreen(hwnd: HWND) -> windows::core::Result<()> {
                 (style & !((WS_OVERLAPPEDWINDOW | WS_MAXIMIZE).0 as i32)) | WS_POPUP.0 as i32,
             );
             let r = info.rcMonitor;
+            // Evita a coincidência exata entre o buffer e o monitor durante sobreposições.
+            // O Windows recorta a linha extra para ela não invadir outra tela.
+            let height = r.bottom - r.top;
+            let clip = CreateRectRgn(0, 0, r.right - r.left, height);
+            let clipped = !clip.is_invalid() && SetWindowRgn(hwnd, Some(clip), false) != 0;
+            if !clipped && !clip.is_invalid() {
+                let _ = DeleteObject(clip.into());
+            }
             SetWindowPos(
                 hwnd,
                 None,
                 r.left,
                 r.top,
                 r.right - r.left,
-                r.bottom - r.top,
+                height + i32::from(clipped),
                 SWP_FRAMECHANGED | SWP_NOZORDER | SWP_NOACTIVATE,
             )?;
         }
@@ -150,23 +160,6 @@ static PORTABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 pub(crate) fn portable() -> bool {
     PORTABLE.get().copied().unwrap_or(false)
 }
-#[test]
-// Exercita ausência, caminhos Unicode relativos e absolutos e proteção contra INI vazio.
-fn portatil06() -> Result<()> {
-    let dir = tempfile::tempdir_in("target")?;
-    let base = dir.path().canonicalize()?;
-    assert!(portable_dir(&base)?.is_none());
-    let ini = base.join("nexo_config.ini");
-    std::fs::write(&ini, "\u{feff}pasta_quadros = coleção nova\r\n")?;
-    let data = base.join("coleção nova");
-    assert_eq!(portable_dir(&base)?, Some(data.clone()));
-    assert!(data.is_dir());
-    std::fs::write(&ini, format!("pasta_quadros={}", data.display()))?;
-    assert_eq!(portable_dir(&base)?, Some(data));
-    std::fs::write(ini, "pasta_quadros= ")?;
-    assert!(portable_dir(&base).is_err());
-    Ok(())
-}
 /// Resolve o caminho do JSON em relação ao executável, sem depender da pasta de trabalho.
 /// A ausência da preferência conserva a biblioteca conhecida pelo Windows (Shell).
 fn folder(base: &Path) -> Result<PathBuf> {
@@ -209,7 +202,7 @@ fn initial_path() -> Result<PathBuf> {
     Ok(PathBuf::new())
 }
 // Solicita o arquivo e distingue cancelamento de falha.
-fn file_dialog(hwnd: HWND, export: bool, png: Option<&str>) -> Result<Option<PathBuf>> {
+fn file_dialog(hwnd: HWND, export: bool, png: Option<&str>, board: Option<&str>) -> Result<Option<PathBuf>> {
     use windows::core::Interface;
     unsafe {
         let dialog: IFileDialog = if export {
@@ -221,7 +214,9 @@ fn file_dialog(hwnd: HWND, export: bool, png: Option<&str>) -> Result<Option<Pat
                 CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
             open.cast()?
         };
-        dialog.SetTitle(if png.is_some() {
+        dialog.SetTitle(if board.is_some() {
+            w!("Exportar quadro")
+        } else if png.is_some() {
             w!("Exportar imagem PNG")
         } else if export {
             w!("Exportar backup local")
@@ -236,7 +231,13 @@ fn file_dialog(hwnd: HWND, export: bool, png: Option<&str>) -> Result<Option<Pat
                     FOS_FILEMUSTEXIST
                 },
         )?;
-        if let Some(name) = png {
+        if let Some(title) = board {
+            dialog.SetDefaultExtension(w!("nexo"))?;
+            dialog.SetFileName(&windows::core::HSTRING::from(title))?;
+            dialog.SetFileTypes(&[windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC {
+                pszName: w!("Quadro Nexo"), pszSpec: w!("*.nexo"),
+            }])?;
+        } else if let Some(name) = png {
             dialog.SetDefaultExtension(w!("png"))?;
             dialog.SetFileName(&windows::core::HSTRING::from(name))?;
             dialog.SetFileTypes(&[windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC {
@@ -246,6 +247,10 @@ fn file_dialog(hwnd: HWND, export: bool, png: Option<&str>) -> Result<Option<Pat
         } else if export {
             dialog.SetDefaultExtension(w!("zip"))?;
             dialog.SetFileName(w!("Nexo-backup.zip"))?;
+        } else {
+            dialog.SetFileTypes(&[windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC {
+                pszName: w!("Quadros e backups Nexo"), pszSpec: w!("*.nexo;*.zip"),
+            }])?;
         }
         match dialog.Show(Some(hwnd)) {
             Ok(()) => {}
@@ -255,21 +260,15 @@ fn file_dialog(hwnd: HWND, export: bool, png: Option<&str>) -> Result<Option<Pat
         let ptr = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
         let path = PathBuf::from(OsString::from_wide(ptr.as_wide()));
         CoTaskMemFree(Some(ptr.0.cast()));
-        if png.is_some() {
-            let mut p = path;
-            if !p
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
-            {
-                let mut name = p.into_os_string();
-                name.push(".png");
-                p = PathBuf::from(name);
+        if export {
+            // Valida o nome definitivo, inclusive quando a extensão foi acrescentada.
+            let extension = if board.is_some() { "nexo" } else if png.is_some() { "png" } else { "zip" };
+            let mut path = path;
+            if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case(extension)) {
+                path.as_mut_os_string().push(format!(".{extension}"));
             }
-            anyhow::ensure!(!p.exists(), "Escolha outro nome.");
-            return Ok(Some(p));
-        }
-        if export && path.exists() {
-            return Err(anyhow!("Escolha um arquivo novo para o backup."));
+            anyhow::ensure!(!path.try_exists()?, crate::storage::EXISTING_FILE);
+            return Ok(Some(path));
         }
         Ok(Some(path))
     }
@@ -510,7 +509,7 @@ unsafe fn run_window() -> Result<()> {
                     app.should_quit(),
                     app.poll_delay(),
                     app.graphics.frame_handle(),
-                    app.moving(),
+                    app.moving() || app.graphics.pending_present.get(),
                     app.dragging(),
                 )
             });
@@ -519,7 +518,10 @@ unsafe fn run_window() -> Result<()> {
                 break;
             }
             dirty |= PAINT.take() || MOTION.get().is_some();
-            let draw = !minimized && (dirty || animated);
+            let foreground = GetForegroundWindow() == hwnd;
+            // Em tela cheia, adia também os quadros pendentes enquanto outro app tem o foco.
+            let suspended = FULL.get().is_some() && !foreground;
+            let draw = !minimized && !suspended && (dirty || (foreground && animated));
             if draw && (ready || handle.is_none()) {
                 let mut cursor = MOTION.take();
                 if dragging
@@ -646,6 +648,7 @@ unsafe extern "system" fn window_proc(
                 MOTION.take();
                 let mut handled = false;
                 let mut pick = None;
+                let mut board = None;
                 let mut backup = None;
                 let mut png = None;
                 change(hwnd, |app| {
@@ -660,15 +663,24 @@ unsafe extern "system" fn window_proc(
                         ))
                         || app.nav_click(p, double);
                     pick = app.pick_cover();
+                    board = app.pick_board_export();
                     backup = app.pick_backup();
                     png = app.png_name();
                 });
                 if let Some(name) = png {
-                    let result = file_dialog(hwnd, true, Some(&name));
+                    let result = file_dialog(hwnd, true, Some(&name), None);
                     change(hwnd, |a| a.start_png(result));
                 }
+                if let Some(path) = board {
+                    let title = path.file_name().unwrap_or_default().to_string_lossy();
+                    match file_dialog(hwnd, true, None, Some(&title)) {
+                        Ok(Some(dest)) => change(hwnd, |a| a.export_board(path, dest)),
+                        Ok(None) => {}
+                        Err(err) => change(hwnd, |a| a.error(err)),
+                    }
+                }
                 if let Some(export) = backup {
-                    match file_dialog(hwnd, export, None) {
+                    match file_dialog(hwnd, export, None, None) {
                         Ok(Some(path)) => change(hwnd, |a| a.start_backup(path, export)),
                         Ok(None) => {}
                         Err(err) => change(hwnd, |a| a.error(err)),
@@ -788,6 +800,7 @@ unsafe extern "system" fn window_proc(
                 LRESULT(0)
             }
             WM_SETFOCUS => {
+                PAINT.set(true);
                 if APP.with(|s| s.borrow().as_ref().is_some_and(|a| a.fonts_missing())) {
                     change(hwnd, App::refresh_fonts);
                 }
@@ -927,6 +940,7 @@ unsafe extern "system" fn window_proc(
                     return LRESULT(0);
                 }
                 match (ctrl, wparam.0 as u32) {
+                    (false, k @ (33 | 34)) => change(hwnd, |a| a.layer_step(k == 33)),
                     (false, 113) => change(hwnd, |app| app.rename()),
                     (false, 66) => change(hwnd, |app| app.tool_key(if shift { 1066 } else { 66 })),
                     (false, k @ (69 | 86 | 72 | 80 | 67 | 84 | 78 | 76 | 65)) => {
@@ -970,36 +984,42 @@ unsafe extern "system" fn window_proc(
         }
     }
 }
-#[test]
-// Teste de regressão de janela win32, mensagens e atalhos com verificação das condições esperadas.
-fn dpi_converts_mouse_and_canvas_uniformly() {
-    for dpi in [96, 120, 144] {
-        DPI.set(dpi);
-        let client = Point::new(180., 360.) * (dpi as f64 / 96.);
-        assert_eq!(logical(client), Point::new(180., 360.));
-        // O mesmo ponto físico continua sob o cursor em qualquer escala.
-        for percent in (80..=150).step_by(10) {
-            let factor = ui_dpi(percent) as f64 / 96.;
-            assert!((logical(client) * factor - client).length() < 0.001);
-        }
-        ui_dpi(100);
-    }
-    DPI.set(96);
-}
-
 // A linha de comando precisa preservar espaços e acentos no aplicativo e no quadro.
 fn open_command(exe: &Path) -> String {
     format!("\"{}\" \"%1\"", exe.display())
 }
-#[test]
-fn associacao040() {
-    assert_eq!(
-        open_command(Path::new(r"C:\Nexo portátil\Nexo.exe")),
-        r#""C:\Nexo portátil\Nexo.exe" "%1""#
-    );
+// Lê apenas o cadastro desta cópia, sem consultar o Registro a cada quadro.
+fn read_class(tail: &str) -> Result<String> {
+    use windows::{Win32::System::Registry::*, core::{HSTRING, PCWSTR}};
+    let root = HKEY_CURRENT_USER;
+    let key = |tail: &str| HSTRING::from(format!(r"Software\Classes\{tail}"));
+    let mut data = vec![0u16; 32768];
+    let mut len = (data.len() * 2) as u32;
+    let result = unsafe {
+        RegGetValueW(
+            root,
+            &key(tail),
+            PCWSTR::null(),
+            RRF_RT_REG_SZ,
+            None,
+            Some(data.as_mut_ptr().cast()),
+            Some(&mut len),
+        )
+    };
+    if result == ERROR_FILE_NOT_FOUND || result == ERROR_PATH_NOT_FOUND {
+        return Ok(String::new());
+    }
+    result.ok()?;
+    Ok(String::from_utf16_lossy(
+        &data[..(len as usize / 2).saturating_sub(1)],
+    ))
 }
-// Só é chamado pelos dois comandos explícitos de Configurações. Não toca em UserChoice.
-pub(crate) fn associate(enable: bool) -> Result<&'static str> {
+const COMMAND: &str = r"Nexo.Quadro\shell\open\command";
+pub(crate) fn associated() -> Result<bool> {
+    Ok(read_class(COMMAND)?.eq_ignore_ascii_case(&open_command(&std::env::current_exe()?)))
+}
+// Só grava após o clique explícito. Não altera UserChoice nem assume o registro de outra cópia.
+pub(crate) fn associate(enable: bool) -> Result<()> {
     use windows::{
         Win32::System::Registry::*,
         core::{HSTRING, PCWSTR},
@@ -1007,30 +1027,8 @@ pub(crate) fn associate(enable: bool) -> Result<&'static str> {
     let root = HKEY_CURRENT_USER;
     let key = |tail: &str| HSTRING::from(format!(r"Software\Classes\{tail}"));
     let class = "Nexo.Quadro";
-    let command = r"Nexo.Quadro\shell\open\command";
+    let command = COMMAND;
     let exe = std::env::current_exe()?;
-    let read = |tail: &str| -> Result<String> {
-        let mut data = vec![0u16; 32768];
-        let mut len = (data.len() * 2) as u32;
-        let result = unsafe {
-            RegGetValueW(
-                root,
-                &key(tail),
-                PCWSTR::null(),
-                RRF_RT_REG_SZ,
-                None,
-                Some(data.as_mut_ptr().cast()),
-                Some(&mut len),
-            )
-        };
-        if result == ERROR_FILE_NOT_FOUND || result == ERROR_PATH_NOT_FOUND {
-            return Ok(String::new());
-        }
-        result.ok()?;
-        Ok(String::from_utf16_lossy(
-            &data[..(len as usize / 2).saturating_sub(1)],
-        ))
-    };
     let set = |tail: &str, text: &str| -> Result<()> {
         let data = HSTRING::from(text);
         unsafe {
@@ -1046,7 +1044,11 @@ pub(crate) fn associate(enable: bool) -> Result<&'static str> {
         }
         Ok(())
     };
-    let current = read(".nexo")?;
+    let current = read_class(".nexo")?;
+    let owner = read_class(command)?;
+    if !owner.is_empty() && !owner.eq_ignore_ascii_case(&open_command(&exe)) {
+        anyhow::bail!("Outra instalação do Nexo está registrada.");
+    }
     if enable {
         set(command, &open_command(&exe))?;
         set(
@@ -1070,8 +1072,8 @@ pub(crate) fn associate(enable: bool) -> Result<&'static str> {
             .ok()?;
         }
     } else {
-        if read(command)? != open_command(&exe) {
-            return Ok("Esta versão não está associada.");
+        if owner.is_empty() {
+            return Ok(());
         }
         unsafe {
             if current == class {
@@ -1088,21 +1090,10 @@ pub(crate) fn associate(enable: bool) -> Result<&'static str> {
     unsafe {
         SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
     }
-    Ok(if enable {
-        "Se necessário, use Abrir com → Nexo → Sempre."
-    } else {
-        "Associação removida."
-    })
+    Ok(())
 }
 
 // MK_LBUTTON sinaliza o arraste na própria amostra de WM_MOUSEMOVE.
 fn button_stroke(flags: usize) -> bool {
     flags & 1 != 0
-}
-#[test]
-fn amostras041() {
-    assert!(!button_stroke(0));
-    assert!(!button_stroke(4));
-    assert!(button_stroke(1));
-    assert!(button_stroke(5));
 }

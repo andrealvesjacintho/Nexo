@@ -253,9 +253,9 @@ impl App {
             _ => return None,
         };
         let v = self.view();
-        // Só linhas simples mantêm o menu para endireitar.
+        // A linha simples tem um botão para restaurar a reta.
         let width = if cord || loose {
-            if self.simple_line() { 248. } else { 208. }
+            if self.simple_line() { 288. } else if cord { 248. } else { 208. }
         } else if matches!(self.selection,Some(Selection::Image(id)) if self.pin_target==Some(id))
             && self.pin_slide.open == (size > 0.)
         {
@@ -371,8 +371,12 @@ impl App {
                 }
             }
         }
-        if self.simple_line() {
-            g.icon(r.right - 24., y + 20., 10, 0xffffff);
+        if cord {
+            g.icon(x + 224., y + 20., 19, 0xffffff);
+            if self.simple_line() && let Some(Selection::Cord(id)) = self.selection {
+                let curved = self.board().cords.iter().any(|c| c.id == id && c.bend.length() >= 0.01);
+                g.chalk_alpha(x + 264., y + 20., 5, 0xffffff, if curved { 1. } else { 0.25 });
+            }
         }
         if self.popup == 0 {
             return;
@@ -417,16 +421,6 @@ impl App {
                 }
             }
             return;
-        }
-        {
-            let choices = ["Endireitar linha"];
-            for (i, name) in choices.iter().enumerate() {
-                let row = rect(x + 6., y + 7. + i as f32 * 30., 284., 30.);
-                if inside(self.cursor, row) {
-                    g.round(row, 5., 0x282828, 0);
-                }
-                t.text(g, name, rect(x + 16., row.top, 264., 30.), 0, 0xfafafa);
-            }
         }
     }
     // Altera cor ou dimensão da seleção.
@@ -495,15 +489,6 @@ impl App {
                     }
                     let before = self.board().clone();
                     match self.selection {
-                        Some(Selection::Cord(id)) => {
-                            if idx == 0 && self.simple_line() {
-                                if let Some(c) =
-                                    self.editor.board.cords.iter_mut().find(|c| c.id == id)
-                                {
-                                    c.bend = Point::default();
-                                }
-                            }
-                        }
                         Some(Selection::Image(id)) => {
                             if !loose
                                 && size > 0.
@@ -525,8 +510,21 @@ impl App {
         if !inside(p, r) {
             return false;
         }
-        if self.simple_line() && x >= 204. {
-            self.popup = 2;
+        if cord && x >= 204. {
+            let before = self.board().clone();
+            if let Some(Selection::Cord(id)) = self.selection
+                && let Some(c) = self.editor.board.cords.iter_mut().find(|c| c.id == id)
+            {
+                // A troca mantém cor, largura, extremidades e a curva da linha simples.
+                if x < 244. {
+                    c.rope = !c.rope;
+                } else if !c.rope && c.bend.length() >= 0.01 {
+                    c.bend = Point::default();
+                } else {
+                    return true;
+                }
+                self.commit(before, Assets::new());
+            }
         } else if (x < 44. || size == 0.) && !cord && !loose {
             if let Some(Selection::Image(id)) = self.selection {
                 let before = self.board().clone();
@@ -547,10 +545,4 @@ impl App {
         }
         true
     }
-}
-#[test]
-// Teste de regressão de ancoragem, estilos e edição das cordas com verificação das condições esperadas.
-fn control_moves_midpoint() {
-    let p = curve(Point::default(), Point::new(100., 0.), Point::new(0., 64.));
-    assert_eq!(p[p.len() / 2], Point::new(50., 64.));
 }

@@ -16,6 +16,12 @@ pub(super) fn padding(t: &RichText) -> f32 {
 pub(super) fn left(t: &RichText) -> f32 {
     if t.note == 3 { 40. } else { padding(t) }
 }
+// A pauta e o DirectWrite usam a mesma métrica, mesmo com fontes ampliadas.
+pub(super) fn ruling(t: &RichText) -> (f32, f32) {
+    let em = t.runs.iter().map(|s| s.style.size).max().unwrap_or(22) as f32;
+    let step = (em * 1.36).max(8.).round();
+    (step, (step * 0.8).round())
+}
 struct Cached {
     source: Arc<RichText>,
     width: f32,
@@ -35,12 +41,6 @@ fn rgba(ink: Ink) -> Common::D2D1_COLOR_F {
     c
 }
 impl Typeset {
-    #[cfg(test)]
-    // Oculta uma família no teste sem desinstalá-la.
-    pub fn simulate_missing(&mut self, name: &str) {
-        self.names.remove(&name.to_lowercase());
-        self.clear();
-    }
     // Inicializa o tipo com os parâmetros de origem.
     pub fn new() -> Result<Self> {
         unsafe {
@@ -182,8 +182,9 @@ impl Typeset {
             let l = self
                 .factory
                 .CreateTextLayout(&units, &self.format, width, 10_000_000.)?;
-            if r.note == 3 && r.runs.iter().all(|s| s.style.size <= 24) {
-                l.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, 30., 24.)?;
+            if r.note == 3 {
+                let (step, base) = ruling(r);
+                l.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, step, base)?;
             }
             if r.auto_size == 1 {
                 l.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
@@ -303,21 +304,23 @@ impl App {
     }
     // Recorta e desenha texto, seleção e cursor na caixa.
     pub(super) fn draw_text_box(&self, i: &Image, r: BoxF) {
+        self.draw_caption(i, r, (self.camera.zoom / self.ui_scale) as f32, self.screen_frame(i), false);
+    }
+
+    // Miniatura e editor compartilham métricas, estilos e quebras de linha.
+    pub(super) fn draw_caption(&self, i: &Image, r: BoxF, z: f32, frame: Frame, mini: bool) {
         let Some(text) = &i.text else { return };
         let g = &self.graphics;
+        let Some(l) = self.typeset.layout(g, i) else { return };
+        let pad = padding(text);
+        let edit = self.writing.as_ref().filter(|w| !mini && w.id == i.id);
+        let max = if edit.is_some() { limit(&l, i) } else { 0. };
+        let scroll = edit.map_or(0., |w| w.scroll.min(max));
         if text.note != 0 {
-            self.draw_note_paper(text, r, self.screen_frame(i));
+            self.draw_note_paper(text, r, frame, z, scroll);
         } else if text.background.alpha > 0. {
             g.fill(r, rgba(text.background));
         }
-        let Some(l) = self.typeset.layout(g, i) else {
-            return;
-        };
-        let pad = padding(text);
-        let z = (self.camera.zoom / self.ui_scale) as f32;
-        let edit = self.writing.as_ref().filter(|w| w.id == i.id);
-        let max = if edit.is_some() { limit(&l, i) } else { 0. };
-        let scroll = edit.map_or(0., |w| w.scroll.min(max));
         let w = i.size.x as f32;
         let h = i.size.y as f32;
         unsafe {

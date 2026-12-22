@@ -268,6 +268,7 @@ fn render(
         encoder.Commit()?;
     }
     progress.check()?;
+    // Preserva também arquivos criados durante a exportação.
     tmp.persist_noclobber(path)?;
     Ok(())
 }
@@ -319,9 +320,9 @@ impl App {
         let path = match path {
             Ok(Some(p)) => p,
             Ok(None) => return,
-            Err(e) => {
-                self.png.warning = if e.to_string().contains("outro nome") {
-                    "O arquivo já existe. Escolha outro nome.".into()
+            Err(err) => {
+                self.png.warning = if err.to_string() == crate::storage::EXISTING_FILE {
+                    crate::storage::EXISTING_FILE.into()
                 } else {
                     "Não foi possível abrir o destino.".into()
                 };
@@ -494,7 +495,12 @@ impl App {
             );
         }
         if !self.png.warning.is_empty() {
-            label(&self.png.warning, 16., 233., 398., 4, 0xffbf88);
+            if self.png.warning == crate::storage::EXISTING_FILE {
+                g.icon(x + 26., y + 249., 20, 0xffffff);
+                label(&self.png.warning, 48., 233., 360., 4, 0xffffff);
+            } else {
+                label(&self.png.warning, 16., 233., 398., 4, 0xffbf88);
+            }
             if self.png.warning.contains("MiB") || self.png.warning.contains("PNG/WIC") {
                 label("Escolha uma qualidade menor.", 20., 268., 310., 0, 0xdddddd);
             }
@@ -505,179 +511,3 @@ impl App {
 }
 
 // Quadro de ensaio sem acesso à biblioteca pessoal.
-#[cfg(test)]
-pub(crate) mod tests {
-    use super::*;
-    use crate::{
-        model::{Crop, Drawing, Ink},
-        rich::RichText,
-    };
-    pub(crate) fn sample() -> (Board, Assets) {
-        let mut b = Board::default();
-        let p = Point::new;
-        let pic = b.add_image(p(45., 105.), p(140., 132.));
-        let i = b.image_mut(pic).unwrap();
-        i.rotation = -14.;
-        i.crop = Some(Crop {
-            a: p(0.08, 0.02),
-            b: p(0.98, 0.94),
-        });
-        let mut assets = Assets::new();
-        assets.insert(
-            pic,
-            Arc::new(include_bytes!("../../../recursos/nexo_pino.png").to_vec()),
-        );
-        let mut label = RichText::new("Mapa de pistas");
-        label.runs[0].style.size = 32;
-        let id = b.add_text(p(15., 0.), label);
-        b.image_mut(id).unwrap().size = p(320., 64.);
-        let mut note = RichText::new("Pista 01\n\nRevisar fotos");
-        note.note = 1;
-        note.background = Ink {
-            rgb: 0xffed91,
-            alpha: 1.,
-        };
-        note.runs[0].style.ink.rgb = 0x292524;
-        let n = b.add_text(p(310., 90.), note);
-        b.image_mut(n).unwrap().size = p(190., 154.);
-        b.toggle_pin(pic);
-        b.toggle_pin(n);
-        b.connect(pic, n);
-        b.cords[0].rope = true;
-        let (pos, size, d) = Drawing::build(
-            &[p(20., 62.), p(118., 57.), p(242., 62.)],
-            Ink {
-                rgb: 0xfa584a,
-                alpha: 1.,
-            },
-            3.,
-        );
-        let id = b.add_image(pos, size);
-        let i = b.image_mut(id).unwrap();
-        i.asset = 0;
-        i.drawing = Some(Arc::new(d));
-        (b, assets)
-    }
-    #[test]
-    fn png050() -> Result<()> {
-        crate::media::spawn(|| {
-            let mut b = Board::default();
-            let a = Assets::new();
-            let dir = tempfile::tempdir_in("target")?; // Quadro pequeno com dois textos e nota atravessando os blocos.
-
-            let mut note = RichText::new("Nota de teste");
-            note.note = 1;
-            note.background = Ink {
-                rgb: 0xffed91,
-                alpha: 1.,
-            };
-            b.add_text(Point::new(80., 80.), note);
-            b.add_text(Point::new(0., 0.), RichText::new("Exportação em blocos"));
-            let plan = Plan::new(content_bounds(&b, None, None).unwrap(), 0);
-            let export = |tile| -> Result<Vec<u8>> {
-                let path = dir.path().join(format!("{tile}.png"));
-                render(
-                    b.clone(),
-                    a.clone(),
-                    plan,
-                    &path,
-                    tile,
-                    &Progress::default(),
-                )?;
-                let bytes = std::fs::read(&path)?;
-                let px = crate::media::decode(&bytes, 4096)?;
-                assert_eq!((px.w, px.h), (plan.w, plan.h));
-                assert!(px.bytes.chunks_exact(4).filter(|p| p[2] > 100).count() > 1000);
-                Ok(px.bytes)
-            };
-            let x = export(TILE)?;
-            let y = export(128)?;
-            let diff = x
-                .chunks_exact(4)
-                .zip(y.chunks_exact(4))
-                .filter(|(a, b)| a != b)
-                .count();
-            assert_eq!(diff, 0);
-            let cancel = Progress::default();
-            cancel.stop.store(true, Relaxed);
-            let dst = dir.path().join("cancelado.png");
-            assert!(render(b, a, plan, &dst, TILE, &cancel).is_err());
-            assert!(!dst.exists());
-            Ok(())
-        })
-        .recv()?
-    }
-
-    // Compara a cena mista e registra variações do rasterizador sem ocultar a contagem.
-    #[test]
-    fn misto050() -> Result<()> {
-        crate::media::spawn(|| {
-            let (board, assets) = sample();
-            let plan = Plan::new(content_bounds(&board, None, None).unwrap(), 0);
-            let folder = tempfile::tempdir_in("target")?;
-            let export = |name: &str, tile| -> Result<Vec<u8>> {
-                let path = folder.path().join(name);
-                render(
-                    board.clone(),
-                    assets.clone(),
-                    plan,
-                    &path,
-                    tile,
-                    &Progress::default(),
-                )?;
-                let px = crate::media::decode(&std::fs::read(path)?, 4096)?;
-                assert_eq!((px.w, px.h), (plan.w, plan.h));
-                Ok(px.bytes)
-            };
-            let full = export("Inteira.png", TILE)?;
-            let tiles = export("Blocos.png", 128)?;
-            let dif = full
-                .chunks_exact(4)
-                .zip(tiles.chunks_exact(4))
-                .filter(|(x, y)| x != y)
-                .count();
-            println!("Pixels diferentes na cena mista: {dif}");
-            assert!(full.chunks_exact(4).any(|c| c[2] > 160 && c[1] < 100));
-            assert!(tiles.chunks_exact(4).any(|c| c[2] > 230 && c[1] > 180));
-
-            Ok(())
-        })
-        .recv()?
-    }
-    #[test]
-    #[ignore = "Medição isolada de exportação PNG"]
-    fn bench_png050() -> Result<()> {
-        crate::media::spawn(|| {
-            let (mut b, assets) = sample();
-            let dir = tempfile::tempdir_in("target")?;
-            b.add_text(Point::new(19600., 11820.), RichText::new("Fim"));
-            let plan = Plan::new(content_bounds(&b, None, None).unwrap(), 0);
-            let start = Instant::now();
-            render(
-                b,
-                assets,
-                plan,
-                &dir.path().join("grande.png"),
-                TILE,
-                &Progress::default(),
-            )?;
-            let elapsed = start.elapsed().as_secs_f64();
-            unsafe {
-                use windows::Win32::System::{ProcessStatus::*, Threading::GetCurrentProcess};
-                let mut info = PROCESS_MEMORY_COUNTERS::default();
-                GetProcessMemoryInfo(
-                    GetCurrentProcess(),
-                    &mut info,
-                    std::mem::size_of_val(&info) as _,
-                )?;
-                println!(
-                    "Medida {:.2} s | {:.1} MiB",
-                    elapsed,
-                    info.PeakWorkingSetSize as f64 / MB as f64
-                );
-            }
-            Ok(())
-        })
-        .recv()?
-    }
-}

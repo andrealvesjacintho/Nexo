@@ -83,20 +83,24 @@ impl App {
         }
     }
     // Desenha a superfície da nota antes do texto, com sombra e textura opcionais.
-    pub(super) fn draw_note_paper(&self, t: &RichText, r: BoxF, frame: Frame) {
+    pub(super) fn draw_note_paper(&self, t: &RichText, r: BoxF, frame: Frame, z: f32, scroll: f32) {
         let g = &self.graphics;
         let mut c = rgb(t.background.rgb);
         c.a = t.background.alpha;
-        let z = (self.camera.zoom / self.ui_scale) as f32;
         if t.note == 3 {
             let w = r.right - r.left;
             let h = r.bottom - r.top;
+            let (pitch, baseline) = typeset::ruling(t);
+            let step = pitch * z;
+            let half = self.view() / 2.;
+            let center = frame.unproject(half).y as f32;
+            let extent = (half.x * frame.sin.abs() + half.y * frame.cos.abs()) as f32;
+            let inset = (14. * z).min(w * 0.35);
             // A sombra fica recuada em relação aos furos.
             for n in 1..=8 {
                 let d = n as f32 * z;
                 // A luz continua vindo de cima mesmo quando a folha gira.
                 let delta = frame.undo(Point::new(0.05, 0.85)) * d as f64;
-                let inset = w * 0.065;
                 g.fill(
                     rect(
                         r.left + inset - d * 0.5 + delta.x as f32,
@@ -113,14 +117,39 @@ impl App {
                 let old = *cache.keys().next().unwrap();
                 cache.remove(&old);
             }
-            if let Some(p) = cache.get(&key) {
-                g.bitmap(p, r, c.a);
-            } else if let Ok(p) = g.upload(&paper(key.1)) {
-                g.bitmap(&p, r, c.a);
+            if !cache.contains_key(&key) && let Ok(p) = g.upload(&paper(key.1)) {
                 cache.insert(key, p);
             }
-            if t.note == 3 {
-                let mut y = r.top + 38. * z;
+            if let Some(p) = cache.get(&key) {
+                use windows::{core::Interface, Win32::Graphics::Direct2D::*};
+                let tile = inset * 16.;
+                if tile <= 0. { return; }
+                unsafe {
+                    if let Ok(source) = p.cast::<ID2D1Bitmap>() {
+                        let props = D2D1_BITMAP_BRUSH_PROPERTIES1 {
+                            extendModeX: D2D1_EXTEND_MODE_CLAMP,
+                            extendModeY: D2D1_EXTEND_MODE_WRAP,
+                            interpolationMode: D2D1_INTERPOLATION_MODE_LINEAR,
+                        };
+                        if let Ok(brush) = g.context.CreateBitmapBrush(&source, Some(&props), None) {
+                            brush.SetOpacity(c.a);
+                            for (left, width, sx, sw) in [(r.left, inset, 0., 30.),
+                                (r.left + inset, w - inset, 30., 354.)] {
+                                if width <= 0. { continue; }
+                                let scale = width / sw;
+                                brush.SetTransform(&windows_numerics::Matrix3x2 {
+                                    M11: scale, M22: tile / 480.,
+                                    M31: left - sx * scale, M32: r.top,
+                                    ..Default::default()
+                                });
+                                g.context.FillRectangle(&rect(left, r.top, width, h), &brush);
+                            }
+                        }
+                    }
+                }
+            }
+            {
+                let mut y = r.top + (typeset::padding(t) + baseline + pitch / 15. - scroll) * z;
                 let x = r.left + 34. * z;
                 if x < r.right {
                     g.line(
@@ -130,15 +159,10 @@ impl App {
                         z,
                     );
                 }
-                let step = 30. * z;
-                // Limita a pauta pela projeção da janela no eixo vertical do papel.
-                let half = self.view() / 2.;
-                let center = frame.unproject(half).y as f32;
-                let extent = (half.x * frame.sin.abs() + half.y * frame.cos.abs()) as f32;
-                y += (((center - extent - y) / step).ceil().max(0.)) * step;
+                y += (((center - extent).max(r.top) - y) / step).ceil().max(0.) * step;
                 while y < r.bottom.min(center + extent) {
                     g.line(
-                        Point::new((r.left + w * 0.065) as _, y as _),
+                        Point::new((r.left + inset) as _, y as _),
                         Point::new(r.right as _, y as _),
                         color(0.18, 0.56, 0.88, 0.45 * c.a),
                         z,
@@ -212,12 +236,13 @@ impl App {
         }
         if p.x < x as f64 + 48. {
             self.change_note(|t| {
-                t.note = if t.note == 1 { 3 } else { 1 };
-                if t.note == 3 {
-                    t.background.rgb = 0xffffff;
-                } else if t.note == 1 && t.background.rgb == 0xffffff {
-                    t.background.rgb = PALETTE[0];
-                }
+                let paper = t.note == 1;
+                let old = t.other_background.replace(t.background);
+                t.note = if paper { 3 } else { 1 };
+                t.background = old.unwrap_or(Ink {
+                    rgb: if paper { 0xffffff } else { PALETTE[0] },
+                    alpha: 1.,
+                });
             });
         } else {
             self.open_picker(r, ink, picker::Target::Note);

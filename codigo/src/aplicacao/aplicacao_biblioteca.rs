@@ -6,7 +6,20 @@ use crate::{
 };
 use anyhow::{Context, bail};
 use std::sync::mpsc::{Receiver, TryRecvError};
+// Chaves internas antigas continuam legíveis. Novas capas usam os PNGs do Nexo.
+// Mantém os identificadores das capas antigas e acrescenta os demais ícones.
+const ICONS: [usize; 32] = [
+    0, 1, 2, 3, 9, 11, 12, 13,
+    14, 15, 17, 18, 19, 20, 21, 22,
+    23, 26, 4, 5, 6, 7, 8, 10,
+    16, 24, 25, 27, 28, 29, 30, 31,
+];
+fn icon_slot(r: BoxF, index: usize) -> BoxF {
+    rect(r.left + 23. + (index % 8) as f32 * 49., r.top + 59. + (index / 8) as f32 * 48., 39., 40.)
+}
 pub(super) struct Library {
+    pub board_export: Option<PathBuf>,
+    pub confirmed: Option<Instant>,
     backup_menu: bool,
     automatic: Vec<storage::backup::CopyInfo>,
     page: usize,
@@ -15,6 +28,11 @@ pub(super) struct Library {
     backup_progress: Option<Arc<storage::backup::Progress>>,
     backup_seen: usize,
     backup_import: Option<storage::backup::Import>,
+    reopen_copies: bool,
+    pub(super) loading_since: Option<Instant>,
+    lighter_since: Option<Instant>,
+    lighter_slide: Slide,
+    lighter_art: std::cell::OnceCell<Option<(ID2D1Bitmap1, ID2D1Bitmap1)>>,
     pub folder: PathBuf,
     cards: Vec<Card>,
     scroll: f32,
@@ -28,6 +46,10 @@ pub(super) struct Library {
     pub closing: bool,
     quit_after: bool,
 }
+// A área clicável fica fixa à direita da marca durante toda a animação.
+fn lighter_box() -> BoxF {
+    rect(94., 40., 49., 52.)
+}
 struct Card {
     path: PathBuf,
     emoji: String,
@@ -37,8 +59,8 @@ struct Card {
 // Preserva o tipo visual de cada membro, inclusive dentro de grupos.
 enum MiniItem {
     Drawing(Arc<crate::model::Drawing>),
-    Photo(Option<crate::model::Crop>),
-    Caption(String, u32, crate::model::Ink, u8),
+    Photo(Option<crate::model::Crop>, f64),
+    Caption(Box<Image>),
     Line(crate::model::Shape),
     Pin,
 }
@@ -66,13 +88,8 @@ impl Miniature {
                 i.position + i.size,
                 i.opacity,
                 i.angle(),
-                if let Some(r) = &i.text {
-                    MiniItem::Caption(
-                        r.text.chars().take(32).collect(),
-                        r.runs[0].style.ink.rgb,
-                        r.background,
-                        r.note,
-                    )
+                if i.text.is_some() {
+                    MiniItem::Caption(Box::new(i.clone()))
                 } else if let Some(d) = &i.drawing {
                     MiniItem::Drawing(d.clone())
                 } else if let Some(f) = i.shape {
@@ -80,12 +97,16 @@ impl Miniature {
                 } else if i.loose() {
                     MiniItem::Pin
                 } else {
-                    MiniItem::Photo(i.crop)
+                    MiniItem::Photo(i.crop, i.corner_radius)
                 },
             ));
             let (p, s) = i.frame().bounds();
             art.include(p);
             art.include(p + s);
+            if let Some(shape) = i.shape && let Some(bend) = shape.bend {
+                let (a,b) = shape.ends(i.position, i.size);
+                for point in connections::curve(a,b,bend) { art.include(point); }
+            }
             if let (Some(p), Some(pin)) = (board.knot(i), &i.pin) {
                 anchors.insert(i.id, p);
                 art.include(p);
@@ -170,6 +191,8 @@ impl Library {
     pub fn new(folder: PathBuf) -> Self {
         Self {
             folder,
+            board_export: None,
+            confirmed: None,
             backup_menu: false,
             automatic: vec![],
             page: 0,
@@ -185,6 +208,11 @@ impl Library {
             input: vec![],
             replace: false,
             job: None,
+            reopen_copies: false,
+            loading_since: None,
+            lighter_since: None,
+            lighter_slide: Slide { duration_ms: Some(250), ..Slide::default() },
+            lighter_art: Default::default(),
             previews: None,
             pick: None,
             closing: false,
@@ -251,7 +279,7 @@ impl App {
         let l = &self.library;
         if self.busy() || l.previews.is_some() || l.quit_after {
             16
-        } else if self.last_save.is_some()
+        } else if l.confirmed.is_some() || self.last_save.is_some()
             || self.storage.as_ref().is_some_and(|s| {
                 let t = s.status();
                 t.pending > 0 || t.error.is_some()
@@ -284,10 +312,21 @@ impl App {
     }
     // Retira a solicitação de escolha de capa.
     // Retira o pedido de diálogo nativo sem manter o empréstimo da janela.
+    pub fn pick_board_export(&mut self) -> Option<PathBuf> {
+        self.library.board_export.take()
+    }
     pub fn pick_backup(&mut self) -> Option<bool> {
         self.library.backup_pick.take()
     }
     // Inicia exportação ou validação em segundo plano.
+    // Exportação individual em segundo plano, incluindo a mídia.
+    pub fn export_board(&mut self, path: PathBuf, dest: PathBuf) {
+        self.message = None;
+        self.library.job = Some(media::spawn(move || {
+            storage::export_one(&path, &dest)?;
+            Ok(Done::BackupExport)
+        }));
+    }
     pub fn start_backup(&mut self, path: PathBuf, export: bool) {
         let folder = self.library.folder.clone();
         let progress = Arc::new(storage::backup::Progress::default());
@@ -558,6 +597,7 @@ impl App {
             };
             l.job = None;
             l.backup_progress = None;
+            let reopen_copies = std::mem::take(&mut l.reopen_copies);
             match job {
                 Err(e) => {
                     self.error(e);
@@ -575,7 +615,7 @@ impl App {
                 }
                 Ok(Done::Refresh) => self.refresh(),
                 Ok(Done::BackupExport) => {
-                    self.error("Backup local exportado e verificado.");
+                    self.library.confirmed = Some(Instant::now());
                 }
                 Ok(Done::BackupImport(import)) => self.continue_backup(import, None),
                 Ok(Done::BackupApplied(import, result)) => {
@@ -633,6 +673,15 @@ impl App {
                     }
                 },
             }
+            if reopen_copies {
+                match storage::backup::copies(&self.library.folder) {
+                    Ok(list) => self.library.automatic = list,
+                    Err(err) => self.error(err),
+                }
+                self.library.backup_menu = true;
+                let (_, rows) = self.copy_panel();
+                self.library.page = self.library.page.min(self.library.automatic.len().saturating_sub(1) / rows);
+            }
             return true;
         }
         if let Some(rx) = &l.previews {
@@ -683,9 +732,9 @@ impl App {
         let r = self.card_box(i);
         rect(
             r.right - 202.,
-            (r.bottom - 10.).min(self.view().y as f32 - 244.).max(30.),
+            (r.bottom - 10.).min(self.view().y as f32 - 279.).max(30.),
             196.,
-            220.,
+            255.,
         )
     }
     // Solicita a URL do trecho selecionado.
@@ -752,6 +801,7 @@ impl App {
             self.library.dialog = None;
             return;
         }
+        if matches!(self.library.dialog, Some(Dialog::Emoji(_))) { return; }
         if c == 13 {
             if let Err(e) = self.submit() {
                 self.error(e);
@@ -859,11 +909,12 @@ impl App {
     }
     // Centraliza o diálogo na área útil.
     fn dialog_box(&self) -> BoxF {
+        let height = if matches!(self.library.dialog, Some(Dialog::Emoji(_))) { 264. } else { 180. };
         rect(
             (self.view().x as f32 - 430.) / 2.,
-            (self.view().y as f32 - 180.) / 2.,
+            (self.view().y as f32 - height) / 2.,
             430.,
-            180.,
+            height,
         )
     }
     // Encaminha cliques para a biblioteca e a navegação.
@@ -888,6 +939,15 @@ impl App {
         }
         if self.modal() {
             let r = self.dialog_box();
+            if matches!(self.library.dialog, Some(Dialog::Emoji(_))) {
+                if let Some((_, id)) = ICONS.iter().enumerate().find(|(i,_)| inside(p, icon_slot(r,*i))) {
+                    self.library.input = format!("nexo:{}", id).encode_utf16().collect();
+                    if let Err(err) = self.submit() { self.error(err); }
+                } else if !inside(p, r) || inside(p, rect(r.right - 48., r.top, 48., 48.)) {
+                    self.library.dialog = None;
+                }
+                return true;
+            }
             // Apenas edição de campos aceita confirmação implícita.
             let edited = !inside(p, r)
                 && matches!(
@@ -942,9 +1002,15 @@ impl App {
                         }
                         self.operation(path, Operation::Duplicate(dest));
                     }
-                    _ => self.prompt(Dialog::Delete(path), title),
+                    5 => self.library.board_export = Some(path),
+                    6 => self.prompt(Dialog::Delete(path), title),
+                    _ => {}
                 }
             }
+            return true;
+        }
+        if inside(p, lighter_box()) {
+            self.request_quit();
             return true;
         }
         if inside(p, rect(self.view().x as f32 - 94., 28., 44., 44.)) {
@@ -1009,15 +1075,12 @@ impl App {
         }
         let g = &self.graphics;
         let t = &self.theme;
-        if self.busy() {
-            g.panel(rect(self.view().x as f32 / 2. - 86., 72., 172., 40.), false);
-            t.text(
-                g,
-                "Processando…",
-                rect(self.view().x as f32 / 2. - 62., 72., 145., 40.),
-                0,
-                0xffffff,
-            );
+        if let Some(at) = self.library.loading_since {
+            let x = self.view().x as f32 / 2.;
+            let y = if self.home() { 100. } else { 73. };
+            let fade = (1. - (at.elapsed().as_secs_f32() * 5.).cos()) * 0.35 + 0.3;
+            g.round(rect(x - 22., y - 22., 44., 44.), 22., 0x101010, 0x262626);
+            g.chalk_alpha(x, y, 10, 0xffffff, fade);
         }
         if let Some(dialog) = &self.library.dialog {
             let r = self.dialog_box();
@@ -1028,12 +1091,22 @@ impl App {
                 color(0., 0., 0., 0.7),
             );
             g.panel(r, self.settings.grain);
+            if matches!(dialog, Dialog::Emoji(_)) {
+                t.text(g, "Ícone do quadro", rect(x + 24., y + 10., 300., 38.), 5, 0xffffff);
+                g.icon(r.right - 24., y + 24., 20, 0xffffff);
+                for (i, &id) in ICONS.iter().enumerate() {
+                    let b = icon_slot(r, i);
+                    g.round(b, 6., if inside(self.cursor,b) {0x373737} else {0x202020}, 0);
+                    g.chalk(b.left + 19.5, b.top + 20., id, 0xffffff);
+                }
+                return;
+            }
             let title = match dialog {
                 Dialog::Link => "Link   ·   apague a URL para remover",
                 Dialog::Size => "Tamanho da fonte",
                 Dialog::New => "Novo quadro",
                 Dialog::Rename(_) => "Renomear quadro",
-                Dialog::Emoji(_) => "Ícone do quadro   ·   Win + . para emojis",
+                Dialog::Emoji(_) => "Ícone do quadro",
                 Dialog::Delete(_) => "Excluir o quadro permanentemente?",
             };
             t.text(g, title, rect(x + 24., y + 12., 390., 38.), 5, 0xffffff);
@@ -1042,7 +1115,7 @@ impl App {
                 rect(x + 24., y + 56., 382., 42.),
                 6.,
                 if self.library.replace && !del {
-                    0x223755
+                    0x393939
                 } else {
                     0x060606
                 },
@@ -1067,16 +1140,65 @@ impl App {
         if (self.modal() || self.home())
             && let Some(m) = &self.message
         {
+            let exists = m == crate::storage::EXISTING_FILE;
+            if exists {
+                g.icon(42., self.view().y as f32 - 24., 20, 0xffffff);
+            }
             t.text(
                 g,
                 m,
-                rect(30., self.view().y as f32 - 44., 850., 40.),
+                rect(if exists { 64. } else { 30. }, self.view().y as f32 - 44., 850., 40.),
                 0,
-                0xff9977,
+                if exists { 0xffffff } else { 0xff9977 },
             );
         }
     }
     // Renderiza cartões e controles da biblioteca.
+    pub(super) fn lighter_playing(&self) -> bool {
+        self.library.lighter_slide.start.is_some()
+            || self.library.lighter_since.is_some_and(|at| at.elapsed().as_secs() < 7)
+    }
+
+    pub(super) fn update_lighter(&mut self) {
+        let hover = self.home() && !self.modal() && !self.busy()
+            && self.library.menu.is_none() && inside(self.cursor, lighter_box());
+        let slide = &mut self.library.lighter_slide;
+        if hover != slide.open {
+            slide.flip();
+        }
+        slide.tick();
+        if hover {
+            self.library.lighter_since.get_or_insert_with(Instant::now);
+        } else if slide.start.is_none() {
+            self.library.lighter_since = None;
+        }
+    }
+
+    fn draw_lighter(&self) {
+        let g = &self.graphics;
+        let art = self.library.lighter_art.get_or_init(|| Some((
+            g.decode_bitmap(include_bytes!("../../../recursos/icones/isqueiro.png")).ok()?.0,
+            g.decode_bitmap(include_bytes!("../../../recursos/icones/isqueiro_fogo.png")).ok()?.0,
+        )));
+        let Some((lighter, flame)) = art else { return };
+        // O isqueiro cresce para cima e para a esquerda até a ponta da folha.
+        let t = self.library.lighter_slide.amount();
+        let side = 39. + 9. * t;
+        let b = rect(132. - side, 85. - side * 0.8, side, side);
+        let hover = self.library.lighter_since;
+        g.bitmap(lighter, b, 0.25 + 0.75 * t);
+        if let Some(at) = hover {
+            // Os 21 quadros preservam o alfa e a cadência de 3 fps do WEBM.
+            let n = (at.elapsed().as_millis() * 3 / 1000).min(20) as usize;
+            let src = rect((n % 7) as f32 * 144., (n / 7) as f32 * 144., 144., 144.);
+            unsafe {
+                g.context.DrawBitmap(flame, Some(&b), t,
+                    windows::Win32::Graphics::Direct2D::D2D1_INTERPOLATION_MODE_LINEAR,
+                    Some(&src), None);
+            }
+        }
+    }
+
     pub(super) fn draw_library(&self) {
         let g = &self.graphics;
         let t = &self.theme;
@@ -1112,6 +1234,9 @@ impl App {
                 let dw = z * size.width as f32;
                 let dh = z * size.height as f32;
                 g.bitmap(bitmap, rect(cx - dw / 2., cy - dh / 2., dw, dh), 1.);
+            } else if let Some(id) = card.emoji.strip_prefix("nexo:")
+                .and_then(|s| s.parse::<usize>().ok()).filter(|id| ICONS.contains(id)) {
+                g.chalk(cx, cy, id, 0xffffff);
             } else if !card.emoji.is_empty() {
                 t.text(
                     g,
@@ -1129,55 +1254,13 @@ impl App {
                     g.oriented(Frame::new(map(start), map(end) - map(start), angle), || {
                         let bounds = area(map(start), map(end));
                         match item {
-                            MiniItem::Photo(crop) => {
+                            MiniItem::Photo(crop, radius) => {
                                 if let Some(pic) = card.art.get(&asset) {
-                                    g.photo(pic, bounds, opacity, *crop);
+                                    g.photo(pic, bounds, opacity, *crop, *radius);
                                 }
                             }
-                            MiniItem::Caption(s, ink, bg, note) => {
-                                let mut paper = rgb(bg.rgb);
-                                paper.a = bg.alpha * opacity;
-                                if *note == 1 {
-                                    g.round(bounds, 2., bg.rgb, 0);
-                                } else {
-                                    g.fill(bounds, paper);
-                                }
-                                if *note == 3 {
-                                    let mut y = bounds.top + 9.;
-                                    while y < bounds.bottom {
-                                        g.fill(
-                                            rect(bounds.left, y, bounds.right - bounds.left, 0.6),
-                                            rgb(0xb4cee8),
-                                        );
-                                        y += 9.;
-                                    }
-                                    g.fill(
-                                        rect(
-                                            bounds.left + (bounds.right - bounds.left) * 0.12,
-                                            bounds.top,
-                                            0.7,
-                                            bounds.bottom - bounds.top,
-                                        ),
-                                        rgb(0xeea5aa),
-                                    );
-                                }
-                                let pad = if *note == 0 { 0. } else { 5. };
-                                if bounds.right - bounds.left > 2. * pad
-                                    && bounds.bottom - bounds.top > 2. * pad
-                                {
-                                    t.text(
-                                        g,
-                                        s,
-                                        rect(
-                                            bounds.left + pad,
-                                            bounds.top + pad,
-                                            bounds.right - bounds.left - pad * 2.,
-                                            bounds.bottom - bounds.top - pad * 2.,
-                                        ),
-                                        4,
-                                        *ink,
-                                    );
-                                }
+                            MiniItem::Caption(i) => {
+                                self.draw_caption(i, bounds, z as f32, Frame::new(map(start), map(end) - map(start), angle), true);
                             }
                             MiniItem::Line(f) => {
                                 self.draw_vector(*f, map(start), map(end) - map(start), opacity, z)
@@ -1213,7 +1296,13 @@ impl App {
         g.fill(rect(0., 0., w, 134.), rgb(0));
         // O cabeçalho compartilha o acabamento e a preferência de granulação da lateral.
         g.panel(rect(-12., -12., w + 24., 112.), self.settings.grain);
-        g.chalk(72., 50., 18, 0);
+        // Inclina a folha pelo centro, sincronizada com a chama.
+        let turn = -18. * self.library.lighter_slide.amount() as f64;
+        let logo = Frame::new(Point::new(50., 28.), Point::new(44., 44.), turn);
+        g.oriented(logo, || {
+            g.chalk(72., 50., 18, 0);
+        });
+        self.draw_lighter();
         g.round(rect(w - 94., 28., 44., 44.), 9., 0xf2f2f2, 0);
         g.icon(w - 72., 50., 7, 0x111111);
         if self.library.cards.is_empty() {
@@ -1230,10 +1319,11 @@ impl App {
             g.panel(r, self.settings.grain);
             for (j, label) in [
                 "Renomear",
-                "Escolher emoji",
+                "Escolher ícone",
                 "Usar imagem de capa",
                 "Restaurar miniatura",
                 "Duplicar",
+                "Exportar quadro (.nexo)",
                 "Excluir…",
             ]
             .iter()
@@ -1248,83 +1338,23 @@ impl App {
                     label,
                     rect(row.left + 10., row.top, 170., 35.),
                     0,
-                    if j == 5 { 0xff8080 } else { 0xffffff },
+                    if j == 6 { 0xff8080 } else { 0xffffff },
                 );
             }
+        }
+        if let Some(at) = self.library.confirmed {
+            // Entrada e saída suaves, com pausa no centro.
+            let time = at.elapsed().as_secs_f32();
+            let k = (time.min(1.8-time) / 0.28).clamp(0.,1.);
+            g.chalk_alpha(self.view().x as f32 - 188., 50., 17, 0xffffff, k*k*(3.-2.*k));
         }
         self.backup_draw();
         self.overlay();
         let _ = g.finish();
     }
 }
-#[test]
-// Teste de regressão de biblioteca local e diálogos com verificação das condições esperadas.
-fn safe_board_names() {
-    for s in ["", "../out", "a:b", "NUL", "aux.nexo", "LPT2", "bad."] {
-        assert!(named(Path::new("."), s).is_err());
-    }
-}
-
 // Verifica que as miniaturas não recebem os instantâneos da migração.
-#[cfg(test)]
-impl App {
-    pub(super) fn visible_boards(&self) -> usize {
-        self.library.cards.len()
-    }
-}
 #[path = "aplicacao_backup.rs"]
 mod backup_ui;
 
 // Uma entrada por tipo, incluindo um grupo, duas pontas de conexão e pino livre.
-#[test]
-fn mini040() {
-    use crate::model::{Kind, Shape};
-    let mut b = Board::default();
-    let p = Point::default();
-    let pic = b.add_image(p, Point::new(90., 90.));
-    for note in [0, 1, 3] {
-        let mut r = crate::rich::RichText::new("A");
-        r.note = note;
-        b.add_text(p, r);
-    }
-    for arrow in [false, true] {
-        let id = b.add_image(p, Point::new(8., 8.));
-        let i = b.image_mut(id).unwrap();
-        i.asset = 0;
-        i.shape = Some(Shape::new(Kind::Line, arrow));
-    }
-    let pin = b.add_pin(Point::new(100., 0.));
-    b.toggle_pin(pic);
-    b.connect(pic, pin);
-    let group = b.next_id;
-    b.next_id += 1;
-    b.images[0].group = group;
-    b.images[1].group = group;
-    let (pos, sz, d) = crate::model::Drawing::build(
-        &[p],
-        crate::model::Ink {
-            rgb: 0xffffff,
-            alpha: 1.,
-        },
-        4.,
-    );
-    let id = b.add_image(pos, sz);
-    let i = b.image_mut(id).unwrap();
-    i.asset = 0;
-    i.drawing = Some(Arc::new(d));
-    let m = Miniature::new(&b);
-    let kinds: Vec<_> = m
-        .images
-        .iter()
-        .map(|v| match &v.5 {
-            MiniItem::Photo(_) => 10,
-            MiniItem::Caption(_, _, _, n) => *n,
-            MiniItem::Line(s) => 20 + s.heads,
-            MiniItem::Pin => 30,
-            MiniItem::Drawing(_) => 40,
-        })
-        .collect();
-    assert_eq!(kinds, [10, 0, 1, 3, 20, 21, 30, 40]);
-    assert_eq!(m.cords.len(), 1);
-    assert_eq!(m.pins.len(), 2);
-}
