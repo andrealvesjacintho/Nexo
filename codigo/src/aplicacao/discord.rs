@@ -258,4 +258,5 @@ fn worker(rx: Receiver<Activity>) {
     }
 }
 
+
 // Validação manual com o cliente local, sem caminho, quadro ou dados de conta.

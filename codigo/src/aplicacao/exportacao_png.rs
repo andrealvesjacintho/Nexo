@@ -299,7 +299,7 @@ impl App {
             };
         }
     }
-    fn png_box(&self) -> BoxF {
+    pub(super) fn png_box(&self) -> BoxF {
         let v = self.view();
         rect(
             (v.x as f32 - 424.) / 2.,

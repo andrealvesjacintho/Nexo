@@ -7,6 +7,7 @@ const QUICK: [u32; 8] = [
 ];
 #[derive(Clone, Copy)]
 pub(super) enum Target {
+    Pins,
     Connection,
     Letters,
     Background,
@@ -17,8 +18,9 @@ pub(super) enum Target {
 }
 pub(super) struct Picker {
     notes: bool,
+    pin_changes: (bool,bool),
     target: Target,
-    r: BoxF,
+    pub(super) r: BoxF,
     wheel: Option<ID2D1Bitmap1>,
     h: f32,
     s: f32,
@@ -132,6 +134,26 @@ impl App {
         };
         let c = q.ink();
         match (q.target, self.selection) {
+            (Target::Pins,_) if self.popup==1 => {
+                // Prévia não destrutiva dos canais que o usuário efetivamente alterou.
+                let (rgb,alpha)=q.pin_changes;
+                let mut saved=Vec::new();
+                for (index,i) in self.editor.board.images.iter_mut().enumerate() {
+                    if self.selected.contains(&i.id) && !i.locked && let Some(pin)=&mut i.pin {
+                        saved.push((index,pin.color,pin.opacity));
+                        if rgb {pin.color=c.rgb}
+                        if alpha {pin.opacity=c.alpha}
+                    }
+                }
+                self.draw();
+                for (index,rgb,alpha) in saved {
+                    if let Some(pin)=&mut self.editor.board.images[index].pin {
+                        pin.color=rgb;
+                        pin.opacity=alpha;
+                    }
+                }
+                return
+            }
             (Target::Pen(k), _) => {
                 let old = self.pens[k].0;
                 self.pens[k].0 = c;
@@ -154,7 +176,7 @@ impl App {
                 if let Some(i) = self.editor.board.image_mut(id) {
                     let old = i.clone();
                     match target {
-                        Target::VectorTool(_) => {},
+                        Target::VectorTool(_) | Target::Pins => {},
                         Target::Pen(_) => return,
                         Target::Vector => {
                             if let Some(f) = &mut i.shape {
@@ -225,6 +247,9 @@ impl App {
             .map(Picker::ink)
     }
     // Posiciona o seletor para o alvo indicado.
+    pub(super) fn color_disc(&self)->Option<&ID2D1Bitmap1> {
+        self.wheel_cache.get_or_init(||self.graphics.upload(&disc()).ok()).as_ref()
+    }
     pub(super) fn open_picker(&mut self, r: BoxF, c: Ink, target: Target) {
         let v = self.view();
         let x = if r.right + 300. < v.x as f32 {
@@ -239,10 +264,11 @@ impl App {
         let top = if notes { 92. } else { 8. };
         let y = (r.top - 195.).clamp(top, (v.y as f32 - 472.).max(top));
         let mut q = Picker {
+            pin_changes:(false,false),
             notes,
             target,
             r: rect(x.clamp(8., (v.x as f32 - 296.).max(8.)), y, 288., 464.),
-            wheel: self.graphics.upload(&disc()).ok(),
+            wheel: self.color_disc().cloned(),
             h: 0.,
             s: 0.,
             v: 0.,
@@ -277,6 +303,7 @@ impl App {
                 } else if q.hex.len() < 6 {
                     q.hex.push(ch.to_ascii_uppercase());
                 }
+                q.pin_changes.0=true;
                 if q.hex.len() == 6 {
                     (q.h, q.s, q.v) = channels(u32::from_str_radix(&q.hex, 16).unwrap());
                 }
@@ -304,6 +331,7 @@ impl App {
                 f.stroke = c;
             }),
             Target::Note => self.change_note(|t| t.background = c),
+            Target::Pins => self.tint_pins(c,q.pin_changes.0,q.pin_changes.1),
             Target::Connection => self.update_style(Some(c.rgb), Some(c.alpha), 0.),
         }
     }
@@ -352,6 +380,8 @@ impl App {
             q.replace = true;
             return;
         }
+        q.pin_changes.0 |= matches!(q.drag,1|2) || (300.0..330.).contains(&y) || (366.0..396.).contains(&y);
+        q.pin_changes.1 |= q.drag==3 || (366.0..396.).contains(&y);
         q.motion(p);
     }
     // Desenha o seletor e as amostras de cor.
@@ -429,4 +459,5 @@ impl App {
         label(&format!("#{}", q.hex), 54., 416., 101., 1, 0xffffff);
     }
 }
+
 // Arrastar além da trilha preserva os dois valores extremos.

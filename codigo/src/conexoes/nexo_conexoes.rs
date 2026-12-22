@@ -1,14 +1,6 @@
 // Ancoragem, estilos e edição das cordas.
 use super::*;
 use crate::model::{Cord, pin_red};
-const POS: [(f64, f64); 6] = [
-    (0.5, 0.),
-    (0.5, 1.),
-    (0., 0.5),
-    (1., 0.5),
-    (0.5, 0.5),
-    (0.5, 0.),
-];
 // Ajusta o número de segmentos à curvatura.
 fn curve_segments(bend: Point) -> usize {
     if bend.length() < 0.01 {
@@ -142,6 +134,9 @@ impl App {
     }
     // Identifica a conexão sob o ponteiro.
     pub(super) fn cord_at(&self, p: Point) -> Option<Id> {
+        self.cord_near(p,0.)
+    }
+    pub(super) fn cord_near(&self,p:Point,extra:f64)->Option<Id> {
         let anchors = self.anchors();
         let mut buf = [Point::default(); 129];
         self.board().cords.iter().rev().find_map(|c| {
@@ -149,31 +144,33 @@ impl App {
                 .windows(2)
                 .any(|w| {
                     segment_distance(p, w[0], w[1])
-                        <= (c.width * (self.camera.zoom / self.ui_scale) / 2. + 3.).max(6.)
+                        <= (c.width * (self.camera.zoom / self.ui_scale) / 2. + 3.).max(6.) + extra
                 })
                 .then_some(c.id)
         })
     }
     // Desenha as ligações a partir das âncoras visíveis.
     pub(super) fn draw_connections(&self, anchors: &HashMap<Id, Point>) {
-        let hovered = self
-            .gesture
-            .is_none()
-            .then(|| self.pin_at(self.cursor))
-            .flatten();
+        let hovered = self.hover_pin();
         let g = &self.graphics;
         let mut buf = [Point::default(); 129];
+        // Com muitas ligações, indexa os pinos uma vez por desenho.
+        let indice = (self.board().cords.len() >= 64).then(|| self.board().images.iter()
+            .filter(|i| i.pin.is_some()).map(|i| (i.id, i)).collect::<HashMap<_,_>>());
         for c in &self.board().cords {
             let Some(path) = self.path_points(c, anchors, &mut buf) else {
                 continue;
             };
             // Compartilha a máscara do elemento com a região entre a ponta e o pescoço.
             let ends = [c.from, c.to].map(|id| {
-                let i = self.board().image(id).unwrap();
+                let i = match &indice {
+                    Some(mapa) => mapa[&id],
+                    None => self.board().image(id).unwrap(),
+                };
                 let pin = i.pin.as_ref().unwrap();
                 let tip = self.screen(self.board().anchor(i).unwrap());
                 let alpha = if hovered == Some(id) {
-                    0.25
+                    1.-self.settings.intensity.min(100) as f32/100.
                 } else {
                     self.hover.borrow().pin_alpha(id, tip)
                 };
@@ -183,7 +180,8 @@ impl App {
                     alpha: pin.opacity * alpha,
                 }
             });
-            let masked = self.hover.borrow_mut().begin(g, c.id, c.opacity, ends);
+            let masked = self.hover.borrow_mut().begin(g, c.id, c.opacity, ends, path,
+                c.width * (self.camera.zoom / self.ui_scale));
             let selected = self.selection == Some(Selection::Cord(c.id));
             let width = (c.width * (self.camera.zoom / self.ui_scale)) as f32;
             if selected {
@@ -223,7 +221,27 @@ impl App {
                 }
                 let (a, s) = self.controls_bounds(i);
                 (
-                    a + Point::new(s.x / 2., s.y + 14.),
+                    // Se faltar altura, desloca para o lado da alça de giro.
+                    if !i.loose() {
+                        // Reserva espaço para a alça projetada em cada nível de zoom.
+                        let limite = self.rotation_handle().map_or(a.y-46., |(_,_,h)| (h.y-14.).min(a.y-46.));
+                        let mut y=(limite-52.).max(70.);
+                        // Evita a barra de formatação quando o editor está aberto.
+                        if self.editing() {
+                            let buttons=self.buttons();
+                            let top=buttons[0].top as f64;
+                            if top<y+46. && top+100.>y {
+                                y=(top-54.).max(70.);
+                                if y+40.>top {
+                                    let x=if buttons[0].left>140. {buttons[0].left as f64-36.} else {self.view().x-38.};
+                                    return Some((rect(x as f32-24.,y as _,48.,40.),0,0.,false,false))
+                                }
+                            }
+                        }
+                        let dx=if y+40.>limite {if i.pin.is_some() {120.} else {56.}} else {0.};
+                        let center=a.x+s.x/2.;
+                        Point::new((center+if center+dx+32.>self.view().x {-dx}else{dx}).max(100.),y)
+                    } else {a + Point::new(s.x / 2., s.y + 14.)},
                     i.pin.as_ref().map_or(0, |p| p.color),
                     i.pin.as_ref().map_or(0., |p| p.size),
                     false,
@@ -259,9 +277,9 @@ impl App {
         } else if matches!(self.selection,Some(Selection::Image(id)) if self.pin_target==Some(id))
             && self.pin_slide.open == (size > 0.)
         {
-            48. + 200. * self.pin_slide.amount() as f64
+            48. + 160. * self.pin_slide.amount() as f64
         } else if size > 0. {
-            248.
+            208.
         } else {
             48.
         };
@@ -293,28 +311,12 @@ impl App {
     fn simple_line(&self) -> bool {
         matches!(self.selection,Some(Selection::Cord(id)) if self.board().cords.iter().any(|c|c.id==id&&!c.rope))
     }
-    fn popup_rect(&self, r: BoxF) -> BoxF {
-        let h = if self.popup == 1 { 54. } else { 44. };
-        let y = if r.bottom + h + 8. < self.view().y as f32 {
-            r.bottom + 6.
-        } else {
-            (r.top - h - 6.).max(64.)
-        };
-        let width = 296.;
-        rect(
-            ((r.left + r.right) / 2. - width / 2.)
-                .clamp(8., (self.view().x as f32 - width - 8.).max(8.)),
-            y,
-            width,
-            h,
-        )
-    }
     // Exibe os ajustes de pinos e cordas.
     pub(super) fn draw_styles(&self) {
-        if self.gesture.is_some() {
+        if self.gesture.is_some() || self.popup!=0 {
             return;
         }
-        let Some((r, c, size, cord, loose)) = self.bar() else {
+        let Some((r, c, size, cord, _)) = self.bar() else {
             return;
         };
         let g = &self.graphics;
@@ -323,15 +325,7 @@ impl App {
         let y = r.top;
         let grain = self.settings.grain;
         g.panel(r, grain);
-        let id = if cord {
-            3
-        } else if loose {
-            2
-        } else if size > 0. {
-            25
-        } else {
-            24
-        };
+        let id = if cord {3} else {2};
         // Revela cada botão quando há espaço entre as extremidades.
         g.icon(x + 24., y + 20., id, 0xffffff);
         // Arredondamento evita perder o último botão com coordenadas fracionárias.
@@ -344,83 +338,27 @@ impl App {
         } else {
             (c, size)
         };
+        // Pino do elemento: tamanho ao centro e cor à direita.
         if shown > 0. {
-            if w >= 88. {
-                g.dot(x + 64., y + 20., 10., 0x707070);
-                g.dot(x + 64., y + 20., 9., c);
-            }
+            if w >= 88. { g.icon(x + 64., y + 20., 8, 0xffffff); }
             if w >= 128. {
-                g.icon(x + 104., y + 20., 8, 0xffffff);
+                t.text(g, &format!("{shown:.0}"), rect(x + 84., y, 40., 40.), 6, 0xffffff);
             }
-            if w >= 168. {
-                t.text(
-                    g,
-                    &format!("{shown:.0}"),
-                    rect(x + 136., y, 32., 40.),
-                    0,
-                    0xffffff,
-                );
-            }
+            if w >= 168. { g.icon(x + 144., y + 20., 7, 0xffffff); }
             if w >= 208. {
-                g.icon(x + 184., y + 20., 7, 0xffffff);
-            }
-            if w >= 248. {
-                g.divider(x + 204., y, 40.);
-                if !cord && !loose {
-                    g.icon(x + 224., y + 20., 2, 0xffffff);
-                }
+                g.divider(x + 164., y, 40.);
+                let cor_x = r.right - 24.;
+                if cord { g.divider(cor_x - 20., y, 40.); }
+                g.dot(cor_x, y + 20., 10., 0x707070);
+                g.dot(cor_x, y + 20., 9., c);
             }
         }
         if cord {
-            g.icon(x + 224., y + 20., 19, 0xffffff);
+            g.icon(x + 184., y + 20., 19, 0xffffff);
             if self.simple_line() && let Some(Selection::Cord(id)) = self.selection {
                 let curved = self.board().cords.iter().any(|c| c.id == id && c.bend.length() >= 0.01);
-                g.chalk_alpha(x + 264., y + 20., 5, 0xffffff, if curved { 1. } else { 0.25 });
+                g.chalk_alpha(x + 224., y + 20., 5, 0xffffff, if curved { 1. } else { 0.25 });
             }
-        }
-        if self.popup == 0 {
-            return;
-        }
-        let pr = self.popup_rect(r);
-        let y = pr.top;
-        g.panel(pr, grain);
-        let x = pr.left; // A seta original aponta na diagonal superior direita.
-        if self.popup == 1 && !cord && !loose && size > 0. {
-            if let Some(Selection::Image(id)) = self.selection
-                && let Some(pin) = self.board().image(id).and_then(|i| i.pin.as_ref())
-            {
-                let current = if self.tool == Tool::Pin {
-                    POS.len()
-                } else if pin.auto {
-                    5
-                } else {
-                    POS[..5]
-                        .iter()
-                        .position(|&(a, b)| pin.offset == Point::new(a, b))
-                        .unwrap_or(6)
-                };
-                for n in 0..=POS.len() {
-                    let cx = x + 28. + 40. * n as f32;
-                    let cy = y + 27.;
-                    let cell = rect(cx - 18., cy - 18., 36., 36.);
-                    if current == n || inside(self.cursor, cell) {
-                        g.round(cell, 6., if current == n { 0x505050 } else { 0x282828 }, 0);
-                    }
-                    if n < 4 {
-                        g.oriented(
-                            Frame::new(
-                                Point::new((cx - 14.) as _, (cy - 14.) as _),
-                                Point::new(28., 28.),
-                                [-45., 135., -135., 45.][n],
-                            ),
-                            || g.icon(cx, cy, 15, 0xffffff),
-                        );
-                    } else {
-                        g.icon(cx, cy, [9, 0, 1][n - 4], 0xffffff);
-                    }
-                }
-            }
-            return;
         }
     }
     // Altera cor ou dimensão da seleção.
@@ -464,59 +402,16 @@ impl App {
             return false;
         };
         let x = p.x - r.left as f64;
-        if self.popup != 0 {
-            let pr = self.popup_rect(r);
-
-            self.popup = 0;
-            if inside(p, pr) {
-                let y = p.y - pr.top as f64;
-                {
-                    if y < 7. || y >= (pr.bottom - pr.top - 7.) as f64 {
-                        return true;
-                    }
-                    let idx = if !cord && !loose && size > 0. {
-                        (((p.x - pr.left as f64 - 8.) / 40.) as usize).min(POS.len())
-                    } else {
-                        ((y - 7.) / 30.) as usize
-                    };
-                    // A última opção ativa o posicionamento livre sem mover a ponta antes do clique.
-                    if !cord && !loose && size > 0. && idx == POS.len() {
-                        self.tool_key(80);
-                        return true;
-                    }
-                    if !cord && self.tool == Tool::Pin {
-                        self.tool_key(86);
-                    }
-                    let before = self.board().clone();
-                    match self.selection {
-                        Some(Selection::Image(id)) => {
-                            if !loose
-                                && size > 0.
-                                && let Some(&(x, y)) = POS.get(idx)
-                                && let Some(pin) =
-                                    self.editor.board.image_mut(id).and_then(|i| i.pin.as_mut())
-                            {
-                                pin.offset = Point::new(x, y);
-                                pin.auto = idx == 5;
-                            }
-                        }
-                        _ => {}
-                    }
-                    self.commit(before, Assets::new());
-                }
-            }
-            return true;
-        }
         if !inside(p, r) {
             return false;
         }
-        if cord && x >= 204. {
+        if cord && x >= 164. && x < (r.right-r.left-44.) as f64 {
             let before = self.board().clone();
             if let Some(Selection::Cord(id)) = self.selection
                 && let Some(c) = self.editor.board.cords.iter_mut().find(|c| c.id == id)
             {
                 // A troca mantém cor, largura, extremidades e a curva da linha simples.
-                if x < 244. {
+                if x < 204. {
                     c.rope = !c.rope;
                 } else if !c.rope && c.bend.length() >= 0.01 {
                     c.bend = Point::default();
@@ -529,18 +424,16 @@ impl App {
             if let Some(Selection::Image(id)) = self.selection {
                 let before = self.board().clone();
                 self.animate_pin(id, size > 0.);
-                self.editor.board.toggle_pin(id);
+                self.switch_pin(id);
                 self.commit(before, Assets::new());
             }
-        } else if size > 0. && x >= 44. && (cord || loose || (r.right - r.left).round() >= 248.) {
+        } else if size > 0. && x >= 44. && (r.right - r.left).round() >= 208. {
             if x < 84. {
-                self.open_connection_color(r, c);
-            } else if x < 124. {
                 self.set_style(None, -1.);
-            } else if (164.0..204.0).contains(&x) {
+            } else if x >= 164. {
+                self.open_connection_color(r, c);
+            } else if x >= 124. {
                 self.set_style(None, 1.);
-            } else if x >= 204. && !cord && !loose {
-                self.popup = 1;
             }
         }
         true

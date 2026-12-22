@@ -189,7 +189,7 @@ impl App {
         }
     }
     // Localiza a nota selecionada e a segunda barra contextual abaixo dos controles de Nexo.
-    fn note_bar(&self) -> Option<(BoxF, &RichText)> {
+    pub(super) fn note_bar(&self) -> Option<(BoxF, &RichText)> {
         if self.gesture.is_some() {
             return None;
         }

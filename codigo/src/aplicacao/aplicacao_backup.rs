@@ -265,7 +265,7 @@ impl App {
             self.click_copies(p);
             return true;
         }
-        if inside(p, rect(v - 150., 28., 44., 44.)) {
+        if inside(p, rect(v - 150., 34., 44., 44.)) {
             self.library.menu = None;
             self.library.page = 0;
             self.library.confirm_copy = None;
@@ -285,7 +285,7 @@ impl App {
         let g = &self.graphics;
         let t = &self.theme;
         let v = self.view().x as f32;
-        let r = rect(v - 150., 28., 44., 44.);
+        let r = rect(v - 150., 34., 44., 44.);
         let hover = inside(self.cursor, r);
         g.round(r, 8., if hover { 0x343434 } else { 0x181818 }, 0x363636);
         let x = r.left + 22.;
@@ -388,5 +388,36 @@ impl App {
                 }
             }
         }
+    }
+}
+
+impl App {
+    pub(super) fn backup_hint(&self,p:Point)->Option<(BoxF,&'static str)> {
+        let r=self.backup_box();
+        if self.library.backup_import.is_some() {
+            return (0..4).map(|i|(conflict_button(r,i),"")).find(|(b,_)|inside(p,*b))
+        }
+        if self.cloud_open() {
+            let (r,rows)=self.copy_panel();
+            let l=&self.library;
+            if l.confirm_copy.is_some() {
+                return [(rect(r.left+18.,r.top+146.,130.,38.),"Cancelar"),(rect(r.right-161.,r.top+146.,143.,38.),"Confirmar")].into_iter().find(|(b,_)|inside(p,*b))
+            }
+            for i in 0..2 {
+                let b=backup_button(r,i);
+                if inside(p,b) {return Some((b,""))}
+                let b=page_button(r,i==1);
+                if l.automatic.len()>rows && inside(p,b) {return Some((b,if i==1 {"Próxima página"}else{"Página anterior"}))}
+            }
+            for j in 0..rows.min(l.automatic.len().saturating_sub(l.page*rows)) {
+                for i in 0..3 {
+                    let b=action_box(r,r.top+69.+j as f32*66.,i);
+                    if inside(p,b) {return Some((b,""))}
+                }
+            }
+            return None
+        }
+        let r=rect(self.view().x as f32-150.,34.,44.,44.);
+        inside(p,r).then_some((r,""))
     }
 }

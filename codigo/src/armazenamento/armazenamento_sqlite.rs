@@ -16,7 +16,7 @@ use std::{
     time::Duration,
 };
 
-const VERSION: i64 = 11;
+const VERSION: i64 = 12;
 const CHUNK_SIZE: usize = 1024 * 1024;
 pub type Asset = Arc<Vec<u8>>;
 pub type Assets = HashMap<Id, Asset>;
@@ -131,7 +131,10 @@ impl Database {
             .conn
             .pragma_query_value(None, "user_version", |r| r.get(0))?;
         // Só promover quando a hierarquia ou os eixos precisam ser persistidos.
-        let required = if state.board.images.iter().any(|i| i.corner_radius > 0.) {
+        // Leitores antigos descartariam os vínculos suspensos ao salvar.
+        let required = if !state.board.dormant.is_empty() || state.board.images.iter().any(|i| i.inactive_pin.is_some()) {
+            12
+        } else if state.board.images.iter().any(|i| i.corner_radius > 0.) {
             11
         } else if state.board.images.iter().any(|i| {
             i.text.as_ref().is_some_and(|t| t.other_background.is_some())
@@ -458,6 +461,7 @@ fn worker(
     }
 }
 
+
 #[derive(Default)]
 pub struct Cover {
     pub emoji: String,
@@ -589,8 +593,12 @@ fn move_new(from: &Path, to: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+
+
 #[path = "armazenamento_backup.rs"]
 pub mod backup;
 
 // Usa um arquivo sintético v6 e verifica cópia, vínculos removidos e equivalência da nota.
+
 // Confirma a promoção apenas com os dados novos e recupera o estado anterior.

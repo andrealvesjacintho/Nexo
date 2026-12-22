@@ -116,7 +116,7 @@ impl Drawing {
 }
 impl App {
     // A barra flutua ao lado da ferramenta escolhida.
-    fn pen_box(&self) -> BoxF {
+    pub(super) fn pen_box(&self) -> BoxF {
         rect(
             80.,
             self.sidebar()

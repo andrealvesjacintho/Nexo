@@ -1,5 +1,11 @@
 // Estado e gestos do quadro.
 mod discord;
+#[path = "../conexoes/painel_pinos.rs"]
+mod pins;
+#[path="../quadro/detalhe_imagens.rs"]
+mod detail;
+#[path="../interface/dicas.rs"]
+mod hints;
 use crate::ui::*;
 use crate::{
     camera::{Camera, Point},
@@ -150,6 +156,8 @@ pub struct App {
     presence: discord::Presence,
     settings: Settings,
     menu: bool,
+    pin_origin: Point,
+    pin_context_id: Option<Id>,
     popup: u8,
     picker: Option<picker::Picker>,
     cord_menu: bool,
@@ -161,10 +169,14 @@ pub struct App {
     active: bool,
     rope_brushes:
         std::cell::RefCell<HashMap<u32, windows::Win32::Graphics::Direct2D::ID2D1BitmapBrush1>>,
+    wheel_cache: std::cell::OnceCell<Option<ID2D1Bitmap1>>,
     tints: std::cell::RefCell<HashMap<u32, ID2D1Bitmap1>>,
     theme: Theme,
+    edge_time: Option<Instant>,
+    edge_shift: bool,
     tween: Option<Zoom>,
     assets: Assets,
+    detail: detail::Levels,
     bitmaps: HashMap<Id, ID2D1Bitmap1>,
     pin: ID2D1Bitmap1,
     selection: Option<Selection>,
@@ -256,6 +268,8 @@ impl App {
             presence: Default::default(),
             settings,
             menu: false,
+            pin_origin: Point::default(),
+            pin_context_id: None,
             popup: 0,
             text_slide: Slide::default(),
             pin_slide: Slide::default(),
@@ -270,10 +284,14 @@ impl App {
             acc: 0.,
             active: false,
             rope_brushes: Default::default(),
+            wheel_cache:Default::default(),
             tints: Default::default(),
             theme: Theme::new()?,
+            edge_time: None,
+            edge_shift: false,
             tween: None,
             assets: Assets::new(),
+            detail: Default::default(),
             bitmaps: HashMap::new(),
             pin,
             selection: None,
@@ -408,7 +426,7 @@ impl App {
     }
     // Indica se outra apresentação é necessária.
     pub fn moving(&self) -> bool {
-        self.busy() || self.lighter_playing() || self.library.confirmed.is_some_and(|at| {
+        self.edge_velocity().is_some() || self.busy() || self.lighter_playing() || self.library.confirmed.is_some_and(|at| {
             let ms = at.elapsed().as_millis();
             ms < 280 || (1520..1800).contains(&ms)
         }) || self.save_fade.start.is_some()
@@ -435,6 +453,25 @@ impl App {
             self.gesture,
             Some(Gesture::Rotate { .. } | Gesture::Vector { .. } | Gesture::Duplicate { .. })
         )
+    }
+    // Rampa quadrática em pixels de interface por segundo, independente do zoom.
+    fn edge_velocity(&self) -> Option<Point> {
+        if !matches!(self.gesture,Some(Gesture::Vector {curve:false,..}|Gesture::Connect(_)|Gesture::Relink{..})) {return None}
+        let p=self.cursor;
+        let v=self.view();
+        if p.x<0. || p.y<0. || p.x>=v.x || p.y>=v.y {return None}
+        let axis=|d:f64| ((44.-d).max(0.)/44.).powi(2);
+        let dir=Point::new(axis(v.x-p.x)-axis(p.x),axis(v.y-p.y)-axis(p.y));
+        (dir.length()>0.).then_some(dir*560.)
+    }
+    fn pan_edge(&mut self) {
+        if let Some(speed)=self.edge_velocity() {
+            let now=Instant::now();
+            let dt=self.edge_time.replace(now).map_or(0.,|t|now.duration_since(t).as_secs_f64().min(0.035));
+            self.camera.center = self.camera.center + speed * (dt/self.logical_camera().zoom);
+            self.drag(self.cursor,self.edge_shift);
+            self.sync_ropes();
+        } else if self.edge_time.take().is_some() {self.save_view()}
     }
     // Atualiza câmera, física e desenho no instante atual.
     pub fn frame(&mut self) {
@@ -465,9 +502,12 @@ impl App {
                 self.sync_ropes();
             }
         }
+        self.pan_edge();
         self.animate();
         self.update_hover();
+        self.detail.begin();
         self.draw_preview();
+        if !self.offscreen && !self.busy() && !self.home() && self.tween.is_none() && !self.dragging() {self.detail.request(&self.assets);}
     }
     // Detecta se o resultado exige atualização visual.
     pub fn status_changed(&mut self) -> bool {
@@ -475,6 +515,7 @@ impl App {
             self.library.confirmed = None;
             return true;
         }
+        if self.detail.poll(&self.graphics) {return true}
         if self.poll_png() {
             return true;
         }
@@ -538,18 +579,23 @@ impl App {
         Frame::new(a, s, i.angle())
     }
     // Identifica o pino atingido pelo ponteiro.
-    fn pin_at(&self, p: Point) -> Option<Id> {
+    fn pin_at(&self, p: Point) -> Option<Id> {self.pin_near(p,0.)}
+    fn hover_pin(&self)->Option<Id> {
+        if self.gesture.is_some() || !self.settings.fade || self.offscreen || self.menu || self.modal() || self.popup!=0 || self.cursor.x<0. {return None}
+        self.pin_near(self.cursor,9.)
+    }
+    fn pin_near(&self,p:Point,extra:f64)->Option<Id> {
         self.board().images.iter().rev().find_map(|image| {
             let pin = image.pin.as_ref()?;
             let anchor = self.screen(self.board().anchor(image)?);
             let scale = pin.size * (self.camera.zoom / self.ui_scale) / Pin::WIDTH;
             let head = anchor + (Pin::HEAD - Pin::TIP) * scale;
             let neck = anchor + pin.neck_offset() * (self.camera.zoom / self.ui_scale);
-            ((p - anchor).length() <= 6.
-                || (p - head).length() <= (221. * scale).max(5.)
-                || segment_distance(p, anchor, neck) <= (132. * scale).max(5.)
+            ((p - anchor).length() <= 6.+extra
+                || (p - head).length() <= (221. * scale).max(5.)+extra
+                || segment_distance(p, anchor, neck) <= (132. * scale).max(5.)+extra
                 || (p - (anchor + (Point::new(890., 445.) - Pin::TIP) * scale)).length()
-                    <= 294. * scale)
+                    <= 294. * scale+extra)
                 .then_some(image.id)
         })
     }
@@ -572,13 +618,13 @@ impl App {
     }
     // O painel conserva a escala de abertura para manter os botões sob o cursor.
     fn menu_factor(&self) -> f64 {
-        self.menu_scale.unwrap_or(self.ui_scale) / self.ui_scale
+        (self.menu_scale.unwrap_or(self.ui_scale) / self.ui_scale).min((self.view().y / 480.).max(0.1))
     }
     fn settings_rect(&self) -> BoxF {
         let height = (self.view().y / self.menu_factor()) as f32;
         let step = ((height - 86.) / 12.).clamp(28., 42.);
         let top = ((height - step * 12. - 14.) / 2.).max(65.);
-        rect(80., (top + 60.).min((height - 358.).max(0.)), 230., 350.)
+        rect(80., (top + 60.).min((height - 472.).max(0.)), 230., 464.)
     }
     // Encaminha o clique aos controles e informa se foi consumido.
     fn controls(&mut self, p: Point) -> bool {
@@ -636,13 +682,19 @@ impl App {
             if inside(p, r) {
                 let i = (p.y - r.top as f64 - 38.) / 38.;
                 if i >= 0. {
-                    if i >= 7. && p.x < 200. { return true; }
+                    if (i as usize==7 || i as usize==9) && p.x < 200. { return true; }
                     match i as usize {
                         0 => self.settings.grid ^= true,
                         1 => self.settings.grain ^= true,
                         2 => self.settings.physics ^= true,
                         3 => self.settings.discord ^= true,
                         4 => self.settings.discord_title ^= true,
+                        8 => self.settings.fade ^= true,
+                        9 => {
+                            let a=self.settings.intensity.min(100);
+                            self.settings.intensity=if p.x<229. {a.saturating_sub(5)} else if p.x<275. {75} else {(a+5).min(100)};
+                        }
+                        10 => self.settings.tips ^= true,
                         7 => {
                             let current = (self.ui_scale * 100.).round() as u32;
                             let next = if p.x < 229. {
@@ -809,11 +861,23 @@ impl App {
     }
     // Cria a cópia deslocada sem usar o clipboard do sistema.
     fn local_copy(&self, delta: Point) -> Result<Fragment> {
-        Fragment::capture(self.board(), &self.selected, &self.assets)?.prepare(
-            self.board().next_id,
-            &self.assets,
-            delta,
-        )
+        let mut copy = Fragment::capture(self.board(), &self.selected, &self.assets)?.prepare(
+            self.board().next_id, &self.assets, delta,
+        )?;
+        // Só a duplicação local pode apontar para vizinhos fora da seleção.
+        let ids: HashMap<_,_> = self.board().images.iter().filter(|i| self.selected.contains(&i.id))
+            .zip(&copy.board.images).map(|(a,b)|(a.id,b.id)).collect();
+        for (cords, asleep) in [(&self.board().cords,false),(&self.board().dormant,true)] {
+            for c in cords {
+                if ids.contains_key(&c.from) == ids.contains_key(&c.to) { continue }
+                let mut link = c.clone();
+                link.id = copy.board.allocate();
+                link.from = *ids.get(&c.from).unwrap_or(&c.from);
+                link.to = *ids.get(&c.to).unwrap_or(&c.to);
+                if asleep {copy.board.dormant.push(link)} else {copy.board.cords.push(link)}
+            }
+        }
+        Ok(copy)
     }
     // Define o conjunto selecionado após a cópia.
     fn select_group(&mut self, ids: BTreeSet<Id>) {
@@ -853,6 +917,11 @@ impl App {
         if self.cropping() {
             return self.crop_press(p);
         }
+        if self.popup != 0 {
+            if !inside(p,self.pins_box()) && inside(p,rect(16.,self.sidebar(),54.,self.step_tool()*12.+14.)) {
+                self.popup=0;
+            } else {self.click_pins(p);return false}
+        }
         if self.controls(p) {
             return false;
         }
@@ -865,6 +934,8 @@ impl App {
         }
         if matches!(self.tool, Tool::Line | Tool::Arrow) {
             if self.vector_color_click(p) || self.vector_click(p) { return false; }
+            // As alças visíveis têm prioridade, sem encerrar a criação em série.
+            if !alt && self.start_endpoint(p) {return true}
             self.start_vector(p);
             return true;
         }
@@ -904,8 +975,7 @@ impl App {
             self.organize(76, false);
             return false;
         }
-        if (self.popup != 0 && self.style_click(p))
-            || self.vector_click(p)
+        if self.vector_click(p)
             || self.note_click(p)
             || self.style_click(p)
         {
@@ -944,6 +1014,7 @@ impl App {
         }
         if self.tool == Tool::Select
             && self.selected.len() == 1
+            && self.pin_at(p).is_none()
             && let Some(id) = self.selected.first().copied()
             && self
                 .board()
@@ -968,8 +1039,8 @@ impl App {
             }
         }
         if self.tool == Tool::Select
-            && (groups::frame(self.board(), &self.selected).is_some()
-                || (self.pin_at(p).is_none() && self.cord_at(p).is_none()))
+            && self.pin_at(p).is_none()
+            && (groups::frame(self.board(), &self.selected).is_some() || self.cord_at(p).is_none())
             && !self.frozen_size()
             && let Some(r) = self.selection_rect()
             && self.selected_line().is_none()
@@ -1025,8 +1096,17 @@ impl App {
                 });
                 return true;
             }
+            if shift && self.tool==Tool::Select {
+                self.pick_unit(id,true);
+                return false
+            }
+            // Preserva as origens ao clicar no destino ou arrastar de uma delas.
+            if self.tool == Tool::Cord && self.selected.len() > 1 {
+                self.gesture = Some(Gesture::Connect(id));
+                return true;
+            }
             self.select_only(id);
-            if self.tool == Tool::Pin {
+            if matches!(self.tool, Tool::Pin | Tool::Select) {
                 if self
                     .board()
                     .image(id)
@@ -1081,7 +1161,7 @@ impl App {
                     return true;
                 }
                 let before = self.board().clone();
-                self.editor.board.toggle_pin(i.id);
+                self.switch_pin(i.id);
                 self.select_only(i.id);
                 self.commit(before, Assets::new());
                 return false;
@@ -1098,7 +1178,12 @@ impl App {
         }
         if self.tool == Tool::Pin {
             let before = self.board().clone();
-            let id = self.editor.board.add_pin(self.world(p));
+            let center=self.world(p);
+            let id = self.editor.board.add_pin(center);
+            let i=self.editor.board.image_mut(id).unwrap();
+            i.pin=Some(Pin {offset: Point::new(0.5,0.5), auto:false, ..self.settings.pin.clone()});
+            i.size=Point::new(self.settings.pin.size,self.settings.pin.size);
+            i.position=center-i.size/2.;
             self.select_only(id);
             self.commit(before, Assets::new());
             return false;
@@ -1115,15 +1200,8 @@ impl App {
     }
     // Atualiza o ponteiro e encaminha gestos ativos.
     pub fn move_cursor(&mut self, p: Point, free_resize: bool) {
-        self.tip.motion(
-            self.cloud_open()
-                || (!self.home()
-                    && !self.focus
-                    && inside(
-                        p,
-                        rect(23., self.sidebar() + 6., 40., 11. * self.step_tool()),
-                    )),
-        );
+        self.edge_shift=free_resize;
+        self.tip.motion(self.settings.tips && !self.dragging() && (self.cloud_open() || self.hint_at(p).is_some()));
         if let Some(q) = &mut self.picker {
             q.motion(p);
             self.cursor = p;
@@ -1167,7 +1245,8 @@ impl App {
                 }
             }
         }
-        if self.gesture.is_some() {
+        // O retângulo de seleção não desloca âncoras nem modifica as cordas.
+        if self.gesture.is_some() && !matches!(self.gesture, Some(Gesture::Marquee { .. })) {
             self.editor.board.follow_corners();
             self.sync_ropes();
         }
@@ -1463,6 +1542,7 @@ impl App {
     }
     // Confirma o gesto como ação do quadro.
     pub fn finish_gesture(&mut self, p: Point) {
+        if self.edge_time.take().is_some() {self.save_view()}
         if let Some(e) = &mut self.writing {
             e.selecting = false;
         }
@@ -1490,6 +1570,10 @@ impl App {
                     self.persist(Assets::new());
                 }
             }
+            Some(Gesture::Adjust {pin:true,before,..}) => {
+                self.tool = Tool::Select;
+                self.commit(before, Assets::new())
+            }
             Some(Gesture::Pan(_)) => self.save_view(),
             Some(Gesture::Rotate { before, .. } | Gesture::Radius { before, .. }) =>
                 self.commit(before, Assets::new()),
@@ -1508,7 +1592,10 @@ impl App {
                 | Gesture::TextWidth { before, .. },
             ) => {
                 if groups::frame(self.board(), &self.selected).is_none() {
-                    let ids: Vec<_> = self.selected.iter().copied().collect();
+                    // Somente caixas de texto automáticas precisam de recomposição.
+                    let ids: Vec<_> = self.board().images.iter()
+                        .filter(|i| i.text.as_ref().is_some_and(|t| t.auto_size != 0) && self.selected.contains(&i.id))
+                        .map(|i| i.id).collect();
                     for id in ids {
                         self.fit_text(id);
                     }
@@ -1518,8 +1605,16 @@ impl App {
             Some(Gesture::Connect(id)) => {
                 if let Some(target) = self.pin_at(p) {
                     let before = self.board().clone();
-                    if let Some(cord) = self.editor.board.connect(id, target) {
-                        self.selected.clear();
+                    let lote = self.selected.len() > 1;
+                    if lote && self.selected.contains(&target) { return; }
+                    let origens = if lote {
+                        self.selected.iter().copied().collect::<Vec<_>>()
+                    } else { vec![id] };
+                    let mut ultima = None;
+                    for origem in origens {
+                        // O quadro já rejeita duplicatas e elementos sem pino.
+                        let Some(cord) = self.editor.board.connect(origem, target) else { continue };
+                        ultima = Some(cord);
                         if self.settings.rope
                             && let Some(c) = self.editor.board.cords.last_mut()
                         {
@@ -1527,6 +1622,10 @@ impl App {
                             c.width = 7.;
                             c.color = 0xdc2427;
                         }
+                    }
+                    // Uma única entrada no histórico para o gesto inteiro.
+                    if let Some(cord) = ultima {
+                        self.selected.clear();
                         self.selection = Some(Selection::Cord(cord));
                         self.commit(before, Assets::new());
                     }
@@ -1545,12 +1644,14 @@ impl App {
     }
     // Restaura o estado anterior ao gesto interrompido.
     pub fn cancel_gesture(&mut self) {
+        if self.edge_time.take().is_some() {self.save_view()}
         if let Some(e) = &mut self.writing {
             e.selecting = false;
         }
         if let Some(q) = &mut self.picker {
             q.drag = 0;
         }
+        if matches!(self.gesture,Some(Gesture::Adjust{pin:true,..})) {self.tool=Tool::Select}
         match self.gesture.take() {
             Some(Gesture::Crop { start, .. }) => {
                 if let Some(s) = &mut self.cropper {
@@ -1670,6 +1771,7 @@ impl App {
         if self.protected() {
             return;
         }
+        self.popup=0;
         self.finish_edit();
         self.cancel_gesture();
         let before = self.board().clone();
@@ -1887,19 +1989,17 @@ fn content_bounds(
 // Grupos planos usam identificadores do próprio quadro e não criam elementos ou pinos.
 impl App {
     fn protected(&self) -> bool {
-        self.selected
-            .iter()
-            .any(|&id| self.board().image(id).is_some_and(|i| i.locked))
+        // Consulta a seleção apenas para elementos bloqueados, sem uma busca por ID a cada item.
+        !self.selected.is_empty() && self.board().images.iter()
+            .any(|i| i.locked && self.selected.contains(&i.id))
     }
     // Um grupo parcial ou bloqueado não admite transformações coletivas.
     fn frozen_size(&self) -> bool {
         self.protected()
             || self.selected.len() > 1
                 && groups::frame(self.board(), &self.selected).is_none()
-                && self
-                    .selected
-                    .iter()
-                    .any(|&id| self.board().image(id).is_some_and(|i| i.group != 0))
+                && self.board().images.iter()
+                    .any(|i| i.group != 0 && self.selected.contains(&i.id))
     }
     // Clique comum seleciona a unidade. O gesto interno usa a seleção explícita.
     fn pick_unit(&mut self, id: Id, shift: bool) {
@@ -2020,7 +2120,7 @@ impl App {
     }
     // Cadeado adjacente ao painel de Nexo, ou centralizado na seleção coletiva.
     fn unlock_box(&self) -> Option<BoxF> {
-        if !self.protected() || self.gesture.is_some() {
+        if self.gesture.is_some() || !self.protected() {
             return None;
         }
         let r = self.bounds()?;

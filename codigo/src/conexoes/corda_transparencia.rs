@@ -54,6 +54,7 @@ struct Spot {
 }
 #[derive(Default)]
 pub(super) struct Hover {
+    strength: f32,
     areas: Vec<Area>,
     masks: HashMap<Id, ID2D1Brush>,
     spots: HashMap<Id, Spot>,
@@ -91,7 +92,7 @@ impl Hover {
         self.areas
             .iter()
             .filter(|r| r.id == id || r.frame.inset(tip) >= 0.)
-            .map(|r| 1. - (1. - MIN_ALPHA) * r.amount)
+            .map(|r| 1. - self.strength * r.amount)
             .fold(1., f32::min)
     }
     // Combina os dois efeitos pelo mínimo para não escurecer duas vezes a mesma fibra.
@@ -125,7 +126,7 @@ impl Hover {
         };
         for r in &self.areas {
             let (a, s) = r.frame.bounds();
-            paint(a, a + s, &|p| r.alpha(p, g.scale));
+            paint(a, a + s, &|p| 1.-(1.-r.alpha(p, g.scale))*self.strength/(1.-MIN_ALPHA));
         }
         for e in ends.iter().filter(|e| e.alpha < 1.) {
             let d = e.size + (EDGE_PX / g.scale) as f64;
@@ -136,7 +137,7 @@ impl Hover {
             let d = (RADIUS_PX / g.scale) as f64;
             let pad = Point::new(d, d);
             paint(s.center - pad, s.center + pad, &|p| {
-                opacity((p - s.center).length() as f32 * g.scale, s.amount)
+                opacity((p - s.center).length() as f32 * g.scale, s.amount*self.strength/(1.-MIN_ALPHA))
             });
         }
         let bitmap = g
@@ -160,8 +161,29 @@ impl Hover {
         }
     }
     // Prepara o contexto gráfico para a próxima camada.
-    pub fn begin(&mut self, g: &Graphics, id: Id, alpha: f32, ends: [End; 2]) -> bool {
-        if (!self.areas.is_empty() || ends.iter().any(|e| e.alpha < 1.))
+    // Só cria uma camada quando a corda pode cruzar a região esmaecida.
+    // Usa todos os pontos para incluir curvas e o balanço do barbante.
+    fn cruza_area(&self, caminho: &[Point], margem: f64) -> bool {
+        if self.areas.is_empty() { return false; }
+        let mut min = caminho[0];
+        let mut max = min;
+        for p in &caminho[1..] {
+            min.x = min.x.min(p.x);
+            min.y = min.y.min(p.y);
+            max.x = max.x.max(p.x);
+            max.y = max.y.max(p.y);
+        }
+        self.areas.iter().any(|area| {
+            let (a,s) = area.frame.bounds();
+            min.x <= a.x+s.x+margem && max.x >= a.x-margem &&
+            min.y <= a.y+s.y+margem && max.y >= a.y-margem
+        })
+    }
+    pub fn begin(&mut self, g: &Graphics, id: Id, alpha: f32, ends: [End; 2], caminho: &[Point], largura: f64) -> bool {
+        // Folga para o filtro da máscara, antialiasing e contorno da seleção.
+        let margem = largura + 2. + 8. / g.scale as f64;
+        if (ends.iter().any(|e| e.alpha < 1.) || self.cruza_area(caminho, margem)
+            || (!self.areas.is_empty() && self.spots.contains_key(&id)))
             && let Some(mask) = self.area_mask(g, id, &ends)
         {
             unsafe {
@@ -218,7 +240,7 @@ impl Hover {
                                 1.,
                                 1.,
                                 1.,
-                                opacity(t * RADIUS_PX, level as f32 / LEVELS as f32),
+                                opacity(t * RADIUS_PX, level as f32 / LEVELS as f32*self.strength/(1.-MIN_ALPHA)),
                             ),
                         }
                     });
@@ -265,7 +287,14 @@ impl Hover {
 impl App {
     // Anima a área do elemento superior e o foco radial independente.
     pub(super) fn update_hover(&mut self) {
-        if self.home()
+        let strength=if self.settings.fade {self.settings.intensity.min(100) as f32/100.} else {0.};
+        let h=self.hover.get_mut();
+        if h.strength!=strength {
+            h.strength=strength;
+            h.masks.clear();
+            h.brushes.clear();
+        }
+        if self.offscreen || strength==0. || self.home()
             || self.modal()
             || matches!(
                 self.gesture,
@@ -290,7 +319,7 @@ impl App {
             && self.popup == 0
             && self.cursor.x >= 0.
         {
-            self.cord_at(self.cursor)
+            self.cord_near(self.cursor,8.)
         } else {
             None
         };
@@ -318,6 +347,9 @@ impl App {
         } else {
             None
         };
+        let camera = self.logical_camera();
+        let vista = self.view();
+        let quadro = &self.editor.board;
         let h = self.hover.get_mut();
         let now = Instant::now();
         let dt = h
@@ -336,6 +368,10 @@ impl App {
                 r.frame = t.frame;
                 r.amount = (r.amount + dt / IN_SECONDS).min(1.);
             } else {
+                // A área que desaparece também acompanha a câmera. Uma área antiga
+                // em pixels de tela poderia cobrir centenas de pinos ao afastar.
+                let Some(i) = quadro.image(r.id) else { return false };
+                r.frame = Frame::new(camera.screen(i.position, vista), i.size * camera.zoom, i.angle());
                 r.amount = (r.amount - dt / OUT_SECONDS).max(0.);
             }
             h.animating |= r.amount > 0. && r.amount < 1.;
@@ -349,6 +385,11 @@ impl App {
     }
 }
 
+
 // Amostra uma corda cruzando os dois limites e o centro da nota.
+
 // O trecho visível segue a diagonal, sem esmaecer os cantos vazios da envolvente.
+
 // Raio em tela, transição em pixels físicos, sem influência da outra extremidade.
+
+// Uma curva pode entrar na área pelo meio mesmo com as duas pontas fora.

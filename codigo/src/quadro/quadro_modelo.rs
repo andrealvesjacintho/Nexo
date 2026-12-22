@@ -37,6 +37,8 @@ pub struct Image {
     pub position: Point,
     pub size: Point,
     pub pin: Option<Pin>,
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub inactive_pin: Option<Pin>,
     #[serde(default = "opaque")]
     pub opacity: f32,
     #[serde(default)]
@@ -86,6 +88,8 @@ pub struct Board {
     pub next_id: Id,
     pub images: Vec<Image>,
     pub cords: Vec<Cord>,
+    #[serde(default, skip_serializing_if="Vec::is_empty")]
+    pub dormant: Vec<Cord>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub strokes: Vec<Stroke>,
 }
@@ -96,6 +100,7 @@ impl Default for Board {
             next_id: 1,
             images: vec![],
             cords: vec![],
+            dormant: vec![],
             strokes: vec![],
         }
     }
@@ -248,6 +253,7 @@ impl Board {
                 || image
                     .shape
                     .is_some_and(|s| image.asset != 0 || image.text.is_some() || !s.valid())
+                || (image.pin.is_some() && image.inactive_pin.is_some())
                 || (image.loose() && image.pin.is_none())
                 || image
                     .text
@@ -255,7 +261,7 @@ impl Board {
                     .is_some_and(|r| image.asset != 0 || !r.valid())
                 || image
                     .pin
-                    .as_ref()
+                    .as_ref().or(image.inactive_pin.as_ref())
                     .is_some_and(|p| p.size <= 0. || !(0.0..=1.).contains(&p.opacity))
                 || image.asset >= self.next_id
                 || image.id >= self.next_id
@@ -275,15 +281,15 @@ impl Board {
                 bail!("Canto de destino inválido.");
             }
         }
-        for cord in &self.cords {
+        for (cord, asleep) in self.cords.iter().map(|c|(c,false)).chain(self.dormant.iter().map(|c|(c,true))) {
             if cord.id <= 0
                 || cord.from == cord.to
                 || !(0.0..=1.).contains(&cord.opacity)
                 || cord.width <= 0.0
                 || cord.id >= self.next_id
                 || !seen.insert(cord.id)
-                || self.pin_position(cord.from).is_none()
-                || self.pin_position(cord.to).is_none()
+                || [cord.from,cord.to].iter().any(|&id| !self.image(id).is_some_and(|i| i.pin.is_some() || (asleep && i.inactive_pin.is_some())))
+                || (asleep && self.pin_position(cord.from).is_some() && self.pin_position(cord.to).is_some())
             {
                 bail!("Conexão inválida no quadro.");
             }
@@ -371,21 +377,28 @@ impl Board {
             position,
             size,
             pin: None,
+            inactive_pin: None,
             opacity: 1.,
             rotation: 0.,
         });
         id
     }
-    // Alterna o pino e remove conexões ao desativar.
+    // Suspende cada conexão uma vez, mesmo se as duas pontas forem desligadas.
     pub fn toggle_pin(&mut self, id: Id) {
-        if let Some(image) = self.image_mut(id) {
-            if image.pin.is_some() {
-                image.pin = None;
-                self.cords.retain(|c| c.from != id && c.to != id);
-            } else if !image.shape.is_some_and(|s| s.kind == Kind::Line) {
-                // Não criar pinos novos em linhas ou setas. Preservar os antigos ao carregar.
-                image.pin = Some(Pin::default());
-            }
+        let Some(i) = self.image_mut(id) else {return};
+        if i.loose() {return}
+        if i.pin.is_some() {
+            i.inactive_pin = i.pin.take();
+            let (off,on) = self.cords.drain(..).partition::<Vec<_>,_>(|c| c.from==id || c.to==id);
+            self.dormant.extend(off);
+            self.cords = on;
+        } else if i.inactive_pin.is_some() || !i.shape.is_some_and(|s| s.kind == Kind::Line) {
+            i.pin = Some(i.inactive_pin.take().unwrap_or_default());
+            if self.dormant.is_empty() {return}
+            let active: std::collections::HashSet<_> = self.images.iter().filter(|i| i.pin.is_some()).map(|i| i.id).collect();
+            let (on,off) = self.dormant.drain(..).partition::<Vec<_>,_>(|c| active.contains(&c.from) && active.contains(&c.to));
+            self.dormant = off;
+            self.cords.extend(on);
         }
     }
     // Liga dois pinos distintos sem duplicar a conexão.
@@ -466,6 +479,7 @@ impl Board {
             .map(|i| i.id)
             .collect();
         if !old.is_empty() {
+            self.dormant.retain(|c| !old.contains(&c.from) && !old.contains(&c.to));
             self.images.retain(|i| !old.contains(&i.id));
             self.cords
                 .retain(|c| !old.contains(&c.from) && !old.contains(&c.to));
@@ -528,10 +542,12 @@ impl Board {
         self.images.retain(|i| i.id != id);
         self.follow_corners();
         self.clean_groups();
+        self.dormant.retain(|c| c.from != id && c.to != id);
         self.cords.retain(|c| c.from != id && c.to != id);
     }
     // Desfaz a ligação identificada.
     pub fn delete_cord(&mut self, id: Id) {
+        self.dormant.retain(|c| c.id != id);
         self.cords.retain(|c| c.id != id);
     }
 }
@@ -737,8 +753,10 @@ impl Image {
 }
 
 // Mede a caixa nos quatro sentidos e rejeita estilos inválidos antes da persistência.
+
 // Uma caixa estreita diagonal rejeita cliques e seleções no canto vazio da envolvente.
 // A ponta acompanha o elemento. O deslocamento até o nó permanece vertical na tela.
+
 // Cada ponto é uma fração da caixa local. A pressão fica reservada e não afeta a pintura.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Drawing {
@@ -868,4 +886,6 @@ impl Image {
         self.crop = (crop != Crop::default()).then_some(crop);
     }
 }
+
+
 // As quatro bordas conservam a fração local depois de mover, redimensionar e girar.

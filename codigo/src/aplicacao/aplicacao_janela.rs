@@ -58,7 +58,11 @@ fn fullscreen(hwnd: HWND) -> windows::core::Result<()> {
             GetWindowPlacement(hwnd, &mut placement)?;
             let style = GetWindowLongW(hwnd, GWL_STYLE);
             let extended = GetWindowLongW(hwnd, GWL_EXSTYLE);
-            FULL.set(Some((style, extended, placement)));
+            // Na primeira abertura a janela ainda está oculta. F11 deve restaurá-la visível.
+            if style & WS_VISIBLE.0 as i32 == 0 {
+                placement.showCmd = SW_SHOWNORMAL.0 as u32;
+            }
+            FULL.set(Some((style | WS_VISIBLE.0 as i32, extended, placement)));
             SetWindowLongW(
                 hwnd,
                 GWL_EXSTYLE,
@@ -324,6 +328,15 @@ fn editing() -> bool {
 }
 // Publica a seleção antes de concluir um eventual recorte.
 fn copy_selection(hwnd: HWND, cut: bool) {
+    if let Some(t)=APP.with(|s|s.borrow().as_ref().filter(|a|a.naming()).map(App::name_selection)) {
+        if !t.is_empty() {
+            match clipboard::write_name(hwnd,&t) {
+                Ok(()) if cut => change(hwnd,|a|a.name_insert(&[])),
+                Err(e)=>change(hwnd,|a|a.error(e)), _=>{}
+            }
+        }
+        return
+    }
     if editing() {
         if let Some(t) = APP.with(|s| s.borrow().as_ref().and_then(App::selected_text)) {
             match clipboard::write_text(hwnd, &t) {
@@ -353,6 +366,13 @@ fn copy_selection(hwnd: HWND, cut: bool) {
 }
 // Distribui o conteúdo colado conforme o foco.
 fn paste(hwnd: HWND) {
+    if APP.with(|s|s.borrow().as_ref().is_some_and(App::naming)) {
+        match clipboard::read_text(hwnd) {
+            Ok(t)=>change(hwnd,|a|a.name_insert(&t)),
+            Err(e)=>change(hwnd,|a|a.error(e))
+        }
+        return
+    }
     if APP.with(|s| s.borrow().as_ref().is_some_and(App::cropping)) {
         return;
     }
@@ -435,6 +455,7 @@ unsafe fn run_window() -> Result<()> {
         let base = exe
             .parent()
             .ok_or_else(|| anyhow!("Executável sem diretório"))?;
+        // O ensaio da fila Win32 também fica inteiramente na biblioteca temporária.
         let data = portable_dir(base)?;
         let _ = PORTABLE.set(data.is_some());
         let dir = if let Some(data) = data {
@@ -471,6 +492,8 @@ unsafe fn run_window() -> Result<()> {
             Some(instance.into()),
             None,
         )?;
+        // Cria os buffers já no tamanho final, sem expor a janela intermediária.
+        fullscreen(hwnd)?;
         let mut bounds = RECT::default();
         GetClientRect(hwnd, &mut bounds)?;
         DPI.set(dpi_value(GetDpiForWindow(hwnd)));
@@ -478,16 +501,19 @@ unsafe fn run_window() -> Result<()> {
         graphics.set_dpi(DPI.get());
         let mut app = App::open(graphics, path, dir)?;
         app.apply_ui_zoom();
+        // Prepara a primeira cena antes de tornar a janela visível.
+        app.frame();
         APP.with(|slot| *slot.borrow_mut() = Some(app));
         DragAcceptFiles(hwnd, true);
 
         let _ = ShowWindow(hwnd, SW_SHOW);
-        // Guarda o estado de janela só durante esta execução.
-        fullscreen(hwnd)?;
+        // Repinta após a exibição caso o DXGI tenha sinalizado oclusão.
         let _ = InvalidateRect(Some(hwnd), None, false);
         let mut msg = MSG::default();
         let mut ready = false;
         let mut dirty = true;
+        let mut previous = std::time::Instant::now();
+        let mut had_focus = false;
         'main: loop {
             // Processa entradas após o sinal do DXGI para evitar a espera por WM_TIMER.
             for _ in 0..128 {
@@ -521,7 +547,15 @@ unsafe fn run_window() -> Result<()> {
             let foreground = GetForegroundWindow() == hwnd;
             // Em tela cheia, adia também os quadros pendentes enquanto outro app tem o foco.
             let suspended = FULL.get().is_some() && !foreground;
-            let draw = !minimized && !suspended && (dirty || (foreground && animated));
+            // Evita giro com temporizadores vencidos e limita repinturas em segundo plano.
+            dirty |= foreground && !had_focus;
+            had_focus = foreground;
+            let cooldown = 100u32.saturating_sub(previous.elapsed().as_millis().min(100) as u32);
+            let draw = !minimized && !suspended && (foreground || cooldown == 0) && (dirty || (foreground && animated));
+            let delay = if minimized || !foreground {
+                let wait = delay.max(80);
+                if dirty && !minimized && !suspended {wait.min(cooldown.max(1))} else {wait}
+            } else {delay};
             if draw && (ready || handle.is_none()) {
                 let mut cursor = MOTION.take();
                 if dragging
@@ -543,6 +577,7 @@ unsafe fn run_window() -> Result<()> {
                     }
                     app.frame();
                 });
+                previous = std::time::Instant::now();
                 dirty = false;
                 ready = false;
                 continue;
@@ -574,6 +609,19 @@ unsafe extern "system" fn window_proc(
 ) -> LRESULT {
     unsafe {
         match message {
+            WM_SETCURSOR if (lparam.0 & 0xffff)==HTCLIENT as isize && GetForegroundWindow()==hwnd => {
+                // Consulta somente o controle sob o ponteiro, sem agendar um quadro.
+                let p=client_cursor(hwnd);
+                let kind=APP.with(|s|s.try_borrow().ok().and_then(|slot| {
+                    let a=slot.as_ref()?;
+                    if a.name_field_at(p) {Some(IDC_IBEAM)} else if a.hint_at(p).is_some() {Some(IDC_HAND)} else {None}
+                }));
+                if let Some(id)=kind && let Ok(cursor)=LoadCursorW(None,id) {
+                    SetCursor(Some(cursor));
+                    return LRESULT(1)
+                }
+                DefWindowProcW(hwnd,message,wparam,lparam)
+            }
             WM_ERASEBKGND => LRESULT(1),
             WM_DPICHANGED => {
                 let dpi = dpi_value((wparam.0 & 0xffff) as u32);
@@ -641,6 +689,11 @@ unsafe extern "system" fn window_proc(
                         logical(Point::new(client.x as f64, client.y as f64)),
                     )
                 });
+                LRESULT(0)
+            }
+            WM_RBUTTONDOWN => {
+                MOTION.take();
+                change(hwnd, |a| a.context_at(logical(physical_point(lparam))));
                 LRESULT(0)
             }
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_MBUTTONDOWN => {
@@ -711,7 +764,7 @@ unsafe extern "system" fn window_proc(
                     if APP.with(|s| {
                         s.borrow()
                             .as_ref()
-                            .is_some_and(|a| a.picker_drag() || a.selecting())
+                            .is_some_and(|a| a.picker_drag() || a.selecting() || a.name_dragging())
                     }) {
                         SetCapture(hwnd);
                     }
@@ -736,6 +789,11 @@ unsafe extern "system" fn window_proc(
                 LRESULT(0)
             }
             WM_MOUSEMOVE => {
+                // Uma janela inativa não precisa recalcular dicas, máscaras e hit tests.
+                // A captura preserva o arraste que começou na janela.
+                if GetForegroundWindow() != hwnd && GetCapture() != hwnd {
+                    return LRESULT(0);
+                }
                 let mut tracking = TRACKMOUSEEVENT {
                     cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
                     dwFlags: TME_LEAVE,
@@ -747,7 +805,9 @@ unsafe extern "system" fn window_proc(
                 }
                 // A fila da câmera pode saltar posições, o traço deve receber todas as amostras.
                 let p = logical(physical_point(lparam));
-                if APP.with(|slot| slot.borrow().as_ref().is_some_and(App::tracing)) {
+                if APP.with(|slot| slot.borrow().as_ref().is_some_and(App::name_dragging)) {
+                    change(hwnd,|a|a.name_motion(p));
+                } else if APP.with(|slot| slot.borrow().as_ref().is_some_and(App::tracing)) {
                     // Durante a captura, movimentos sem o botão pressionado não fazem parte do traço.
                     if button_stroke(wparam.0) {
                         change(hwnd, |a| a.move_cursor(p, false));
@@ -770,6 +830,7 @@ unsafe extern "system" fn window_proc(
                 MOTION.take();
                 change(hwnd, |app| {
                     let p = logical(physical_point(lparam));
+                    if app.name_dragging() {app.name_motion(p);app.name_release();return}
                     app.move_cursor(p, GetKeyState(VK_SHIFT.0 as i32) < 0);
                     app.finish_gesture(p);
                 });
@@ -777,7 +838,7 @@ unsafe extern "system" fn window_proc(
                 LRESULT(0)
             }
             WM_CAPTURECHANGED => {
-                change(hwnd, |app| app.cancel_gesture());
+                change(hwnd, |app| {app.name_release();app.cancel_gesture()});
                 LRESULT(0)
             }
             WM_DROPFILES => {
@@ -799,7 +860,20 @@ unsafe extern "system" fn window_proc(
                 change(hwnd, App::refresh_fonts);
                 LRESULT(0)
             }
+            WM_KILLFOCUS => {
+                MOTION.take();
+                APP.with(|s| {
+                    if let Ok(mut slot) = s.try_borrow_mut()
+                        && let Some(a) = slot.as_mut() {
+                        a.leave_cursor();
+                    }
+                });
+                PAINT.set(true);
+                DefWindowProcW(hwnd, message, wparam, lparam)
+            }
             WM_SETFOCUS => {
+                // Ao voltar, amostrar a posição atual, mesmo com o mouse parado.
+                MOTION.set(Some(client_cursor(hwnd)));
                 PAINT.set(true);
                 if APP.with(|s| s.borrow().as_ref().is_some_and(|a| a.fonts_missing())) {
                     change(hwnd, App::refresh_fonts);
@@ -919,6 +993,16 @@ unsafe extern "system" fn window_proc(
                 }
                 let ctrl =
                     GetKeyState(VK_CONTROL.0 as i32) < 0 && GetKeyState(VK_RMENU.0 as i32) >= 0;
+                if APP.with(|s|s.borrow().as_ref().is_some_and(App::naming)) {
+                    let shift=GetKeyState(VK_SHIFT.0 as i32)<0;
+                    match (ctrl,wparam.0) {
+                        (true,67|88)=>copy_selection(hwnd,wparam.0==88),
+                        (true,86)=>paste(hwnd),
+                        (false,8)=>{}, // O Backspace comum chega por WM_CHAR.
+                        _=>change(hwnd,|a|a.name_key(wparam.0 as u32,ctrl,shift))
+                    }
+                    return LRESULT(0)
+                }
                 if ctrl && wparam.0 == 0x56 {
                     paste(hwnd);
                     return LRESULT(0);
@@ -963,7 +1047,7 @@ unsafe extern "system" fn window_proc(
                     (false, 9) if !shift && lparam.0 & (1 << 30) == 0 => {
                         change(hwnd, |a| a.navigation(9))
                     }
-                    (false, k) if k == VK_DELETE.0 as u32 => change(hwnd, |app| app.delete()),
+                    (false, k) if k == VK_DELETE.0 as u32 || k == VK_BACK.0 as u32 => change(hwnd, |app| app.delete()),
                     (false, k) if k == VK_ESCAPE.0 as u32 => {
                         change(hwnd, |app| app.escape());
                         let _ = ReleaseCapture();
@@ -984,6 +1068,7 @@ unsafe extern "system" fn window_proc(
         }
     }
 }
+
 // A linha de comando precisa preservar espaços e acentos no aplicativo e no quadro.
 fn open_command(exe: &Path) -> String {
     format!("\"{}\" \"%1\"", exe.display())

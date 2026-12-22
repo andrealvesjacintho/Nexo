@@ -3,6 +3,19 @@ use super::*;
 use crate::model::{Ink, Kind, Shape};
 use windows::Win32::Graphics::Direct2D::{Common::*, *};
 use windows_numerics::Vector2;
+// A ponta deve apontar a partir do corte real, mesmo se a curva voltar sobre si.
+fn encontro(path: &[Point], mut distancia: f64) -> Point {
+    for par in path.windows(2) {
+        let delta = par[1] - par[0];
+        let trecho = delta.length();
+        if trecho > 0. && distancia <= trecho {
+            return par[0] + delta * (distancia / trecho);
+        }
+        distancia -= trecho;
+    }
+    path[path.len()-1]
+}
+
 // Converte coordenadas do quadro para Direct2D.
 fn vec2(p: Point) -> Vector2 {
     Vector2 {
@@ -61,7 +74,7 @@ impl App {
         });
     }
     // A cor de criação fica ao lado da ferramenta que está ativa.
-    fn vector_color_box(&self) -> Option<(BoxF, usize)> {
+    pub(super) fn vector_color_box(&self) -> Option<(BoxF, usize)> {
         if self.focus || self.menu || !matches!(self.tool, Tool::Line | Tool::Arrow) {
             return None;
         }
@@ -176,16 +189,19 @@ impl App {
             let total: f64 = path.windows(2).map(|p| (p[1]-p[0]).length()).sum();
             let head = (w as f64 * 4. + 5. * z).min(total * 0.42);
             let cap = |tip: Point, neighbor: Point| {
-                let d = tip - neighbor;
+                let mut d = tip - neighbor;
+                // No retorno exato, usa a direção entre os extremos.
+                if d.length() < 1e-8 { d = if tip == b { b - a } else { a - b }; }
                 let dir = d / d.length().max(1e-9);
                 let back = tip - dir * head;
                 let wing = Point::new(dir.y, -dir.x) * (head * 0.42);
                 let _ = polygon(g, &[tip, back + wing, back - wing], edge, edge, 0.);
             };
-            if f.heads > 0 { cap(b, path[path.len()-2]); }
-            if f.heads == 2 { cap(a, path[1]); }
+
             let first = if f.heads == 2 {head * 0.9} else {0.};
             let last = total - if f.heads > 0 {head * 0.9} else {0.};
+            if f.heads > 0 { cap(b, encontro(path, last)); }
+            if f.heads == 2 { cap(a, encontro(path, first)); }
             if path.len() == 2 && !f.dashed {
                 let dir = (b - a) / len;
                 g.line(a + dir * first, a + dir * last, edge, w);
@@ -233,11 +249,8 @@ impl App {
         }
     }
     // Painel complementar à barra do Nexo, com reposicionamento no rodapé.
-    fn vector_bar(&self) -> Option<(BoxF, Shape)> {
-        if self.protected() {
-            return None;
-        }
-        if self.gesture.is_some() || self.selected.len() != 1 || self.popup != 0 {
+    pub(super) fn vector_bar(&self) -> Option<(BoxF, Shape)> {
+        if self.gesture.is_some() || self.selected.len() != 1 || self.popup != 0 || self.protected() {
             return None;
         }
         let Selection::Image(id) = self.selection? else {
@@ -256,14 +269,16 @@ impl App {
             }
         }
         let v = self.view();
-        let x = (a.x + s.x / 2. - 200.).clamp(8., (v.x - 408.).max(8.));
+        // O controle único mantém o mesmo centro ao alternar as pontas.
+        let width = 302.;
+        let x = (a.x + s.x / 2. - width / 2.).clamp(8., (v.x - width - 8.).max(8.));
         let y = if a.y + s.y + 60. < v.y {
             a.y + s.y + 14.
         } else {
             a.y - 52.
         };
         Some((
-            rect(x as _, y.clamp(70., (v.y - 46.).max(70.)) as _, 400., 38.),
+            rect(x as _, y.clamp(70., (v.y - 46.).max(70.)) as _, width as _, 38.),
             f,
         ))
     }
@@ -274,48 +289,53 @@ impl App {
         };
         let g = &self.graphics;
         g.panel(r, self.settings.grain);
-        for dx in [101., 156., 262., 360.] {
+        for dx in [101., 207., r.right-r.left-55.] {
             g.divider(r.left + dx, r.top, 38.);
         }
         // A amostra representa o tracejado e as pontas configuradas.
         let y = r.top + 19.;
         let curved = f.bend.is_some_and(|d| d.length() >= 0.01);
-        g.chalk_alpha(r.left + 380., y, 5, 0xffffff, if curved { 1. } else { 0.25 });
+        g.chalk_alpha(r.right - 75., y, 5, 0xffffff, if curved { 1. } else { 0.25 });
         let p = |x: f32| Point::new((r.left + x) as _, y as _);
-        for n in 0..5 {
-            let x = 16. + n as f32 * 14.;
+        let esquerda = f.heads == 2 || (f.heads == 1 && f.reverse_x);
+        let direita = f.heads == 2 || (f.heads == 1 && !f.reverse_x);
+        for (x, d, ativa) in [(15.,8.,esquerda),(85.,-8.,direita)] {
+            if ativa {
+                for dy in [-6.,6.] {
+                    g.line(p(x),p(x+d)+Point::new(0.,dy),rgb(0xffffff),1.6);
+                }
+            }
+        }
+        // Um traço contínuo evita emendas de antialiasing.
+        if !f.dashed { g.line(p(15.),p(85.),rgb(0xffffff),1.6); }
+        for n in 0..if f.dashed {5} else {0} {
+            let x = 15. + n as f32 * 15.5;
             g.line(
                 p(x),
-                p(x + if f.dashed { 8. } else { 14. }),
+                p(x + 8.),
                 rgb(0xffffff),
                 1.6,
             );
         }
         // Eixo e intervalos idênticos para os dois sinais e o número.
-        for x in [174., 244.] {
+        for x in [119., 189.] {
             g.line(p(x - 8.), p(x + 8.), rgb(0xffffff), 1.5);
         }
         g.line(
-            p(244.) - Point::new(0., 8.),
-            p(244.) + Point::new(0., 8.),
+            p(189.) - Point::new(0., 8.),
+            p(189.) + Point::new(0., 8.),
             rgb(0xffffff),
             1.5,
         );
-        g.line(p(279.), p(341.), rgb(0xffffff), 1.6);
-        for (x, d) in [(341., -8.), (279., 8.)].into_iter().take(f.heads as usize) {
-            for dy in [-6., 6.] {
-                g.line(p(x), p(x + d) + Point::new(0., dy), rgb(0xffffff), 1.6);
-            }
-        }
         self.theme.text(
             g,
             &format!("{}", f.width),
-            rect(r.left + 191., r.top, 36., 38.),
+            rect(r.left + 136., r.top, 36., 38.),
             6,
             0xffffff,
         );
 
-        g.dot(r.left + 130., r.top + 19., 8., f.stroke.rgb);
+        g.dot(r.right - 27., r.top + 19., 8., f.stroke.rgb);
     }
     // Uma alteração da barra equivale a uma ação de histórico.
     pub(super) fn change_vector(&mut self, op: impl FnOnce(&mut Shape)) {
@@ -343,21 +363,38 @@ impl App {
         }
         let x = p.x - r.left as f64;
         if x < 101. && f.kind == Kind::Line {
-            self.change_vector(|f| f.dashed = !f.dashed);
-        } else if x < 156. {
+            self.change_vector(|f| {
+                if (30.0..71.0).contains(&x) {
+                    f.dashed = !f.dashed;
+                    return;
+                }
+                // O formato armazena a ponta única no destino. Para apontar
+                // na direção oposta, inverte também os vínculos de cada ponta.
+                let origem = (x < 30.) != f.reverse_x;
+                let mut a = f.heads == 2;
+                let mut b = f.heads > 0;
+                if origem { a = !a; } else { b = !b; }
+                if a && !b {
+                    f.reverse_x = !f.reverse_x;
+                    f.reverse_y = !f.reverse_y;
+                    f.links.swap(0,1);
+                    f.edge_uv.swap(0,1);
+                }
+                f.heads = a as u8 + b as u8;
+            });
+        } else if x >= (r.right-r.left-55.) as f64 {
             self.open_picker(r, f.stroke, picker::Target::Vector);
-        } else if x < 262. {
-            if !(191.0..227.).contains(&x) {
+        } else if x < 207. {
+            if !(136.0..172.).contains(&x) {
                 self.change_vector(|f| {
-                    f.width = (f.width + if x < 191. { -1. } else { 1. }).clamp(1., 64.)
+                    f.width = (f.width + if x < 136. { -1. } else { 1. }).clamp(1., 64.)
                 });
             }
-        } else if x >= 360. {
+        } else if x >= (r.right-r.left-95.) as f64 {
             if f.bend.is_some_and(|d| d.length() >= 0.01) {
                 self.change_vector(|f| f.bend = None);
             }
-        } else if f.kind == Kind::Line {
-            self.change_vector(|f| f.heads = (f.heads + 1) % 3);
+
         }
         true
     }

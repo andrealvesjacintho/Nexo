@@ -142,6 +142,9 @@ impl Graphics {
             return false;
         };
         let side = (match id {
+            // As margens dos PNGs novos diferem. Ambos os sinais ocupam cerca de 20 px.
+            7 => 40.,
+            8 => 44.,
             18 => 44.,
             26 | 23 => 26.,
             _ => 28.,

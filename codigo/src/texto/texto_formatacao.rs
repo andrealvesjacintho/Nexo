@@ -26,7 +26,7 @@ const HINTS: [&str; 15] = [
 ];
 impl App {
     // Distribui os controles conforme a largura disponível.
-    fn buttons(&self) -> [BoxF; 16] {
+    pub(super) fn buttons(&self) -> [BoxF; 16] {
         let split = self.view().x < 866.;
         let progress = self.text_slide.amount();
         // Seguir a caixa e inverter o lado quando a borda superior bloquear a barra.
@@ -438,7 +438,7 @@ impl App {
                 if n == 0 || inside(self.cursor, row) {
                     g.round(row, 5., 0x303030, 0);
                 }
-                theme.text(g, name, rect(x + 14., row.top, 216., 29.), 0, 0xfafafa);
+                theme.font_sample(g,name,rect(x + 14., row.top, 216., 29.));
             }
             if fonts.is_empty() {
                 theme.text(

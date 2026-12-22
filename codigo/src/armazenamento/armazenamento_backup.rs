@@ -38,6 +38,7 @@ pub struct Import {
     dir: tempfile::TempDir,
     manifest: Manifest,
     pub index: usize,
+    pub applied: usize,
 }
 #[derive(Clone, Copy)]
 pub enum Choice {
@@ -218,7 +219,7 @@ pub fn inspect(package: &Path, folder: &Path, p: &Progress) -> Result<Import> {
                 created_utc_seconds: 0,
                 boards: vec![Entry { name: name.into(), sha256: String::new(), length: 0 }],
             },
-            index: 0,
+            index: 0, applied: 0,
         });
     }
     let mut archive = ZipArchive::new(File::open(package)?)?;
@@ -257,7 +258,7 @@ pub fn inspect(package: &Path, folder: &Path, p: &Progress) -> Result<Import> {
     Ok(Import {
         dir,
         manifest,
-        index: 0,
+        index: 0, applied: 0,
     })
 }
 // Valida a cópia temporária antes de oferecer a importação.
@@ -293,7 +294,7 @@ impl Import {
             .manifest
             .boards
             .get(self.index)
-            .context("Importação concluída")?;
+            .context("Não há quadro pendente para importar.")?;
         let source = self.dir.path().join(format!("{}.nexo", self.index));
         let mut dest = folder.join(&e.name);
         if dest.exists() && matches!(choice, Choice::Keep | Choice::Skip) {
@@ -321,10 +322,12 @@ impl Import {
             self.dir.path().join(format!("local-{}.nexo", self.index)),
             "importacao",
         )?;
+        self.applied += 1;
         self.index += 1;
         Ok(())
     }
 }
+
 // Publica importações e restaurações com a mesma trava e cópia antes de substituir.
 fn publish(source: PathBuf, dest: PathBuf, replace: bool, saved: PathBuf, tag: &str) -> Result<()> {
     let _lock = BoardLock::acquire(&dest)?;

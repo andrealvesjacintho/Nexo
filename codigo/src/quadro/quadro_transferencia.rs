@@ -68,6 +68,11 @@ fn rich_format() -> u32 {
     unsafe { RegisterClipboardFormatW(w!("Nexo.RichText.v1")) }
 }
 // Publica texto Unicode e trechos internos na mesma operação.
+// Nomes de quadro não transportam formatação.
+pub fn write_name(hwnd:HWND, value:&[u16])->Result<()> {
+    let data:Vec<u8>=value.iter().copied().chain([0]).flat_map(u16::to_le_bytes).collect();
+    write_data(hwnd,&[(CF_UNICODETEXT.0 as u32,&data)])
+}
 pub fn write_text(hwnd: HWND, text: &crate::rich::RichText) -> Result<()> {
     let plain: Vec<u8> = text
         .text

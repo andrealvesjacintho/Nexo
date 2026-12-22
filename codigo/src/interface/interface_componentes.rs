@@ -80,6 +80,10 @@ pub struct Settings {
     pub grain: bool,
     pub physics: bool,
     pub rope: bool,
+    pub pin: crate::model::Pin,
+    pub tips: bool,
+    pub fade: bool,
+    pub intensity: u8,
 }
 impl Default for Settings {
     // Define os valores iniciais compatíveis com o formato.
@@ -94,6 +98,10 @@ impl Default for Settings {
             grain: true,
             physics: true,
             rope: false,
+            pin: Default::default(),
+            tips: true,
+            fade: true,
+            intensity: 75,
         }
     }
 }
@@ -135,6 +143,28 @@ impl Theme {
             Ok(Self { factory: f, formats })
         }
     }
+    // O DirectWrite resolve a família na coleção instalada no Windows.
+    pub fn font_sample(&self,g:&Graphics,name:&str,r:BoxF) {
+        unsafe {
+            let family=windows::core::HSTRING::from(name);
+            if let Ok(fmt)=self.factory.CreateTextFormat(&family,None,DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,15.,w!("pt-BR")) {
+                let _=fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+                let _=fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+                g.brush.SetColor(&rgb(0xfafafa));
+                g.context.DrawText(&name.encode_utf16().collect::<Vec<_>>(),&fmt,&r,&g.brush,D2D1_DRAW_TEXT_OPTIONS_CLIP,DWRITE_MEASURING_MODE_NATURAL);
+            } else {self.text(g,name,r,0,0xfafafa)}
+        }
+    }
+    // Inclui espaços finais ao medir o avanço do cursor no nome.
+    pub fn name_width(&self,units:&[u16])->f32 {
+        unsafe {
+            let mut m=DWRITE_TEXT_METRICS::default();
+            if let Ok(layout)=self.factory.CreateTextLayout(units,&self.formats[1],8192.,42.) {
+                let _=layout.GetMetrics(&mut m);
+            }
+            m.widthIncludingTrailingWhitespace
+        }
+    }
     // Mede a dica com a mesma fonte centralizada usada no desenho.
     pub fn hint_width(&self, label: &str) -> Option<f32> {
         let units: Vec<_> = label.encode_utf16().collect();
@@ -162,6 +192,13 @@ impl Theme {
 }
 impl Graphics {
     // Desenha o retângulo arredondado.
+    pub fn hover_round(&self,b:BoxF) {
+        unsafe {
+            let rr=D2D1_ROUNDED_RECT {rect:b,radiusX:9.,radiusY:9.};
+            self.brush.SetColor(&color(1.,1.,1.,0.07));
+            self.context.FillRoundedRectangle(&rr,&self.brush);
+        }
+    }
     pub fn round(&self, r: BoxF, radius: f32, c: u32, border: u32) {
         unsafe {
             let rr = D2D1_ROUNDED_RECT {
@@ -184,7 +221,11 @@ impl Graphics {
     }
     // Desenha o fundo do painel com granulação opcional.
     pub fn panel(&self, r: BoxF, grain: bool) {
-        self.round(r, 10., 0x101010, 0x262626);
+        self.panel_radius(r, grain, 10.);
+    }
+    // O granulado acompanha o contorno, inclusive no indicador circular.
+    pub fn panel_radius(&self, r: BoxF, grain: bool, radius: f32) {
+        self.round(r, radius, 0x101010, 0x262626);
         if grain
             && let Some(brush) = self.grain.get_or_init(|| {
                 let mut n = 23u32;
@@ -222,8 +263,8 @@ impl Graphics {
                     r.right - r.left - 4.,
                     r.bottom - r.top - 4.,
                 ),
-                radiusX: 8.,
-                radiusY: 8.,
+                radiusX: radius - 2.,
+                radiusY: radius - 2.,
             };
             unsafe {
                 self.context.FillRoundedRectangle(&rr, brush);

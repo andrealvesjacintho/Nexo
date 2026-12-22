@@ -28,10 +28,11 @@ impl Graphics {
 impl App {
     // Dicas com doze pontos de margem por lado, sempre dentro da janela.
     pub(super) fn draw_hint(&self, label: &str, anchor: BoxF, top: f32) {
-        self.draw_hint_panel(label, anchor, top, false);
+        self.draw_hint_panel(label, anchor, top, self.settings.grain);
     }
 
     fn draw_hint_panel(&self, label: &str, anchor: BoxF, top: f32, grain: bool) {
+        if !self.settings.tips {return}
         let view = self.view();
         let width = self.theme.hint_width(label).unwrap_or(304.)
             .min((view.x as f32 - 16.).max(1.));
@@ -42,7 +43,9 @@ impl App {
         };
         let x = left.clamp(8., (view.x as f32 - width - 8.).max(8.));
         let y = if top + 40. > view.y as f32 { anchor.top - 40. } else { top };
-        let bounds = rect(x, y.max(8.), width, 32.);
+        // Alinha o centro da dica à grade de pixels da interface.
+        let scale = self.graphics.scale;
+        let bounds = rect((x * scale).round() / scale, (y.max(8.) * scale).round() / scale, width, 32.);
         self.graphics.panel(bounds, grain);
         self.theme.text(&self.graphics, label, bounds, 6, 0xffffff);
     }
@@ -103,7 +106,11 @@ impl App {
                 } else if image.text.is_some() {
                     self.draw_text_box(image, bounds);
                 } else if let Some(bitmap) = self.bitmaps.get(&image.asset) {
-                    g.photo(bitmap, bounds, image.opacity, image.crop, image.corner_radius);
+                    // A exportação e o recorte trabalham sempre com a imagem de origem.
+                    let pic = if self.offscreen { bitmap }
+                    else if self.tween.is_some() { self.detail.durante_zoom(image, s*g.scale as f64, bitmap) }
+                    else { self.detail.choose(image, s*g.scale as f64, bitmap) };
+                    g.photo(pic, bounds, image.opacity, image.crop, image.corner_radius);
                 }
                 if self.selected.contains(&image.id)
                     && self.selected_line().is_none()
@@ -191,13 +198,18 @@ impl App {
                 .pin_at(self.cursor)
                 .and_then(|id| anchors.get(&id).copied())
                 .unwrap_or(self.cursor);
-            g.line(anchor, target, white, 1.5);
+            // Mostra cada ligação antes de soltar o botão.
+            if self.selected.len() > 1 {
+                for origem in &self.selected {
+                    if let Some(&inicio) = anchors.get(origem) {
+                        g.line(inicio, target, white, 1.5);
+                    }
+                }
+            } else {
+                g.line(anchor, target, white, 1.5);
+            }
         }
-        let hovered = self
-            .gesture
-            .is_none()
-            .then(|| self.pin_at(self.cursor))
-            .flatten();
+        let hovered = self.hover_pin();
         for image in &self.board().images {
             if let Some(pin) = &image.pin {
                 let anchor = anchors[&image.id];
@@ -210,7 +222,7 @@ impl App {
                 let tip = origin + Pin::TIP * scale;
                 let opacity = pin.opacity
                     * if hovered == Some(image.id) {
-                        0.25
+                        1.-self.settings.intensity.min(100) as f32/100.
                     } else {
                         self.hover.borrow().pin_alpha(image.id, tip)
                     };
@@ -313,8 +325,8 @@ impl App {
                         0xf5f5f5,
                     );
                 }
-                if hover && self.tip.visible && !self.menu && i < 11 {
-                    let key = ["V", "H", "P", "C", "T", "N", "L", "A", "B", "Shift+B", "E"][i];
+                if hover && self.tip.visible && !self.menu && self.popup==0 && !self.modal() {
+                    let key = ["Selecionar · V", "Mover quadro · H", "Pino · P · botão direito para configurar", "Conectar pinos · C", "Texto · T", "Nota · N", "Linha · L", "Seta · A", "Caneta · B", "Marca-texto · Shift+B", "Borracha · E", "Configurações"][i];
                     // A dica de atalho acompanha o acabamento da barra lateral.
                     self.draw_hint_panel(key, rect(79., top, 0., 40.), top + 4., self.settings.grain);
                 }
@@ -356,6 +368,22 @@ impl App {
             } else {
                 0xffffff
             };
+            let hover=self.cursor/self.menu_factor();
+            if inside(hover,r) && hover.y>=r.top as f64+38. {
+                let row=((hover.y as f32-r.top)/38.).floor();
+                if row<=11. {
+                    let (x,width)=if row==8. || row==10. {
+                        if hover.x<200. {(0.,0.)} else if hover.x<229. {(200.,29.)} else if hover.x<275. {(229.,46.)} else {(275.,30.)}
+                    } else {(86.,218.)};
+                    if width>0. {g.round(rect(x,r.top+row*38.+2.,width,34.),6.,0x282828,0);}
+                }
+            }
+            let strength=self.settings.intensity.min(100);
+            let cy=r.top+380.;
+            self.theme.text(g,"Intensidade",rect(96.,cy,102.,38.),0,0xffffff);
+            g.icon(214.5,cy+19.,8,if strength>0 {0xffffff}else{0x696969});
+            g.icon(289.5,cy+19.,7,if strength<100 {0xffffff}else{0x696969});
+            self.theme.text(g,&format!("{strength}%"),rect(229.,cy,46.,38.),6,0xffffff);
             // O percentual central restaura a escala padrão.
             let y = r.top + 304.;
             let percent = (self.ui_scale * 100.).round() as u32;
@@ -382,11 +410,13 @@ impl App {
                 ("Discord Rich Presence", self.settings.discord),
                 ("Mostrar nome no Discord", self.settings.discord_title),
                 ("Associar arquivos .nexo", self.associated),
+                ("Transparência ao passar",self.settings.fade),
+                ("Dicas dos controles",self.settings.tips),
             ]
             .iter()
             .enumerate()
             {
-                let ty = r.top + 38. + 38. * i as f32;
+                let ty = r.top + 38. + 38. * (if i==6 {8} else if i==7 {10} else {i}) as f32;
                 self.theme
                     .text(g, name, rect(96., ty, 160., 38.), 0, 0xe5e5e5);
                 g.round(
@@ -455,7 +485,9 @@ impl App {
         }
         self.draw_toolbar();
         self.overlay();
+        self.draw_pins_panel();
         self.draw_picker();
+        self.draw_feedback();
         if let Err(error) = g.finish() {
             eprintln!("{error:#}");
         }

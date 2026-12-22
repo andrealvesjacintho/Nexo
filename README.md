@@ -10,7 +10,7 @@ Quadro infinito pessoal para Windows x64, em português brasileiro. Organize ima
 |---|---|---|
 | <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/selecionar_branco.png"><img src="recursos/icones/selecionar.png" width="32" alt=""></picture> | Quadro infinito | Cole imagens, recorte, agrupe, redimensione e gire os elementos. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nota_branco.png"><img src="recursos/icones/nota.png" width="32" alt=""></picture> | Notas e texto | Use notas simples, folhas pautadas e texto com formatação por trecho. |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/corda_branco.png"><img src="recursos/icones/corda.png" width="32" alt=""></picture> | Nexos | Conecte pinos com barbantes ou linhas. Para reposicionar um pino, escolha o último ícone do menu de posições e clique ou arraste no elemento. Volte à seleção com **V**. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/corda_branco.png"><img src="recursos/icones/corda.png" width="32" alt=""></picture> | Nexos | Conecte pinos com barbantes ou linhas. Use o botão direito para escolher uma das nove posições do pino ou arraste-o com **V**. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nova_caneta_branco.png"><img src="recursos/icones/nova_caneta.png" width="32" alt=""></picture> | Desenho | Faça traços à mão livre, marque trechos e desenhe linhas e setas. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nuvem_branco.png"><img src="recursos/icones/nuvem.png" width="32" alt=""></picture> | Cópias locais | A nuvem indica que o Nexo salvou uma cópia antes de atualizar um quadro antigo. Os arquivos permanecem no computador. |
 | <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/exportar_branco.png"><img src="recursos/icones/exportar.png" width="32" alt=""></picture> | Exportação | Salve a área ocupada do quadro em PNG, com quatro opções de resolução. |
@@ -20,8 +20,8 @@ Quadro infinito pessoal para Windows x64, em português brasileiro. Organize ima
 - Use **B** para a caneta, **Shift+B** para o marca-texto e **E** para a borracha. A borracha apaga o traço inteiro.
 - Use o botão do meio ou Espaço e arraste para navegar. A roda controla o zoom do quadro. No menu lateral, ajuste a interface de 80% a 150%, conforme o espaço disponível. Clique no percentual para voltar a 100%.
 - Use V para selecionar, H para navegar, T para texto, N para notas e P para pinos. Alterne entre nota e folha pautada mantendo a cor de cada estilo.
-- Com L ou A, desenhe linhas ou setas. Cada ferramenta lembra sua cor. Shift trava o eixo. Arraste a alça central para curvar e as pontas para ligar às bordas. Arrastar pelo corpo solta os vínculos externos.
-- Com C, conecte pinos. Use as duas setas na barra da conexão para alternar entre linha e barbante.
+- Com L ou A, desenhe linhas ou setas. Cada ferramenta lembra sua cor. Shift trava o eixo. Arraste a alça central para curvar e as pontas para ligar às bordas. Arrastar pelo corpo solta os vínculos externos. Na amostra da barra, clique em cada ponta para adicionar ou remover a seta daquele lado. Clique no centro para alternar o tracejado.
+- Com C, conecte pinos. Para ligar vários ao mesmo destino, selecione os elementos, pressione C e clique no pino de destino. Use as duas setas na barra da conexão para alternar entre linha e barbante.
 - Arraste a bolinha no canto de uma foto selecionada individualmente para arredondá-la. Use PgUp e PgDn para mudar a ordem, Ctrl+G para agrupar e Ctrl+Shift+G para desagrupar.
 - Segure **Alt** e arraste para duplicar a seleção. Acrescente **Shift** para restringir o movimento a um eixo. Ctrl+Z desfaz e Ctrl+Y refaz. F11 alterna a tela cheia. Na biblioteca, clique no isqueiro ao lado da marca para sair.
 
@@ -33,7 +33,7 @@ No editor, abra **··· → Exportar imagem** na barra lateral. Escolha **Intei
 
 No menu de cada quadro, escolha um dos 32 ícones, use uma capa ou exporte uma cópia individual com a mídia. Na biblioteca, clique na nuvem para exportar todos os quadros em ZIP ou importar um ZIP ou arquivo .nexo. As preferências pessoais ficam fora do backup. As setas abaixo das cópias automáticas permitem navegar quando houver mais de uma página. Se um nome já existir, passe o mouse sobre as opções para conferir cada ação. Ao exportar, escolha um nome disponível.
 
-Antes de atualizar o formato de um quadro antigo, o Nexo guarda uma cópia .bak.nexo ao lado dele. O formato 10 preserva fundos alternativos, vínculos e curvas. O formato 11 guarda cantos arredondados. Edições anteriores que leem até o formato 9 precisam da cópia anterior à migração.
+Antes de atualizar o formato de um quadro antigo, o Nexo guarda uma cópia .bak.nexo ao lado dele. O formato 10 preserva fundos alternativos, vínculos e curvas. O formato 11 guarda cantos arredondados. O formato 12 preserva pinos desativados e conexões suspensas. Para voltar a uma edição que não reconhece o formato mais recente, use a cópia anterior à migração.
 
 ## Usar sem instalar
 

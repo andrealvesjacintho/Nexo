@@ -146,6 +146,10 @@ impl App {
             });
             return true;
         }
+        // Fora da área mantida, confirma o recorte após testar as alças.
+        let a = Crop::scale(session.area.a, f.half * 2.);
+        let b = Crop::scale(session.area.b, f.half * 2.);
+        if q.x < a.x || q.y < a.y || q.x > b.x || q.y > b.y { self.end_crop(true); }
         false
     }
     pub(super) fn crop_drag(&mut self, p: Point, shift: bool) {
