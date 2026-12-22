@@ -17,16 +17,21 @@ Quadro infinito pessoal para Windows x64, em português brasileiro. Organize ima
 
 ## Atalhos e edição
 
+- Use **B** para a caneta, **Shift+B** para o marca-texto e **E** para a borracha. A borracha apaga o traço inteiro.
 - Use o botão do meio ou Espaço e arraste para navegar. A roda controla o zoom do quadro. No menu lateral, ajuste a interface de 80% a 150%, conforme o espaço disponível. Clique no percentual para voltar a 100%.
 - Use V para selecionar, H para navegar, T para texto, N para notas e P para pinos. Alterne entre nota e folha pautada mantendo a cor de cada estilo.
 - Com L ou A, desenhe linhas ou setas. Cada ferramenta lembra sua cor. Shift trava o eixo. Arraste a alça central para curvar e as pontas para ligar às bordas. Arrastar pelo corpo solta os vínculos externos.
 - Com C, conecte pinos. Use as duas setas na barra da conexão para alternar entre linha e barbante.
 - Arraste a bolinha no canto de uma foto selecionada individualmente para arredondá-la. Use PgUp e PgDn para mudar a ordem, Ctrl+G para agrupar e Ctrl+Shift+G para desagrupar.
-- Alt e arraste duplica a seleção. Ctrl+Z desfaz e Ctrl+Y refaz. F11 alterna a tela cheia. Na biblioteca, clique no isqueiro ao lado da marca para sair.
+- Segure **Alt** e arraste para duplicar a seleção. Acrescente **Shift** para restringir o movimento a um eixo. Ctrl+Z desfaz e Ctrl+Y refaz. F11 alterna a tela cheia. Na biblioteca, clique no isqueiro ao lado da marca para sair.
+
+## Exportar uma imagem
+
+No editor, abra **··· → Exportar imagem** na barra lateral. Escolha **Inteira**, **1/2**, **1/3** ou **1/4**, confira as dimensões em pixels e confirme o destino. O PNG inclui todo o conteúdo do quadro sobre fundo preto, mesmo o que estiver fora da tela. A qualidade inteira usa o dobro da resolução do quadro a 100% de zoom.
 
 ## Quadros e backups
 
-No menu de cada quadro, escolha um dos 32 ícones, use uma capa ou exporte uma cópia individual com a mídia. A nuvem permite exportar a biblioteca em ZIP e importar ZIP ou .nexo. Se um nome já existir, passe o mouse sobre as opções para conferir cada ação. Ao exportar, escolha um nome disponível.
+No menu de cada quadro, escolha um dos 32 ícones, use uma capa ou exporte uma cópia individual com a mídia. Na biblioteca, clique na nuvem para exportar todos os quadros em ZIP ou importar um ZIP ou arquivo .nexo. As preferências pessoais ficam fora do backup. As setas abaixo das cópias automáticas permitem navegar quando houver mais de uma página. Se um nome já existir, passe o mouse sobre as opções para conferir cada ação. Ao exportar, escolha um nome disponível.
 
 Antes de atualizar o formato de um quadro antigo, o Nexo guarda uma cópia .bak.nexo ao lado dele. O formato 10 preserva fundos alternativos, vínculos e curvas. O formato 11 guarda cantos arredondados. Edições anteriores que leem até o formato 9 precisam da cópia anterior à migração.
 
@@ -38,7 +43,7 @@ Antes de atualizar o formato de um quadro antigo, o Nexo guarda uma cópia .bak.
 
 ## Compilar em um PC novo
 
-Use Windows x64, PowerShell 7, Git, Visual Studio Build Tools com Desenvolvimento para desktop com C++ (MSVC x64 e Windows SDK), rustup e Rust 1.99.1 MSVC. Com esses programas instalados e autenticação no GitHub, execute no PowerShell. A primeira compilação precisa de acesso às dependências.
+Use Windows x64, PowerShell 7, Git, Visual Studio Build Tools com Desenvolvimento para desktop com C++ (MSVC x64 e Windows SDK), rustup e Rust 1.99.1 MSVC. Com esses programas instalados, execute no PowerShell. A primeira compilação precisa de acesso às dependências.
 
 ```powershell
 git clone https://github.com/andrealvesjacintho/Nexo.git
@@ -69,6 +74,7 @@ O primeiro script só verifica o ambiente. O segundo gera `codigo/target/release
 | 0.3 | Texto rico, notas, backup, rotação, grupos e edição portátil. As formas geométricas e o estilo decorativo de post-it saíram do editor. |
 | 0.4 | Ícones desenhados à mão, ferramentas de desenho, recorte e barras compactas. A opção livre do pino saiu do menu nessa série. |
 | 0.5 | Exportação PNG, transformação de grupos e retorno da posição livre do pino. |
+| 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e importação e exportação individual. |
 
 ## Escopo
 
