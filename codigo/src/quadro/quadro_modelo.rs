@@ -13,6 +13,9 @@ pub type Id = i64;
 pub struct Image {
     #[serde(default, skip_serializing_if = "zero_angle")]
     pub corner_radius: f64,
+    // A legenda fica guardada mesmo quando a moldura está oculta.
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub legenda_oculta: Option<std::sync::Arc<crate::rich::RichText>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crop: Option<Crop>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -258,7 +261,8 @@ impl Board {
                 || image
                     .text
                     .as_ref()
-                    .is_some_and(|r| image.asset != 0 || !r.valid())
+                    .is_some_and(|r| !r.valid() || (image.asset!=0 && (r.note!=0 || r.auto_size!=0)) )
+                || image.legenda_oculta.as_ref().is_some_and(|r| image.asset==0 || image.text.is_some() || !r.valid() || r.note!=0 || r.auto_size!=0)
                 || image
                     .pin
                     .as_ref().or(image.inactive_pin.as_ref())
@@ -363,7 +367,7 @@ impl Board {
     pub fn add_image(&mut self, position: Point, size: Point) -> Id {
         let id = self.allocate();
         self.images.push(Image {
-            corner_radius: 0.,
+            corner_radius: 0., legenda_oculta: None,
             group: 0,
             group_angle: 0.,
             inner: Vec::new(),
@@ -866,7 +870,23 @@ impl Crop {
 }
 impl Image {
     // Reconstrói origem e escala integrais a partir do enquadramento visível, inclusive após um giro.
+    // A moldura oculta o raio sem perder o ajuste original da foto.
+    pub fn raio_visivel(&self)->f64 {if self.polaroid(){0.}else{self.corner_radius}}
+    pub fn polaroid(&self)->bool {self.asset!=0 && self.text.is_some()}
+    pub fn altura_texto(&self)->f64 {if self.polaroid(){self.size.y*0.2}else{self.size.y}}
+    // A foto permanece na mesma posição, inclusive com rotação.
+    pub fn moldura(&mut self, ativar:bool) {
+        let f=self.frame();
+        let foto=if ativar {self.size} else {Point::new(self.size.x*0.92,self.size.y*0.76)};
+        let externo=if ativar {Point::new(foto.x/0.92,foto.y/0.76)} else {self.size};
+        self.size=if ativar {externo}else{foto};
+        self.position=f.center+f.turn(Point::new(0.,externo.y*if ativar {0.08}else{-0.08}))-self.size/2.;
+    }
     pub fn full_photo(&self) -> Frame {
+        if self.polaroid(){
+            let mut foto=self.clone(); foto.moldura(false);foto.text=None;
+            return foto.full_photo()
+        }
         let crop = self.crop.unwrap_or_default();
         let span = crop.b - crop.a;
         let size = Point::new(self.size.x / span.x, self.size.y / span.y);
@@ -883,6 +903,7 @@ impl Image {
         let offset = Crop::scale((crop.a + crop.b) / 2., size) - frame.half;
         self.size = Crop::scale(crop.b - crop.a, size);
         self.position = frame.center + frame.turn(offset) - self.size / 2.;
+        if self.polaroid(){self.moldura(true);}
         self.crop = (crop != Crop::default()).then_some(crop);
     }
 }

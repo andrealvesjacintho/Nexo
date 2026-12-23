@@ -24,6 +24,7 @@ pub(super) fn ruling(t: &RichText) -> (f32, f32) {
 }
 struct Cached {
     source: Arc<RichText>,
+    altura: f32,
     width: f32,
     layout: IDWriteTextLayout,
 }
@@ -123,19 +124,45 @@ impl Typeset {
     // Obtém o layout e reaproveita a composição quando possível.
     pub fn layout(&self, g: &Graphics, i: &Image) -> Option<IDWriteTextLayout> {
         let text = i.text.as_ref()?;
-        let width = (i.size.x as f32 - padding(text) - left(text)).max(1.);
+        let altura=if i.polaroid(){i.altura_texto() as f32}else{0.};
+        let width = if i.polaroid(){(i.size.x as f32*0.92).max(1.)}else{(i.size.x as f32 - padding(text) - left(text)).max(1.)};
         let mut cache = self.cache.borrow_mut();
         if let Some(c) = cache.get(&i.id)
-            && c.width == width
+            && c.width == width && c.altura==altura
             && Arc::ptr_eq(&c.source, text)
         {
             return Some(c.layout.clone());
         }
         let layout = self.build(g, text, width).ok()?;
+        // Ajusta apenas o layout em cache, preservando os tamanhos e estilos do documento.
+        if altura>0. {
+            let cabe=|| unsafe {
+                let mut m=DWRITE_TEXT_METRICS::default();
+                layout.GetMetrics(&mut m).is_ok() && m.height<=altura*0.9 && m.width<=width+0.01
+            };
+            if !cabe(){
+                let aplicar=|fator:f32|->Option<()>{
+                    let mut inicio=0;
+                    for run in &text.runs {
+                        let faixa=DWRITE_TEXT_RANGE{startPosition:inicio,length:run.len.max(1)};
+                        unsafe { layout.SetFontSize((run.style.size as f32*fator).max(0.1),faixa).ok()?; }
+                        inicio+=run.len;
+                    }
+                    Some(())
+                };
+                let (mut baixo,mut alto)=(0.,1.);
+                for _ in 0..12 {
+                    let meio=(baixo+alto)*0.5;
+                    aplicar(meio)?;
+                    if cabe(){baixo=meio}else{alto=meio}
+                }
+                aplicar(baixo)?;
+            }
+        }
         cache.insert(
             i.id,
             Cached {
-                source: text.clone(),
+                source: text.clone(), altura,
                 width,
                 layout: layout.clone(),
             },
@@ -266,13 +293,23 @@ pub(super) fn locate(l: &IDWriteTextLayout, x: f32, y: f32) -> (usize, Option<us
         inside.as_bool().then_some(start),
     )
 }
+// Mantém o cursor e a seleção no mesmo lugar da legenda centralizada.
+pub(super) fn margem_x(i:&Image)->f32 {
+    if i.polaroid(){i.size.x as f32*0.04}else{left(i.text.as_ref().unwrap())}
+}
+pub(super) fn margem_y(i:&Image,l:&IDWriteTextLayout)->f32 {
+    if !i.polaroid(){return padding(i.text.as_ref().unwrap())}
+    let mut m=DWRITE_TEXT_METRICS::default();
+    unsafe {let _=l.GetMetrics(&mut m);}
+    ((i.altura_texto() as f32-m.height)*0.5).max(0.)
+}
 // Calcula o deslocamento máximo da rolagem.
 pub(super) fn limit(l: &IDWriteTextLayout, i: &Image) -> f32 {
     let mut m = DWRITE_TEXT_METRICS::default();
     unsafe {
         let _ = l.GetMetrics(&mut m);
     }
-    (m.height + 2. * i.text.as_ref().map_or(PAD, |t| padding(t)) - i.size.y as f32).max(0.)
+    (m.height + 2. * margem_y(i,l) - i.altura_texto() as f32).max(0.)
 }
 impl App {
     // Atualiza o catálogo do Windows e a lista de ausências.
@@ -303,6 +340,63 @@ impl App {
         };
     }
     // Recorta e desenha texto, seleção e cursor na caixa.
+    // Geometria comum ao editor, miniaturas e exportação.
+    pub(super) fn moldura_foto(&self,i:&Image,r:BoxF)->BoxF {
+        if !i.polaroid(){return r}
+        let g=&self.graphics;
+        let mut tinta=rgba(i.text.as_ref().unwrap().background);
+        tinta.a*=i.opacity;
+        let dx=(r.right-r.left)*0.04;
+        let dy=(r.bottom-r.top)*0.04;
+        g.fill(r,tinta);
+        let foto=rect(r.left+dx,r.top+dy,r.right-r.left-2.*dx,r.bottom-r.top-6.*dy);
+        // Microrrelevo do acabamento acetinado. A mesma matriz acompanha a foto em cada bloco do PNG.
+        if tinta.a>0. && let Some(pincel)=g.textura_foto.get_or_init(|| {
+            let mut n=0x52a83f17u32;
+            let mut relevo=[0i16;128*128];
+            for h in &mut relevo {
+                n^=n<<13; n^=n>>17; n^=n<<5;
+                *h=(n>>24) as i16;
+            }
+            let mut bytes=Vec::with_capacity(128*128*4);
+            for (k,&h) in relevo.iter().enumerate(){
+                // Pares de luz e sombra simulam pequenos grãos sem fibras nem pautas.
+                let d=h-relevo[(k+128*128-129)%(128*128)];
+                let a=(d.unsigned_abs()/16) as u8;
+                let c=if d>0 {a}else{0};
+                bytes.extend_from_slice(&[c,c,c,a]);
+            }
+            let tex=g.upload(&crate::media::Pixels{bytes,w:128,h:128,original:Point::new(128.,128.)}).ok()?;
+            let props=D2D1_BITMAP_BRUSH_PROPERTIES1 {
+                extendModeX:D2D1_EXTEND_MODE_WRAP,extendModeY:D2D1_EXTEND_MODE_WRAP,
+                interpolationMode:D2D1_INTERPOLATION_MODE_LINEAR,
+            };
+            unsafe {g.context.CreateBitmapBrush(&tex,Some(&props),None).ok()}
+        }) {
+            let escala=(r.right-r.left)/i.size.x as f32;
+            unsafe {
+                pincel.SetOpacity(tinta.a*((escala-0.2)*2.).clamp(0.,1.));
+                pincel.SetTransform(&Matrix3x2{M11:escala,M22:escala,M31:r.left,M32:r.top,..Default::default()});
+                // Só a moldura recebe textura, inclusive quando a imagem tem transparência.
+                for faixa in [
+                    rect(r.left,r.top,r.right-r.left,dy),
+                    rect(r.left,foto.bottom,r.right-r.left,r.bottom-foto.bottom),
+                    rect(r.left,foto.top,dx,foto.bottom-foto.top),
+                    rect(foto.right,foto.top,dx,foto.bottom-foto.top),
+                ] {g.context.FillRectangle(&faixa,pincel);}
+            }
+        }
+        // Filete na margem interna do papel, uniforme nos quatro lados da foto.
+        let espessura=((r.right-r.left)/i.size.x as f32).min(dx.min(dy)*0.12);
+        if espessura>0. && tinta.a>0. {
+            let mut filete=rgb(0x202020);
+            filete.a=0.25*tinta.a;
+            let meio=espessura*0.5;
+            g.outline(rect(foto.left-meio,foto.top-meio,
+                foto.right-foto.left+espessura,foto.bottom-foto.top+espessura),filete,espessura);
+        }
+        foto
+    }
     pub(super) fn draw_text_box(&self, i: &Image, r: BoxF) {
         self.draw_caption(i, r, (self.camera.zoom / self.ui_scale) as f32, self.screen_frame(i), false);
     }
@@ -310,19 +404,21 @@ impl App {
     // Miniatura e editor compartilham métricas, estilos e quebras de linha.
     pub(super) fn draw_caption(&self, i: &Image, r: BoxF, z: f32, frame: Frame, mini: bool) {
         let Some(text) = &i.text else { return };
+        let mut r=r;
+        if i.polaroid(){r.top+=0.8*(r.bottom-r.top);}
         let g = &self.graphics;
         let Some(l) = self.typeset.layout(g, i) else { return };
-        let pad = padding(text);
+        let pad = margem_y(i,&l);
         let edit = self.writing.as_ref().filter(|w| !mini && w.id == i.id);
         let max = if edit.is_some() { limit(&l, i) } else { 0. };
         let scroll = edit.map_or(0., |w| w.scroll.min(max));
         if text.note != 0 {
             self.draw_note_paper(text, r, frame, z, scroll);
-        } else if text.background.alpha > 0. {
+        } else if !i.polaroid() && text.background.alpha > 0. {
             g.fill(r, rgba(text.background));
         }
         let w = i.size.x as f32;
-        let h = i.size.y as f32;
+        let h = i.altura_texto() as f32;
         unsafe {
             // Um recorte alinhado aos eixos deixaria vazar texto nos cantos girados.
             let rotated = i.angle() != 0.;
@@ -365,7 +461,7 @@ impl App {
                 M32: r.left * old.M12 + r.top * old.M22 + old.M32,
             });
             let origin = Vector2 {
-                X: left(text),
+                X: margem_x(i),
                 Y: pad - scroll,
             };
             if let Some(e) = edit {

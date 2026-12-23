@@ -150,7 +150,8 @@ pub struct App {
     pub graphics: Graphics,
     ui_scale: f64,
     menu_scale: Option<f64>,
-    transicoes: [(f32,Slide);12],
+    menu_scroll: f32,
+    transicoes: [(f32,Slide);15],
     carga: Slide,
     carga_y: f32,
     associated: bool,
@@ -250,6 +251,7 @@ impl App {
             graphics,
             ui_scale: 1.,
             menu_scale: None,
+            menu_scroll: 0.,
             transicoes: Default::default(),
             carga: Default::default(), carga_y:0.,
             associated: false,
@@ -333,6 +335,8 @@ impl App {
         self.cursor = self.cursor * (self.ui_scale / scale);
         self.ui_scale = scale;
         self.graphics.set_ui_dpi(crate::window::ui_dpi(percent));
+        // Uma janela ampliada pode dispensar a rolagem anterior.
+        if self.menu {self.rolar_menu(0.);}
     }
 
     fn logical_camera(&self) -> Camera {
@@ -705,7 +709,7 @@ impl App {
     }
     // O painel conserva a escala de abertura para manter os botões sob o cursor.
     fn menu_factor(&self) -> f64 {
-        (self.menu_scale.unwrap_or(self.ui_scale) / self.ui_scale).min((self.view().y / (self.altura_menu()+16.)).max(0.1))
+        (self.menu_scale.unwrap_or(self.ui_scale) / self.ui_scale).min((self.view().x / 404.).max(0.1))
     }
     // Retoma da posição atual mesmo em inversões rápidas.
     fn posicao_opcao(&self,linha:usize,destino:f32)->f32 {
@@ -724,7 +728,7 @@ impl App {
     }
     // Desenho, dicas e clique usam a mesma área em qualquer escala.
     fn amostra_quadro(&self,k:usize)->BoxF {
-        rect(174.+k as f32*34.,self.settings_rect().top+116.,32.,32.)
+        rect(174.+k as f32*34.,self.settings_rect().top+116.-self.menu_scroll,32.,32.)
     }
     // Ordem visual compartilhada pela pintura, dicas e áreas de clique.
     const OPCOES:[usize;12]=[3,4,9,12,13,14,15,5,6,7,10,2];
@@ -743,15 +747,36 @@ impl App {
     fn opcao_em(&self,p:Point)->Option<usize> {
         let r=self.settings_rect();
         if !inside(p,r) || p.y<r.top as f64+6. {return None}
-        let linha=((p.y-r.top as f64-6.)/36.) as usize;
+        if p.y >= (r.bottom-42.) as f64 {return (p.y < (r.bottom-6.) as f64).then_some(6)}
+        let linha=((p.y-r.top as f64-6.+self.menu_scroll as f64)/36.) as usize;
         Self::OPCOES.iter().position(|&n|self.linha_menu(n)==Some(linha))
     }
+    // Revela as linhas sem deformar os controles.
+    fn alturas_secoes(&self)->[f32;3] {
+        std::array::from_fn(|k| [216.,72.,108.][k]*self.posicao_opcao(12+k,self.settings.categorias[k] as u8 as f32))
+    }
     fn settings_rect(&self) -> BoxF {
+        self.painel_altura(self.altura_menu() as f32)
+    }
+    fn painel_altura(&self,altura:f32)->BoxF {
         let height = (self.view().y / self.menu_factor()) as f32;
-        let step = ((height - 86.) / 12.).clamp(28., 42.);
-        let top = ((height - step * 12. - 14.) / 2.).max(65.);
-        let h=self.altura_menu() as f32;
-        rect(80., (top + 24.).min((height - h - 8.).max(0.)), 316., h)
+        // Mantém o rodapé na altura do botão e rola apenas o conteúdo.
+        // Conserva a âncora de abertura durante cliques consecutivos no zoom.
+        let passo=((height-86.)/12.).clamp(28.,42.);
+        let lateral=((height-12.*passo-14.)/2.).max(65.);
+        let bottom=(lateral+30.+11.5*passo).min(height-8.);
+        let h=altura.min((bottom-8.).max(48.));
+        rect(80., bottom-h, 316., h)
+    }
+    pub(crate) fn roda_configuracoes(&mut self,p:Point,delta:f32)->bool {
+        if !self.menu || self.picker.is_some() || !inside(p/self.menu_factor(),self.settings_rect()) {return false}
+        self.rolar_menu(delta);
+        true
+    }
+    fn rolar_menu(&mut self, delta:f32) {
+        let r=self.settings_rect();
+        let max=(self.altura_menu() as f32-(r.bottom-r.top)).max(0.);
+        self.menu_scroll=(self.menu_scroll-delta*0.6).clamp(0.,max);
     }
     // Encaminha o clique aos controles e informa se foi consumido.
     fn controls(&mut self, p: Point) -> bool {
@@ -769,6 +794,7 @@ impl App {
             if slot >= 11 {
                 self.menu = !self.menu;
                 self.menu_scale = None;
+                self.menu_scroll = 0.;
                 if self.menu {
                     match crate::window::associated() {
                         Ok(on) => self.associated = on,
@@ -807,10 +833,14 @@ impl App {
             let p = p / self.menu_factor();
             let r = self.settings_rect();
             if inside(p, r) {
+                if p.y < (r.bottom-42.) as f64 {
                 for (k,n) in [1,8,11].into_iter().enumerate(){
-                    let y=r.top+6.+36.*self.linha_menu(n).unwrap() as f32;
+                    let y=r.top+6.+36.*self.linha_menu(n).unwrap() as f32-self.menu_scroll;
                     if inside(p,rect(r.left,y,316.,36.)){
+                        let anterior=self.settings.categorias[k] as u8 as f32;
                         self.settings.categorias[k]^=true;
+                        self.animar_opcao(12+k,anterior);
+                        self.rolar_menu(0.);
                         write_settings(&self.library.folder,&self.settings);
                         return true;
                     }
@@ -823,6 +853,7 @@ impl App {
                         self.open_picker(rect((r.right-32.)*s,b.top*s,32.*s,32.*s),self.cor_quadro(k),picker::Target::Quadro(k));
                         return true;
                     }
+                }
                 }
                 if let Some(i)=self.opcao_em(p) {
                     if (i==7 || i==9) && p.x < 272. || i==9 && !self.settings.fade || i==4 && !self.settings.discord { return true; }
@@ -1075,6 +1106,9 @@ impl App {
                 self.popup=0;
             } else {self.click_pins(p);return false}
         }
+        // Evita acionar opções que ainda estão se movendo.
+        if self.menu && self.transicoes[12..].iter().any(|(_,s)|s.start.is_some())
+            && inside(p/self.menu_factor(),self.painel_altura((192.+self.alturas_secoes().iter().sum::<f32>()).max(self.altura_menu() as f32))) {return true}
         if self.controls(p) {
             return false;
         }
@@ -1353,6 +1387,11 @@ impl App {
     }
     // Atualiza o ponteiro e encaminha gestos ativos.
     pub fn move_cursor(&mut self, p: Point, free_resize: bool) {
+        // Libera a escala temporária ao sair da linha de zoom.
+        if self.menu && self.menu_scale.is_some() && self.opcao_em(p/self.menu_factor())!=Some(7) {
+            self.menu_scale=None;
+            self.rolar_menu(0.);
+        }
         if self.numero.is_some(){self.cursor=p;self.ajustar_numero(p);return}
         self.edge_shift=free_resize;
         self.tip.motion(self.settings.tips && !self.dragging() && (self.cloud_open() || self.hint_at(p).is_some()));

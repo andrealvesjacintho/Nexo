@@ -1347,6 +1347,7 @@ impl App {
                                 }
                             }
                             MiniItem::Caption(i) => {
+                                if i.polaroid() && let Some(pic)=card.art.get(&asset){g.photo(pic,self.moldura_foto(i,bounds),opacity,i.crop,i.raio_visivel());}
                                 self.draw_caption(i, bounds, z as f32, Frame::new(map(start), map(end) - map(start), angle), true);
                             }
                             MiniItem::Line(f) => {

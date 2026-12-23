@@ -90,11 +90,12 @@ impl App {
             let local=p/self.menu_factor();
             let r=self.settings_rect();
             for (indice,n) in [1,8,11].into_iter().enumerate(){
-                let y=r.top+6.+36.*self.linha_menu(n)? as f32;
+                if !inside(local,r) || local.y >= (r.bottom-42.) as f64 {break}
+                let y=r.top+6.+36.*self.linha_menu(n)? as f32-self.menu_scroll;
                 if inside(local,rect(r.left,y,316.,36.)){return Some((rect(r.left*k,y*k,316.*k,36.*k),if self.settings.categorias[indice]{"Recolher"}else{"Expandir"}))}
             }
             let i=self.opcao_em(local)?;
-            let y=self.settings_rect().top+6.+self.linha_menu(Self::OPCOES[i])? as f32*36.;
+            let y=if i==6 {r.bottom-42.} else {r.top+6.+self.linha_menu(Self::OPCOES[i])? as f32*36.-self.menu_scroll};
             if i==0 {
                 for n in 0..=self.settings.grid as usize {
                     let a=self.amostra_quadro(n);
@@ -185,6 +186,9 @@ impl App {
         if let Some((b, _)) = self.note_bar()
             && inside(p, b)
         {
+            if let Some(Selection::Image(id))=self.selection && self.board().image(id)?.asset!=0 {
+                return row(p,b,&[(48.,"Alternar Polaroid"),(96.,"Cor da moldura")])
+            }
             return row(
                 p,
                 b,

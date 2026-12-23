@@ -10,6 +10,7 @@ use std::{
     sync::Arc,
 };
 
+const V13_MAGIC: &[u8] = b"NEXO\0SEL\x0a";
 const V12_MAGIC: &[u8] = b"NEXO\0SEL\x09";
 const V10_MAGIC: &[u8] = b"NEXO\0SEL\x08";
 const V9_MAGIC: &[u8] = b"NEXO\0SEL\x07";
@@ -96,7 +97,7 @@ impl Fragment {
     // Os comprimentos distinguem dados binários do preenchimento HGLOBAL.
     // Serializa elementos e mídias com comprimentos explícitos.
     pub fn encode(&self) -> Result<Vec<u8>> {
-        let mut bytes = if !self.board.dormant.is_empty() || self.board.images.iter().any(|i|i.inactive_pin.is_some()) {
+        let mut bytes = if self.board.images.iter().any(|i|i.polaroid() || i.legenda_oculta.is_some()){V13_MAGIC} else if !self.board.dormant.is_empty() || self.board.images.iter().any(|i|i.inactive_pin.is_some()) {
             V12_MAGIC
         } else if self.board.images.iter().any(|i|
             i.shape.is_some_and(|f| f.linked() || f.bend.is_some()) ||
@@ -150,7 +151,7 @@ impl Fragment {
     // Reconstrói os dados a partir dos bytes recebidos.
     pub fn decode(raw: &[u8]) -> Result<Self> {
         let mut src = raw
-            .strip_prefix(MAGIC)
+            .strip_prefix(MAGIC).or_else(||raw.strip_prefix(V13_MAGIC))
             .or_else(|| raw.strip_prefix(V12_MAGIC))
             .or_else(|| raw.strip_prefix(V10_MAGIC))
             .or_else(|| raw.strip_prefix(V9_MAGIC))

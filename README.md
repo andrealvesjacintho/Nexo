@@ -22,6 +22,7 @@ No menu **···**, abra Aparência, Comportamento ou Integrações e arquivos. 
 ## Atalhos e edição
 
 - Arraste valores numéricos na horizontal para ajustar tamanhos. Ao redimensionar uma seleção, os pinos e as cordas internas acompanham a escala.
+- Selecione uma imagem e use o botão de troca abaixo dela para alternar entre foto e Polaroid. Dê dois cliques na faixa inferior para editar a legenda. A legenda é preservada ao ocultar a moldura e os cantos arredondados voltam na foto normal.
 - Após criar uma seta ou conectar pinos, a ferramenta volta à seleção. Para reposicionar o recorte de uma imagem, arraste o interior da área de recorte.
 
 - Use **B** para a caneta, **Shift+B** para o marca-texto e **E** para a borracha. A borracha apaga o traço inteiro.
@@ -40,7 +41,7 @@ No editor, abra **··· → Exportar imagem** na barra lateral. Escolha **Intei
 
 No menu de cada quadro, escolha um dos 32 ícones, use uma capa ou exporte uma cópia individual com a mídia. Na biblioteca, clique na nuvem para exportar todos os quadros em ZIP ou importar um ZIP ou arquivo .nexo. As preferências pessoais ficam fora do backup. As setas abaixo das cópias automáticas permitem navegar quando houver mais de uma página. Se um nome já existir, passe o mouse sobre as opções para conferir cada ação. Ao exportar, escolha um nome disponível.
 
-Antes de atualizar o formato de um quadro antigo, o Nexo guarda uma cópia .bak.nexo ao lado dele. O formato 10 preserva fundos alternativos, vínculos e curvas. O formato 11 guarda cantos arredondados. O formato 12 preserva pinos desativados e conexões suspensas. Para voltar a uma edição que não reconhece o formato mais recente, use a cópia anterior à migração.
+Antes de atualizar o formato de um quadro antigo, o Nexo guarda uma cópia .bak.nexo ao lado dele. O formato 10 preserva fundos alternativos, vínculos e curvas. O formato 11 guarda cantos arredondados. O formato 12 preserva pinos desativados e conexões suspensas. O formato 13 guarda a moldura Polaroid e sua legenda. Para voltar a uma edição que não reconhece o formato mais recente, use a cópia anterior à migração.
 
 ## Usar sem instalar
 

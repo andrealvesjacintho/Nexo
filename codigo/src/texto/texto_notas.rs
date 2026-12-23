@@ -189,7 +189,7 @@ impl App {
         }
     }
     // Localiza a nota selecionada e a segunda barra contextual abaixo dos controles de Nexo.
-    pub(super) fn note_bar(&self) -> Option<(BoxF, &RichText)> {
+    pub(super) fn note_bar(&self) -> Option<(BoxF, Ink)> {
         if self.gesture.is_some() {
             return None;
         }
@@ -197,19 +197,24 @@ impl App {
             return None;
         };
         let i = self.board().image(id)?;
-        let t = i.text.as_deref()?;
-        if i.locked || t.note == 0 || self.selected.len() != 1 {
+        let foto=i.asset!=0;
+        let t=i.text.as_deref();
+        if i.locked || (foto && (i.group!=0 || self.editing() || self.cropping())) || (!foto && t.is_none_or(|r|r.note==0)) || self.selected.len()!=1 {
             return None;
         }
         let (p, s) = self.controls_bounds(i);
         let v = self.view();
-        let x = (p.x + s.x / 2. - 48.).clamp(8., (v.x - 104.).max(8.));
-        let y = if p.y + s.y + 104. < v.y {
+        let w=if foto && t.is_none(){48.}else{96.};
+        let x = (p.x + s.x / 2. - w/2.).clamp(8., (v.x - 104.).max(8.));
+        // Mantém a troca de estilo longe da alça de rotação.
+        let y = if foto {
+            (p.y+s.y+12.).clamp(70.,(v.y-54.).max(70.))
+        } else if p.y + s.y + 104. < v.y {
             p.y + s.y + 60.
         } else {
             (p.y - 50.).clamp(70., (v.y - 60.).max(70.))
         };
-        Some((rect(x as f32, y as f32, 96., 38.), t))
+        Some((rect(x as f32, y as f32, w as f32, 38.), t.map(|r|r.background).unwrap_or(Ink{rgb:0xffffff,alpha:1.})))
     }
     // Exibe os dois estilos, a grade de cores e o seletor reutilizável.
     pub(super) fn draw_note_bar(&self) {
@@ -220,21 +225,41 @@ impl App {
         let x = r.left;
         let y = r.top;
         g.panel(r, self.settings.grain);
-        g.divider(x + 48., y, 38.);
+        if r.right-x>48. {g.divider(x + 48., y, 38.);g.dot(x+72.,y+19.,9.,t.rgb);}
         g.icon(x + 24., y + 19., 19, 0xffffff);
-        g.dot(x + 72., y + 19., 9., t.background.rgb);
+
     }
     // Troca estilo com um clique, abre paleta ou aplica a cor personalizada.
     pub(super) fn note_click(&mut self, p: Point) -> bool {
         let Some((r, t)) = self.note_bar() else {
             return false;
         };
-        let ink = t.background;
+        let ink = t;
         let x = r.left;
         if !inside(p, r) {
             return false;
         }
         if p.x < x as f64 + 48. {
+            if let Some(Selection::Image(id))=self.selection && self.board().image(id).is_some_and(|i|i.asset!=0){
+                let before=self.board().clone();
+                let i=self.editor.board.image_mut(id).unwrap();
+                i.moldura(i.text.is_none());
+                if i.text.is_some(){i.legenda_oculta=i.text.take();}
+                else {
+                    i.text=Some(i.legenda_oculta.take().unwrap_or_else(||{
+                        let mut t=RichText::new("");
+                        t.align=1;
+                        t.background=Ink{rgb:0xffffff,alpha:1.};
+                        let estilo=&mut t.runs[0].style;
+                        estilo.family="Segoe Print".into();
+                        estilo.size=(i.altura_texto()*0.38).clamp(8.,48.) as u16;
+                        estilo.ink.rgb=0x242424;
+                        Arc::new(t)
+                    }));
+                }
+                self.commit(before,Assets::new());
+                return true
+            }
             self.change_note(|t| {
                 let paper = t.note == 1;
                 let old = t.other_background.replace(t.background);

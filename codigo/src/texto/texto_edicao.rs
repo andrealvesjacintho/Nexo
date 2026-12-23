@@ -1,7 +1,7 @@
 // Cursor, seleção e edição de texto.
 use super::*;
 use crate::rich::{Document, RichText, Style, web_url};
-use typeset::{caret, limit, locate, padding};
+use typeset::{caret, limit, locate};
 // Guardar somente o texto e a seleção por passo. O quadro recebe uma ação ao sair.
 type Passo = (Arc<RichText>, usize, usize);
 pub(super) struct Writing {
@@ -193,8 +193,8 @@ impl App {
             self.screen(i.frame().project(
                 i.position
                     + Point::new(
-                        (x + typeset::left(i.text.as_ref().unwrap())) as f64,
-                        (y + padding(i.text.as_ref().unwrap()) + h - e.scroll) as f64,
+                        (x + typeset::margem_x(i)) as f64,
+                        (y + typeset::margem_y(i,&l) + h - e.scroll) as f64+i.size.y-i.altura_texto(),
                     ),
             )) * self.graphics.scale as f64,
         )
@@ -209,7 +209,7 @@ impl App {
         let scroll = e
             .scroll
             .min(y)
-            .max(y + h + 2. * padding(i.text.as_ref().unwrap()) - i.size.y as f32)
+            .max(y + h + 2. * typeset::margem_y(i,&l) - i.altura_texto() as f32)
             .clamp(0., limit(&l, i));
         self.writing.as_mut().unwrap().scroll = scroll;
     }
@@ -250,8 +250,8 @@ impl App {
             .map_or(0., |e| e.scroll);
         locate(
             &l,
-            a.x as f32 - typeset::left(i.text.as_ref().unwrap()),
-            a.y as f32 - padding(i.text.as_ref().unwrap()) + scroll,
+            a.x as f32 - typeset::margem_x(i),
+            (a.y-i.size.y+i.altura_texto()) as f32 - typeset::margem_y(i,&l) + scroll,
         )
     }
     // Estende a seleção até o ponto indicado.
@@ -326,11 +326,12 @@ impl App {
             self.select_only(id);
             return true;
         }
-        if double && !ctrl && !i.locked && i.asset > 0 {
+        let na_legenda=i.polaroid() && (i.frame().unproject(self.world(p))-i.position).y>=i.size.y-i.altura_texto();
+        if double && !ctrl && !i.locked && i.asset > 0 && !na_legenda {
             self.start_crop(id);
             return true;
         }
-        if i.text.is_none() || i.locked {
+        if i.text.is_none() || i.locked || (i.polaroid() && !na_legenda) {
             self.finish_edit();
             return false;
         }

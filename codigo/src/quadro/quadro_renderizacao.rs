@@ -126,14 +126,15 @@ impl App {
                     let _ = d.render(g, p, s, image.opacity);
                 } else if let Some(f) = image.shape {
                     self.draw_vector(f, p, s, image.opacity, self.camera.zoom / self.ui_scale);
-                } else if image.text.is_some() {
+                } else if image.text.is_some() && image.asset==0 {
                     self.draw_text_box(image, bounds);
                 } else if let Some(bitmap) = self.bitmaps.get(&image.asset) {
                     // A exportação e o recorte trabalham sempre com a imagem de origem.
                     let pic = if self.offscreen { bitmap }
                     else if self.tween.is_some() { self.detail.durante_zoom(image, s*g.scale as f64, bitmap) }
                     else { self.detail.choose(image, s*g.scale as f64, bitmap) };
-                    g.photo(pic, bounds, image.opacity, image.crop, image.corner_radius);
+                    g.photo(pic, self.moldura_foto(image,bounds), image.opacity, image.crop, image.raio_visivel());
+                    if image.polaroid(){self.draw_text_box(image,bounds);}
                 }
                 if self.selected.contains(&image.id)
                     && self.selected_line().is_none()
@@ -387,7 +388,8 @@ impl App {
                 .text(g, m, rect(24., h, x - 25., 44.), 0, 0xf3bf89);
         }
         if self.menu {
-            let r = self.settings_rect();
+            let alturas=self.alturas_secoes();
+            let r=self.painel_altura(192.+alturas.iter().sum::<f32>());
             let k = self.menu_factor() as f32;
             let mut old = Matrix3x2::default();
             unsafe {
@@ -396,28 +398,37 @@ impl App {
             }
             g.panel(r, grain);
             let hover=self.cursor/self.menu_factor();
-            let y=|linha:usize|r.top+24.+36.*linha as f32;
+            // O botão de exportação fica fora do recorte rolável.
+            unsafe {g.context.PushAxisAlignedClip(&rect(r.left,r.top+6.,316.,r.bottom-r.top-48.),windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED);}
+            let y=|linha:usize|r.top+24.+36.*linha as f32-self.menu_scroll;
             let t=&self.theme;
             t.text(g,"Configurações",rect(98.,y(0)-18.,270.,36.),1,0xffffff);
+            let s=&self.settings;
+            let alvo=self.opcao_em(hover);
+            let mut topo=y(1);
             for (k,(n,nome)) in [(1,"Aparência"),(8,"Comportamento"),(11,"Integrações e arquivos")].into_iter().enumerate() {
-                let linha=self.linha_menu(n).unwrap();
+                let centro=topo;
+                topo+=36.+alturas[k];
                 // Gira no espaço do painel, preservando a escala congelada durante o zoom.
                 let mut painel=Matrix3x2::default();
                 unsafe {
                     g.context.GetTransform(&mut painel);
                     if self.settings.categorias[k] {
                         g.context.SetTransform(&Matrix3x2{M11:-painel.M11,M22:-painel.M22,
-                            M31:720.*painel.M11,M32:2.*y(linha)*painel.M22,..Default::default()});
+                            M31:720.*painel.M11,M32:2.*centro*painel.M22,..Default::default()});
                     }
                 }
-                g.chalk_scaled(360.,y(linha),31,0xbdbdbd,0.9,0.85);
+                g.chalk_scaled(360.,centro,31,0xbdbdbd,0.9,0.85);
                 unsafe {g.context.SetTransform(&painel);}
-                g.fill(rect(96.,y(linha)-16.,284.,1.),rgb(g.ui(0x262626)));
-                t.text(g,nome,rect(98.,y(linha)-15.,280.,34.),4,0xbdbdbd);
-            }
-            let s=&self.settings;
-            let alvo=self.opcao_em(hover);
-            let linha=|i:usize|self.linha_menu(Self::OPCOES[i]).map(y);
+                g.fill(rect(96.,centro-16.,284.,1.),rgb(g.ui(0x262626)));
+                t.text(g,nome,rect(98.,centro-15.,280.,34.),4,0xbdbdbd);
+                if alturas[k]<=0. {continue}
+                // Limita o desenho da seção até a próxima divisória.
+                unsafe {g.context.PushAxisAlignedClip(&rect(r.left,centro+18.,316.,alturas[k]),windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED);}
+                let linha=|i:usize|{
+                    let id=Self::OPCOES[i];
+                    (id>n && id<=[7,10,14][k]).then(||centro+36.*(id-n) as f32)
+                };
             for (i,nome,on) in [
                 (11,"Tema claro",s.claro),(1,"Granulação",s.grain),
                 (8,"Transparência ao passar",s.fade),(2,"Física do barbante",s.physics),
@@ -428,7 +439,7 @@ impl App {
                 let ativo=i!=4 || s.discord;
                 if ativo && alvo==Some(i) {g.hover_round(rect(88.,cy-16.,300.,32.));}
                 let pos=self.posicao_opcao(i,on as u8 as f32);
-                t.text(g,nome,rect(if i==4 {116.}else{98.},cy-18.,218.,36.),0,if ativo{0xe5e5e5}else{0x787878});
+                t.text(g,nome,rect(98.,cy-18.,218.,36.),0,if ativo{0xe5e5e5}else{0x787878});
                 g.round_raw(rect(342.,cy-9.,36.,18.),9.,if !ativo {0x353535} else if s.claro {0xc2c2c2-(pos*160.).round() as u32*0x010101} else {(53.+187.*pos).round() as u32*0x010101},0);
                 g.dot(351.+18.*pos,cy,6.,if !ativo {0x787878} else if s.claro {0xffffff} else if pos<0.35 {0xbdbdbd} else {0x161616});
             }
@@ -436,22 +447,16 @@ impl App {
                 let Some(cy)=linha(i) else {continue};
                 let ativo=i!=9 || s.fade;
                 let cor=if ativo {0xe5e5e5}else{0x787878};
-                t.text(g,nome,rect(if i==9 {116.}else{98.},cy-18.,170.,36.),0,cor);
+                t.text(g,nome,rect(98.,cy-18.,170.,36.),0,cor);
                 for (x,icone) in [(287.,8),(365.,7)] {
                     g.icon(x,cy,icone,if ativo {0xffffff}else{0x676767});
                 }
                 t.text(g,&format!("{valor}%"),rect(302.,cy-18.,48.,36.),6,cor);
             }
-            let cy=linha(6).unwrap();
-            g.fill(rect(96.,cy-18.,284.,1.),rgb(g.ui(0x262626)));
-            let cor=if self.board().images.is_empty(){0x676767}else{0xffffff};
-            if alvo==Some(6) {g.hover_round(rect(88.,cy-16.,300.,32.));}
-            t.text(g,"Exportar imagem",rect(98.,cy-18.,208.,36.),0,cor);
-            g.icon(360.,cy,16,cor);
             if let Some(cy)=linha(0) {
             t.text(g,"Fundo",rect(98.,cy-18.,74.,36.),0,0xe5e5e5);
             for n in 0..2 {
-                let b=self.amostra_quadro(n);
+                let b=rect(174.+34.*n as f32,cy-16.,32.,32.);
                 let ativo=n==0 || s.grid;
                 let alpha=if ativo{1.}else{0.22};
                 let ponto=|raio:f32,c:u32|{
@@ -465,10 +470,10 @@ impl App {
             // Três amostras sobre uma única trilha, com seleção deslizante.
             let pos=self.posicao_opcao(0,self.modo_grade() as f32);
             g.round(rect(254.,cy-17.,126.,34.),17.,0x242424,0);
-            g.dot(275.+42.*pos,cy,14.,if s.claro {0xffffff}else{0x525252});
+            g.dot(271.+46.*pos,cy,15.,if s.claro {0xffffff}else{0x525252});
             for n in 0..3 {
-                let x=275.+42.*n as f32;
-                let cor=rgb(g.ui(if n==self.modo_grade() || (alvo==Some(0) && (hover.x-x as f64).abs()<21.) {0xffffff}else{0xbdbdbd}));
+                let x=271.+46.*n as f32;
+                let cor=rgb(g.ui(if n==self.modo_grade() || (alvo==Some(0) && ((hover.x-254.)/42.) as usize==n && (254.0..380.0).contains(&hover.x)) {0xffffff}else{0xbdbdbd}));
                 let p=|a:f32,b:f32| Point::new((x+a) as _,(cy+b) as _);
                 match n {
                     0=>for d in [-5.,5.] {g.line(p(-5.,d),p(5.,-d),cor,1.6);},
@@ -477,6 +482,15 @@ impl App {
                 }
             }
             }
+            unsafe {g.context.PopAxisAlignedClip();}
+            }
+            unsafe {g.context.PopAxisAlignedClip();}
+            let cy=r.bottom-24.;
+            g.fill(rect(96.,cy-18.,284.,1.),rgb(g.ui(0x262626)));
+            let cor=if self.board().images.is_empty(){0x676767}else{0xffffff};
+            if alvo==Some(6) {g.hover_round(rect(88.,cy-16.,300.,32.));}
+            t.text(g,"Exportar imagem",rect(98.,cy-18.,208.,36.),0,cor);
+            g.icon(360.,cy,16,cor);
             unsafe { g.context.SetTransform(&old); }
         }
 
