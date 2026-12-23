@@ -93,7 +93,7 @@ Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc*
 
 <a id="atalhos"></a>
 <details>
-<summary><strong>Atalhos</strong></summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/marca_texto_branco.png"><img src="recursos/icones/marca_texto.png" width="26" align="absmiddle" alt=""></picture> &nbsp;<strong>Atalhos</strong></summary>
 
 | Ação | Atalho |
 | --- | --- |
@@ -117,7 +117,7 @@ Na biblioteca, clique no isqueiro ao lado da marca para fechar o Nexo.
 Abra **···** na barra lateral. As categorias começam recolhidas e o Nexo lembra quais ficaram abertas. Se faltar espaço, use a roda do mouse sobre o painel. **Exportar imagem** permanece no rodapé.
 
 <details>
-<summary><strong>Aparência e comportamento</strong></summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/preencher_branco.png"><img src="recursos/icones/preencher.png" width="26" align="absmiddle" alt=""></picture> &nbsp;<strong>Aparência e comportamento</strong></summary>
 
 | Opção | Ao abrir pela primeira vez |
 | --- | --- |
@@ -134,7 +134,7 @@ O zoom da interface altera o tamanho dos controles. Ajuste de 80% a 150%, confor
 </details>
 
 <details>
-<summary><strong>Discord e associação de arquivos</strong></summary>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/transferir_branco.png"><img src="recursos/icones/transferir.png" width="26" align="absmiddle" alt=""></picture> &nbsp;<strong>Discord e associação de arquivos</strong></summary>
 
 Em **Integrações e arquivos**, ative **Discord Rich Presence** para mostrar a ferramenta em uso no Discord Desktop. **Mostrar nome no Discord** permite incluir o título do quadro. Ambas começam desligadas. A atividade não inclui o conteúdo nem o caminho dos arquivos.
 
