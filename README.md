@@ -1,55 +1,175 @@
-![Logo do Nexo](recursos/logo/nexo.png)
+<div align="center">
+  <img src="recursos/logo/nexo.png" width="112" alt="Logo do Nexo">
+  <h1>Nexo</h1>
+  <p>Um quadro infinito para organizar pistas, conectar ideias e montar histórias.</p>
+  <p><strong>Windows x64</strong> &nbsp;·&nbsp; Português brasileiro &nbsp;·&nbsp; Portátil &nbsp;·&nbsp; Salvamento local</p>
+  <p><a href="https://github.com/andrealvesjacintho/Nexo/archive/refs/heads/master.zip"><strong>Baixar Nexo (.zip)</strong></a> &nbsp; · &nbsp; <a href="#ferramentas">Ferramentas</a> &nbsp; · &nbsp; <a href="#atalhos">Atalhos</a> &nbsp; · &nbsp; <a href="#arquivos-e-backup">Backup</a></p>
+</div>
 
-# Nexo
+## Primeiro quadro
 
-Quadro infinito pessoal para Windows x64, em português brasileiro. Organize imagens, textos e notas, prenda pinos e conecte pistas com linhas ou barbante. Os quadros são arquivos SQLite com mídia incorporada e salvamento automático local.
+1. **Extraia o ZIP inteiro** em uma pasta onde você possa salvar arquivos. Abra `Nexo.exe` e mantenha `nexo_config.ini` ao lado dele.
+2. Na biblioteca, clique em **+**. Arraste uma foto para o quadro ou cole com <kbd>Ctrl</kbd> + <kbd>V</kbd>. Pressione <kbd>N</kbd> e clique ao lado para escrever uma nota.
+3. Saia da edição com <kbd>Esc</kbd>. Adicione um pino à foto e outro à nota. Pressione <kbd>C</kbd> e arraste de um pino ao outro para ligar as duas pistas.
 
-## <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nexo_branco.png"><img src="recursos/icones/nexo.png" width="32" alt=""></picture> O que dá para fazer
+O Nexo salva as alterações automaticamente. Cada quadro é um arquivo `.nexo` com as imagens incorporadas. Você pode fechar o aplicativo e continuar de onde parou.
 
-| | Ferramenta | Como usar |
-|---|---|---|
-| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/selecionar_branco.png"><img src="recursos/icones/selecionar.png" width="32" alt=""></picture> | Quadro infinito | Cole imagens, recorte, agrupe, redimensione e gire os elementos. |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nota_branco.png"><img src="recursos/icones/nota.png" width="32" alt=""></picture> | Notas e texto | Use notas simples, folhas pautadas e texto com formatação por trecho. |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/corda_branco.png"><img src="recursos/icones/corda.png" width="32" alt=""></picture> | Nexos | Conecte pinos com barbantes ou linhas. Arraste o pino com **V** e segure **Shift** para encaixar em uma das nove posições. Clique no pino para editar cor e tamanho. |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nova_caneta_branco.png"><img src="recursos/icones/nova_caneta.png" width="32" alt=""></picture> | Desenho | Faça traços à mão livre, marque trechos e desenhe linhas e setas. |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nuvem_branco.png"><img src="recursos/icones/nuvem.png" width="32" alt=""></picture> | Cópias locais | A nuvem indica que o Nexo salvou uma cópia antes de atualizar um quadro antigo. Os arquivos permanecem no computador. |
-| <picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/exportar_branco.png"><img src="recursos/icones/exportar.png" width="32" alt=""></picture> | Exportação | Salve a área ocupada do quadro em PNG, com quatro opções de resolução. |
+> [!TIP]
+> Perdeu o conteúdo de vista? **Ctrl + 3** enquadra o quadro inteiro. Para focar em uma pista, selecione-a e use **Ctrl + 2**.
 
-## Aparência e configurações
+## Ferramentas
 
-No menu **···**, abra Aparência, Comportamento ou Integrações e arquivos. O Nexo lembra as categorias abertas. Em Aparência, escolha o tema e alterne entre fundo sem marcações, pontilhado e grade. A cor do fundo de cada quadro aparece na biblioteca e fica nas preferências locais, fora do arquivo .nexo.
+Abra uma seção para ver os gestos, atalhos e detalhes de cada ferramenta.
 
-## Atalhos e edição
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/selecionar_branco.png"><img src="recursos/icones/selecionar.png" width="26" align="absmiddle" alt=""></picture> &nbsp;<strong>Seleção, camadas e grupos</strong></summary>
 
-- Arraste valores numéricos na horizontal para ajustar tamanhos. Ao redimensionar uma seleção, os pinos e as cordas internas acompanham a escala.
-- Selecione uma imagem e use o botão de troca abaixo dela para alternar entre foto e Polaroid. Dê dois cliques na faixa inferior para editar a legenda. A legenda é preservada ao ocultar a moldura e os cantos arredondados voltam na foto normal.
-- Após criar uma seta ou conectar pinos, a ferramenta volta à seleção. Para reposicionar o recorte de uma imagem, arraste o interior da área de recorte.
+| Para… | Faça assim |
+| --- | --- |
+| Selecionar vários elementos | Pressione **V** e arraste uma caixa ao redor deles. |
+| Duplicar e posicionar | Segure **Alt** e arraste. Acrescente **Shift** para mover em um único eixo. |
+| Mudar a ordem | **PgUp** sobe uma camada e **PgDn** desce. Pinos e cordas continuam por cima. |
+| Agrupar ou desagrupar | Use **Ctrl + G** ou **Ctrl + Shift + G**. |
+| Bloquear ou desbloquear | Use **Ctrl + L**. Para transformar um grupo, desbloqueie também os itens dentro dele. |
 
-- Use **B** para a caneta, **Shift+B** para o marca-texto e **E** para a borracha. A borracha apaga o traço inteiro.
-- Use o botão do meio ou Espaço e arraste para navegar. A roda controla o zoom do quadro. No menu lateral, ajuste a interface de 80% a 150%, conforme o espaço disponível. Clique no percentual para voltar a 100%.
-- Use V para selecionar, H para navegar, T para texto, N para notas e P para pinos. Alterne entre nota e folha pautada mantendo a cor de cada estilo.
-- Com L ou A, desenhe linhas ou setas. Cada ferramenta lembra sua cor. Shift trava o eixo. Arraste a alça central para curvar e as pontas para ligar às bordas. Arrastar pelo corpo solta os vínculos externos. Na amostra da barra, clique em cada ponta para adicionar ou remover a seta daquele lado. Clique no centro para alternar o tracejado.
-- Com C, conecte pinos. Para ligar vários ao mesmo destino, selecione os elementos, pressione C e clique no pino de destino. Use as duas setas na barra da conexão para alternar entre linha e barbante.
-- Arraste a bolinha no canto de uma foto selecionada individualmente para arredondá-la. Use PgUp e PgDn para mudar a ordem, Ctrl+G para agrupar e Ctrl+Shift+G para desagrupar.
-- Segure **Alt** e arraste para duplicar a seleção. Acrescente **Shift** para restringir o movimento a um eixo. Ctrl+Z desfaz e Ctrl+Y refaz. F11 alterna a tela cheia. Na biblioteca, clique no isqueiro ao lado da marca para sair.
+Arraste um canto do grupo para redimensioná-lo proporcionalmente. Os pinos e as cordas internas acompanham a escala. Use a alça circular para girar e segure **Shift** para avançar em passos de 15°.
 
-## Exportar uma imagem
+</details>
 
-No editor, abra **··· → Exportar imagem** na barra lateral. Escolha **Inteira**, **1/2**, **1/3** ou **1/4**, confira as dimensões em pixels e confirme o destino. O PNG inclui todo o conteúdo do quadro sobre fundo preto, mesmo o que estiver fora da tela. A qualidade inteira usa o dobro da resolução do quadro a 100% de zoom.
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nota_branco.png"><img src="recursos/icones/nota.png" width="26" align="absmiddle" alt=""></picture> &nbsp;<strong>Fotos, Polaroids e legendas</strong></summary>
 
-## Quadros e backups
+- **Recortar** — Dê dois cliques na foto. Arraste as alças para ajustar os limites ou o interior do recorte para reposicioná-lo. Clique fora para confirmar.
+- **Arredondar** — Selecione uma foto individualmente e arraste a bolinha do canto.
+- **Criar uma Polaroid** — Clique nas duas setas abaixo da foto. A moldura ganha uma textura fina, um contorno discreto e uma faixa maior embaixo. Use o círculo de cor para personalizá-la.
+- **Escrever uma legenda** — Dê dois cliques na faixa inferior. O texto começa em Segoe Print e se ajusta ao espaço disponível. Você pode formatar trechos como em um bloco de texto.
 
-No menu de cada quadro, escolha um dos 32 ícones, use uma capa ou exporte uma cópia individual com a mídia. Na biblioteca, clique na nuvem para exportar todos os quadros em ZIP ou importar um ZIP ou arquivo .nexo. As preferências pessoais ficam fora do backup. As setas abaixo das cópias automáticas permitem navegar quando houver mais de uma página. Se um nome já existir, passe o mouse sobre as opções para conferir cada ação. Ao exportar, escolha um nome disponível.
+A foto mantém a proporção original. Ao voltar à visualização normal, os cantos arredondados reaparecem. A legenda fica guardada para a próxima vez que você ativar a moldura.
+
+</details>
+
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nexo_branco.png"><img src="recursos/icones/nexo.png" width="26" align="absmiddle" alt=""></picture> &nbsp;<strong>Pinos e posições</strong></summary>
+
+Pressione **P** para colocar um pino. Com **V**, clique no próprio pino para editar cor e tamanho ou arraste-o livremente. Segure **Shift** durante o arraste para encaixá-lo em uma das nove posições.
+
+Cada elemento aceita um pino e cada pino pode receber várias cordas. As conexões acompanham o pino quando ele muda de posição.
+
+**Dica** — Arraste o número do tamanho para a esquerda ou direita. Esse gesto também funciona em outros campos numéricos, como o tamanho da fonte.
+
+</details>
+
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/corda_branco.png"><img src="recursos/icones/corda.png" width="26" align="absmiddle" alt=""></picture> &nbsp;<strong>Barbantes, linhas e setas</strong></summary>
+
+| Ferramenta | Como usar |
+| --- | --- |
+| **C** · Corda | Ligue dois pinos. Use as duas setas na barra da conexão para alternar entre barbante com física e linha simples. |
+| **L** · Linha | Arraste entre dois pontos. Segure **Shift** para travar na horizontal ou vertical. |
+| **A** · Seta | Arraste as extremidades até as bordas dos elementos para prendê-las. Arraste a alça central para curvar. |
+
+**Várias cordas de uma vez** — Selecione os elementos com pinos, pressione **C** e clique no pino de destino. Para cortar uma conexão, selecione a corda e pressione **Delete**.
+
+**Linhas e setas** — Clique no centro da amostra da barra para alternar entre traço contínuo e tracejado. Clique em cada ponta para adicionar ou tirar a flecha daquele lado. Arrastar pelo corpo solta as pontas das bordas. Cada ferramenta lembra a última cor usada.
+
+Depois de criar uma seta ou conectar pinos, o Nexo volta à seleção. A ferramenta de linha continua ativa para desenhar em sequência.
+
+</details>
+
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nova_caneta_branco.png"><img src="recursos/icones/nova_caneta.png" width="26" align="absmiddle" alt=""></picture> &nbsp;<strong>Texto, notas e desenho</strong></summary>
+
+| Tecla | Ferramenta | Dica |
+| --- | --- | --- |
+| **T** | Texto | Clique para começar a digitar ou arraste para definir a largura. Selecione um trecho para alterar fonte, cor e estilo. |
+| **N** | Nota | Use o botão de troca para alternar entre nota e folha pautada. Cada estilo guarda sua cor. |
+| **B** | Caneta | Desenhe à mão livre e ajuste a espessura na barra. |
+| **Shift + B** | Marca-texto | Destaque um trecho sem esconder o que está por baixo. |
+| **E** | Borracha | Toque em um traço para apagá-lo por inteiro. |
+
+Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc**, a edição inteira conta como uma ação do quadro. Use **Ctrl + clique** para abrir um link no texto.
+
+</details>
+
+## Atalhos
+
+| Ação | Atalho |
+| --- | --- |
+| Selecionar ou usar a mão | <kbd>V</kbd> ou <kbd>H</kbd> |
+| Mover a câmera | Arraste com o botão do meio ou segure <kbd>Espaço</kbd> e arraste |
+| Aproximar ou afastar | Roda do mouse sobre o ponto de interesse, de 1% a 400% |
+| Centralizar sem ampliar | <kbd>Ctrl</kbd> + <kbd>0</kbd> |
+| Voltar a 100% | <kbd>Ctrl</kbd> + <kbd>1</kbd> |
+| Enquadrar seleção ou quadro inteiro | <kbd>Ctrl</kbd> + <kbd>2</kbd> ou <kbd>Ctrl</kbd> + <kbd>3</kbd> |
+| Copiar, recortar, colar ou duplicar | **Ctrl + C / X / V / D** |
+| Desfazer ou refazer | **Ctrl + Z** ou **Ctrl + Y** |
+| Salvar agora ou renomear o quadro aberto | **Ctrl + S** ou **F2** |
+| Ocultar as barras ou alternar tela cheia | **Tab** ou **F11** |
+
+Na biblioteca, clique no isqueiro ao lado da marca para fechar o Nexo.
+
+## Configurações
+
+Abra **···** na barra lateral. As categorias começam recolhidas e o Nexo lembra quais ficaram abertas. Se faltar espaço, use a roda do mouse sobre o painel. **Exportar imagem** permanece no rodapé.
+
+<details>
+<summary><strong>Aparência e comportamento</strong></summary>
+
+| Opção | Ao abrir pela primeira vez |
+| --- | --- |
+| Tema e fundo | Escuro, fundo preto e grade desligada |
+| Granulação e dicas dos controles | Ativadas |
+| Zoom da interface | 100% |
+| Transparência ao passar o mouse | Ativada, intensidade de 75% |
+| Física do barbante | Ativada |
+
+Em **Aparência**, escolha entre fundo liso, pontilhado e grade. Os círculos de cor ajustam o fundo e as marcações. A cor do fundo aparece na miniatura e fica nas preferências locais de cada quadro.
+
+O zoom da interface altera o tamanho dos controles. Ajuste de 80% a 150%, conforme o espaço disponível, ou clique no percentual para voltar a 100%.
+
+</details>
+
+<details>
+<summary><strong>Discord e associação de arquivos</strong></summary>
+
+Em **Integrações e arquivos**, ative **Discord Rich Presence** para mostrar a ferramenta em uso no Discord Desktop. **Mostrar nome no Discord** permite incluir o título do quadro. Ambas começam desligadas. A atividade não inclui o conteúdo nem o caminho dos arquivos.
+
+**Associar arquivos .nexo** registra o executável para o seu usuário do Windows. Se mover o aplicativo, refaça a associação. Abrir um quadro por duplo clique edita o arquivo no próprio local.
+
+</details>
+
+## Arquivos e backup
+
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nuvem_branco.png"><img src="recursos/icones/nuvem.png" width="26" align="absmiddle" alt=""></picture> &nbsp;<strong>Salvar, importar e atualizar com segurança</strong></summary>
+
+| O que você quer levar? | Onde encontrar |
+| --- | --- |
+| Um quadro editável | Abra **···** no cartão da biblioteca e exporte o arquivo `.nexo`. |
+| Todos os quadros | Clique na **nuvem** da biblioteca e exporte um ZIP. As preferências pessoais ficam de fora. |
+| Quadros e preferências | Feche o Nexo e copie a pasta `quadros` inteira, incluindo `.preferencias.json`. |
+
+A nuvem abre as **cópias locais**. Use as setas para percorrer as páginas de backups automáticos. Ao exportar, escolha um nome disponível. Para importar, escolha um ZIP ou um arquivo `.nexo`. Se houver nomes repetidos, passe o mouse sobre cada ícone para conferir o que a opção faz.
+
+**Para atualizar**, extraia a nova versão em outra pasta. Com o Nexo fechado, copie a pasta `quadros` para a nova instalação. Confira os quadros antes de remover a pasta antiga.
 
 Antes de atualizar o formato de um quadro antigo, o Nexo guarda uma cópia .bak.nexo ao lado dele. O formato 10 preserva fundos alternativos, vínculos e curvas. O formato 11 guarda cantos arredondados. O formato 12 preserva pinos desativados e conexões suspensas. O formato 13 guarda a moldura Polaroid e sua legenda. Para voltar a uma edição que não reconhece o formato mais recente, use a cópia anterior à migração.
 
-## Usar sem instalar
+</details>
 
-1. Baixe o ZIP do repositório pelo botão **Code → Download ZIP**. O executável está na raiz.
-2. Extraia a pasta inteira em um local gravável e abra **Nexo.exe**. Mantenha **nexo_config.ini** junto dele.
-3. Para transferir tudo, feche o aplicativo e copie a pasta **quadros** inteira, inclusive preferências. Para atualizar, extraia a nova versão em outra pasta e restaure a cópia ali.
+<details>
+<summary><picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/exportar_branco.png"><img src="recursos/icones/exportar.png" width="26" align="absmiddle" alt=""></picture> &nbsp;<strong>Exportar uma imagem PNG</strong></summary>
 
-## Compilar em um PC novo
+Abra **··· → Exportar imagem** e escolha **Inteira**, **1/2**, **1/3** ou **1/4**. Confira as dimensões em pixels e a estimativa de tamanho antes de salvar.
+
+A exportação enquadra o conteúdo do quadro inteiro, independentemente do zoom atual, sobre fundo preto e sem os controles do editor. **Inteira** usa o dobro da resolução do quadro a 100%. Para continuar editando em outro computador, leve também o arquivo `.nexo`.
+
+</details>
+
+## Sobre o projeto
+
+<details>
+<summary><strong>Compilar no Windows</strong></summary>
 
 Use Windows x64, PowerShell 7, Git, Visual Studio Build Tools com Desenvolvimento para desktop com C++ (MSVC x64 e Windows SDK), rustup e Rust 1.99.1 MSVC. Com esses programas instalados, execute no PowerShell. A primeira compilação precisa de acesso às dependências.
 
@@ -64,16 +184,23 @@ rustup toolchain install 1.99.1-x86_64-pc-windows-msvc --profile minimal
 
 O primeiro script só verifica o ambiente. O segundo gera `codigo/target/release/nexo.exe`. O terceiro monta o ZIP em `builds/` sem dados pessoais. Para gerar a edição local, execute `./scripts/empacotar.ps1`.
 
-## Dados e estrutura
+</details>
+
+<details>
+<summary><strong>Estrutura e armazenamento local</strong></summary>
+
+O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco SQLite com a mídia incorporada.
 
 - Com INI, `pasta_quadros=quadros` é relativa à pasta do executável. Ali ficam os arquivos .nexo, as cópias automáticas e .preferencias.json. Caminhos absolutos também são aceitos.
-- Nos três pontos da lateral, **Associar arquivos .nexo** registra o caminho atual somente para seu usuário. Ao mover, refaça a associação. Desligue o mesmo controle para remover a associação. Abrir um arquivo edita o original no local.
 - Sem INI, vale configuracao.json junto ao executável ou a biblioteca padrão em Documentos/Nexo/boards. A configuração antiga pode usar Documentos/Nexo/app/preferencias.json. Atualizar o executável não move quadros.
 - `codigo/` contém o aplicativo Rust nativo e a integração com Win32 e Direct2D. `.cargo/` configura o runtime estático. `recursos/` contém os ícones, a logo e o pino embutidos.
 - `scripts/` contém os comandos de compilação e distribuição.
 - `builds/`, `logs/` e `codigo/target/` são locais. Guarde um backup dos quadros separadamente do repositório.
 
-## Histórico resumido
+</details>
+
+<details>
+<summary><strong>Histórico de versões e escopo</strong></summary>
 
 | Versão | Principais mudanças |
 |---|---|
@@ -82,16 +209,13 @@ O primeiro script só verifica o ambiente. O segundo gera `codigo/target/release
 | 0.3 | Texto rico, notas, backup, rotação, grupos e edição portátil. As formas geométricas e o estilo decorativo de post-it saíram do editor. |
 | 0.4 | Ícones desenhados à mão, ferramentas de desenho, recorte e barras compactas. A opção livre do pino saiu do menu nessa série. |
 | 0.5 | Exportação PNG, transformação de grupos e retorno da posição livre do pino. |
-| 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e importação e exportação individual. |
-
-## Escopo
+| 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e transferência individual de quadros. |
+| Atualizações da 0.5.2 | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
 
 O Nexo é um quadro pessoal e local para Windows. Ficam fora do escopo login, sincronização em nuvem, vídeo, áudio, PDF incorporado, cartões de link, pesquisa, guias de alinhamento, caneta inteligente e instalador.
 
-## Discord Rich Presence
+</details>
 
-No menu lateral **···**, ative **Discord Rich Presence** para exibir a ferramenta atual no Discord Desktop. **Mostrar nome no Discord** inclui o título do quadro. As duas opções começam desligadas. Sem tempo de uso, botões, conteúdo ou caminhos de arquivos. A biblioteca aparece sem título de quadro.
-
-## Créditos
+---
 
 Desenvolvido com o Codex (OpenAI). Ideia, direção e ajustes por André.
