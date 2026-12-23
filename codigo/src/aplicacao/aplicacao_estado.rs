@@ -1012,6 +1012,25 @@ impl App {
         self.selected.insert(id);
         self.selection = Some(Selection::Image(id));
     }
+    // Trata o teclado principal e o numérico sem interromper a digitação de V.
+    pub fn atalho_selecao(&mut self, tecla:u32, ctrl:bool)->bool {
+        if self.home() || self.modal() || self.busy() || self.naming() {return false}
+        match (ctrl,tecla) {
+            (false,86) if !self.editing() => {
+                self.cancel_gesture();
+                self.tool_key(86);
+                true
+            }
+            (true,50|98) if !self.dragging() => {
+                if self.editing() && let Some(e)=&self.writing {
+                    self.select_only(e.id);
+                }
+                self.navigation(50);
+                true
+            }
+            _=>false
+        }
+    }
     // Seleciona a ferramenta pelo atalho.
     pub fn tool_key(&mut self, key: u32) {
         self.popup = 0;
@@ -2056,7 +2075,7 @@ impl App {
     }
     // Centro e escala interpolam juntos sem alterar a ferramenta ativa.
     pub fn navigation(&mut self, k: u32) {
-        if self.home() || self.editing() || self.dragging() {
+        if self.home() || (self.editing() && k!=50) || self.dragging() {
             return;
         }
         if k == 9 {

@@ -265,24 +265,17 @@ impl App {
         self.reveal();
     }
     // Trata seleção e links na caixa atingida.
-    pub fn text_click(
-        &mut self,
-        p: Point,
-        double: bool,
-        ctrl: bool,
-        shift: bool,
-        alt: bool,
-    ) -> bool {
-        if self.modal() || self.busy() || self.home() {
-            return false;
+    // A mão e o clique consultam o mesmo trecho UTF-16 validado.
+    fn link_trecho(i:&Image,indice:Option<usize>)->Option<&str>{
+        let mut k=indice?;
+        for r in &i.text.as_ref()?.runs {
+            if k<r.len as usize {return r.style.link.as_deref().filter(|url|web_url(url))}
+            k-=r.len as usize;
         }
-        if self.editing() && self.toolbar_click(p) {
-            return true;
-        }
-        if !self.editing() && !double && !ctrl {
-            return false;
-        }
-        if self.tool != Tool::Select
+        None
+    }
+    fn bloqueia_link(&self,p:Point,alt:bool)->bool {
+        self.tool != Tool::Select
             || self.menu
             || self.cord_menu
             || self.popup != 0
@@ -308,6 +301,35 @@ impl App {
                         (p - Point::new(*x as f64, (b.top + b.bottom) as f64 / 2.)).length() < 8.
                     })
             })
+    }
+    pub fn cursor_link(&self,p:Point)->bool {
+        if self.home() || self.modal() || self.busy() || self.dragging() || self.bloqueia_link(p,false){return false}
+        let Some(i)=self.board().images.iter().rev().find(|i|{
+            let (a,s)=self.image_bounds(i);
+            self.vector_hit(i,p,a,s)
+        }) else {return false};
+        if i.locked || i.text.is_none() || (i.group!=0 && self.selected!=[i.id].into())
+            || (i.polaroid() && (i.frame().unproject(self.world(p))-i.position).y<i.size.y-i.altura_texto()){return false}
+        Self::link_trecho(i,self.point_index(i,p).1).is_some()
+    }
+    pub fn text_click(
+        &mut self,
+        p: Point,
+        double: bool,
+        ctrl: bool,
+        shift: bool,
+        alt: bool,
+    ) -> bool {
+        if self.modal() || self.busy() || self.home() {
+            return false;
+        }
+        if self.editing() && self.toolbar_click(p) {
+            return true;
+        }
+        if !self.editing() && !double && !ctrl {
+            return false;
+        }
+        if self.bloqueia_link(p,alt)
         {
             self.finish_edit();
             return false;
@@ -336,19 +358,9 @@ impl App {
             return false;
         }
         let (at, link_at) = self.point_index(i, p);
-        if ctrl && let Some(mut k) = link_at {
-            for r in &i.text.as_ref().unwrap().runs {
-                if k < r.len as usize {
-                    if let Some(url) = &r.style.link
-                        && web_url(url)
-                    {
-                        self.open_url = Some(url.to_string());
-                        return true;
-                    }
-                    break;
-                }
-                k -= r.len as usize;
-            }
+        if ctrl && let Some(url)=Self::link_trecho(i,link_at) {
+            self.open_url=Some(url.to_string());
+            return true;
         }
         if self.writing.as_ref().is_none_or(|e| e.id != id) {
             self.finish_edit();

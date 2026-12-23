@@ -3,7 +3,7 @@
   <h1>Nexo</h1>
   <p>Um quadro infinito para organizar pistas, conectar ideias e montar histórias.</p>
   <p><strong>Windows x64</strong> &nbsp;·&nbsp; Português brasileiro &nbsp;·&nbsp; Portátil &nbsp;·&nbsp; Salvamento local</p>
-  <p><a href="https://github.com/andrealvesjacintho/Nexo/archive/refs/heads/master.zip"><strong>Baixar Nexo (.zip)</strong></a> &nbsp; · &nbsp; <a href="#ferramentas">Ferramentas</a> &nbsp; · &nbsp; <a href="#atalhos">Atalhos</a> &nbsp; · &nbsp; <a href="#arquivos-e-backup">Backup</a></p>
+  <p><a href="https://github.com/andrealvesjacintho/Nexo/releases/latest/download/Nexo-portatil.zip"><strong>Baixar Nexo (.zip)</strong></a> &nbsp; · &nbsp; <a href="#ferramentas">Ferramentas</a> &nbsp; · &nbsp; <a href="#atalhos">Atalhos</a> &nbsp; · &nbsp; <a href="#arquivos-e-backup">Backup</a></p>
 </div>
 
 ## Primeiro quadro
@@ -87,11 +87,13 @@ Depois de criar uma seta ou conectar pinos, o Nexo volta à seleção. A ferrame
 | **Shift + B** | Marca-texto | Destaque um trecho sem esconder o que está por baixo. |
 | **E** | Borracha | Toque em um traço para apagá-lo por inteiro. |
 
-Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc**, a edição inteira conta como uma ação do quadro. Use **Ctrl + clique** para abrir um link no texto.
+Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc**, a edição inteira conta como uma ação do quadro. Segure **Ctrl** sobre um link para ver o cursor em forma de mão. Clique para abrir.
 
 </details>
 
-## Atalhos
+<a id="atalhos"></a>
+<details>
+<summary><strong>Atalhos</strong></summary>
 
 | Ação | Atalho |
 | --- | --- |
@@ -107,6 +109,8 @@ Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc*
 | Ocultar as barras ou alternar tela cheia | **Tab** ou **F11** |
 
 Na biblioteca, clique no isqueiro ao lado da marca para fechar o Nexo.
+
+</details>
 
 ## Configurações
 
@@ -166,6 +170,18 @@ A exportação enquadra o conteúdo do quadro inteiro, independentemente do zoom
 
 </details>
 
+## Versões
+
+[Todos os releases](https://github.com/andrealvesjacintho/Nexo/releases) · Baixe o arquivo **Nexo-portatil.zip** da versão desejada.
+
+O Nexo usa **X.Y.Z**. Cada versão tem um único release.
+
+- **X** indica a versão principal. A linha atual é 1, sem planos para a versão 2.
+- **Y** muda quando há uma funcionalidade importante ou um conjunto de melhorias com impacto perceptível.
+- **Z** muda para correções de bugs e ajustes pontuais.
+
+Versões experimentais recebem o sufixo `-alpha.1` ou `-beta.1` e são identificadas como pré-lançamento. A versão estável usa uma tag como `Nexo-1.0.0`.
+
 ## Sobre o projeto
 
 <details>
@@ -210,7 +226,8 @@ O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco
 | 0.4 | Ícones desenhados à mão, ferramentas de desenho, recorte e barras compactas. A opção livre do pino saiu do menu nessa série. |
 | 0.5 | Exportação PNG, transformação de grupos e retorno da posição livre do pino. |
 | 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e transferência individual de quadros. |
-| Atualizações da 0.5.2 | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
+| 0.5.2 · final | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
+| 1.0.0 | Primeira versão estável da série 1. Atalhos V e Ctrl + 2 revisados, suporte ao 2 numérico e indicação de links com Ctrl. |
 
 O Nexo é um quadro pessoal e local para Windows. Ficam fora do escopo login, sincronização em nuvem, vídeo, áudio, PDF incorporado, cartões de link, pesquisa, guias de alinhamento, caneta inteligente e instalador.
 

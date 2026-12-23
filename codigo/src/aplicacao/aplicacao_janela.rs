@@ -614,7 +614,7 @@ unsafe extern "system" fn window_proc(
                 let p=client_cursor(hwnd);
                 let kind=APP.with(|s|s.try_borrow().ok().and_then(|slot| {
                     let a=slot.as_ref()?;
-                    if a.cursor_numero(p) {Some(IDC_SIZEWE)} else if a.name_field_at(p) {Some(IDC_IBEAM)} else if a.hint_at(p).is_some() {Some(IDC_HAND)} else {None}
+                    if a.cursor_numero(p) {Some(IDC_SIZEWE)} else if a.name_field_at(p) {Some(IDC_IBEAM)} else if a.hint_at(p).is_some() || (GetKeyState(VK_CONTROL.0 as i32)<0 && GetKeyState(VK_MENU.0 as i32)>=0 && a.cursor_link(p)) {Some(IDC_HAND)} else {None}
                 }));
                 if let Some(id)=kind && let Ok(cursor)=LoadCursorW(None,id) {
                     SetCursor(Some(cursor));
@@ -964,6 +964,16 @@ unsafe extern "system" fn window_proc(
                 LRESULT(0)
             }
             // Ignorar a repetição automática da tecla F11.
+            // Atualiza a mão inclusive quando Ctrl muda com o ponteiro parado.
+            WM_KEYDOWN | WM_KEYUP if wparam.0==VK_CONTROL.0 as usize => {
+                if message==WM_KEYUP || lparam.0 & (1<<30)==0 {
+                    let mut pt=POINT::default();
+                    if GetCursorPos(&mut pt).is_ok() && WindowFromPoint(pt)==hwnd {
+                        SendMessageW(hwnd,WM_SETCURSOR,Some(WPARAM(hwnd.0 as usize)),Some(LPARAM(HTCLIENT as isize)));
+                    }
+                }
+                LRESULT(0)
+            }
             WM_KEYDOWN if wparam.0 == VK_F11.0 as usize => {
                 if lparam.0 & (1 << 30) == 0
                     && let Err(err) = fullscreen(hwnd)
@@ -1024,6 +1034,13 @@ unsafe extern "system" fn window_proc(
                     return LRESULT(0);
                 }
                 let shift = GetKeyState(VK_SHIFT.0 as i32) < 0;
+                let tecla=wparam.0 as u32;
+                if matches!((ctrl,tecla),(false,86)|(true,50|98))
+                    && APP.with(|slot|slot.borrow_mut().as_mut().is_some_and(|a|a.atalho_selecao(tecla,ctrl))) {
+                    if !ctrl && GetCapture()==hwnd {let _=ReleaseCapture();}
+                    let _=InvalidateRect(Some(hwnd),None,false);
+                    return LRESULT(0)
+                }
                 if editing() {
                     match (ctrl, wparam.0) {
                         (true, 67 | 88) => copy_selection(hwnd, wparam.0 == 88),
@@ -1035,7 +1052,7 @@ unsafe extern "system" fn window_proc(
                     (false, k @ (33 | 34)) => change(hwnd, |a| a.layer_step(k == 33)),
                     (false, 113) => change(hwnd, |app| app.rename()),
                     (false, 66) => change(hwnd, |app| app.tool_key(if shift { 1066 } else { 66 })),
-                    (false, k @ (69 | 86 | 72 | 80 | 67 | 84 | 78 | 76 | 65)) => {
+                    (false, k @ (69 | 72 | 80 | 67 | 84 | 78 | 76 | 65)) => {
                         change(hwnd, |app| app.tool_key(k))
                     }
                     (true, 0x43) => copy_selection(hwnd, false),
