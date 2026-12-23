@@ -70,6 +70,11 @@ pub(super) struct Presence {
 
 impl App {
     // O desenho fora da tela e os testes nunca publicam atividades.
+    // Reutiliza a conexão e respeita o intervalo de publicação do Discord.
+    pub(super) fn reenviar_atividade(&mut self) {
+        self.presence.last = None;
+        self.update_discord();
+    }
     pub(super) fn update_discord(&mut self) {
         if cfg!(test) || self.offscreen || !self.settings.discord {
             self.presence = Presence::default();

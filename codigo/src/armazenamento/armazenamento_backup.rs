@@ -39,6 +39,7 @@ pub struct Import {
     manifest: Manifest,
     pub index: usize,
     pub applied: usize,
+    pub fundos: Vec<(PathBuf,crate::model::Ink)>,
 }
 #[derive(Clone, Copy)]
 pub enum Choice {
@@ -119,7 +120,7 @@ fn snapshot(source: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 // Publica um ZIP novo somente depois de validar cada hash lendo o pacote completo.
-pub fn export(folder: &Path, dest: &Path, p: &Progress) -> Result<()> {
+pub fn exportar_cores(folder: &Path, dest: &Path, p: &Progress, cor: impl Fn(&Path)->Option<crate::model::Ink>) -> Result<()> {
     if dest.try_exists()? {
         bail!(super::EXISTING_FILE);
     }
@@ -161,6 +162,7 @@ pub fn export(folder: &Path, dest: &Path, p: &Progress) -> Result<()> {
         }
         let snap = work.path().join(format!("{n}.nexo"));
         snapshot(path, &snap)?;
+        if let Some(c)=cor(path) { super::gravar_fundo(&snap,c)?; }
         zip.start_file(
             format!("quadros/{n}.nexo"),
             SimpleFileOptions::default().large_file(true),
@@ -219,7 +221,7 @@ pub fn inspect(package: &Path, folder: &Path, p: &Progress) -> Result<Import> {
                 created_utc_seconds: 0,
                 boards: vec![Entry { name: name.into(), sha256: String::new(), length: 0 }],
             },
-            index: 0, applied: 0,
+            index: 0, applied: 0, fundos: Vec::new(),
         });
     }
     let mut archive = ZipArchive::new(File::open(package)?)?;
@@ -258,7 +260,7 @@ pub fn inspect(package: &Path, folder: &Path, p: &Progress) -> Result<Import> {
     Ok(Import {
         dir,
         manifest,
-        index: 0, applied: 0,
+        index: 0, applied: 0, fundos: Vec::new(),
     })
 }
 // Valida a cópia temporária antes de oferecer a importação.
@@ -315,13 +317,16 @@ impl Import {
                 }
             }
         }
+        let fundo=super::ler_fundo(&source);
         publish(
             source,
-            dest,
+            dest.clone(),
             matches!(choice, Choice::Replace),
             self.dir.path().join(format!("local-{}.nexo", self.index)),
             "importacao",
         )?;
+        // Aplica a cor apenas depois da publicação, usando o nome final.
+        if let Some(c)=fundo { self.fundos.push((dest,c)); }
         self.applied += 1;
         self.index += 1;
         Ok(())

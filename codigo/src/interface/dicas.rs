@@ -103,6 +103,9 @@ impl App {
                 }
                 return row(p,rect(254.*k,y*k,126.*k,36.*k),&[(42.*k,"Desligado"),(84.*k,"Pontilhado"),(126.*k,"Grade")]);
             }
+            if i==3 && (290.0..332.0).contains(&local.x) {
+                return Some((rect(290.*k,y*k,42.*k,36.*k),"Adicionar ou reenviar atividade no Discord"));
+            }
             if i==9 && !self.settings.fade || i==4 && !self.settings.discord {return None}
             if i==7 || i==9 {
                 return row(p,rect(272.*k,y*k,108.*k,36.*k),&[(30.*k,"Diminuir"),(78.*k,"Restaurar padrão"),(108.*k,"Aumentar")]);

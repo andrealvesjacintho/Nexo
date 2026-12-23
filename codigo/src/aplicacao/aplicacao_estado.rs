@@ -868,6 +868,12 @@ impl App {
                         11 => {self.animar_opcao(11,self.settings.claro as u8 as f32); self.settings.claro ^= true},
                         1 => {self.animar_opcao(1,self.settings.grain as u8 as f32); self.settings.grain ^= true},
                         2 => {self.animar_opcao(2,self.settings.physics as u8 as f32); self.settings.physics ^= true},
+                        3 if (290.0..332.0).contains(&p.x) => {
+                            // O botão + publica novamente sem mudar a privacidade do título.
+                            if !self.settings.discord { self.animar_opcao(3,0.); }
+                            self.settings.discord=true;
+                            self.reenviar_atividade();
+                        }
                         3 => {self.animar_opcao(3,self.settings.discord as u8 as f32); self.settings.discord ^= true},
                         4 => {self.animar_opcao(4,self.settings.discord_title as u8 as f32); self.settings.discord_title ^= true},
                         8 => {self.animar_opcao(8,self.settings.fade as u8 as f32); self.settings.fade ^= true},
@@ -2014,6 +2020,8 @@ impl App {
                 Err(e) => errors.push(format!("{e:#}")),
             }
         }
+        // Só volta à seleção quando uma imagem entrou no quadro.
+        if !new.is_empty() { self.tool_key(86); }
         self.commit(before, new);
         if !errors.is_empty() {
             self.message = Some("Algumas imagens não puderam ser abertas.".into());

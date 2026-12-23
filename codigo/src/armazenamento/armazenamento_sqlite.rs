@@ -518,7 +518,7 @@ pub fn customize(path: &Path, cover: Cover) -> Result<()> {
 pub(crate) const EXISTING_FILE: &str = "Já existe um arquivo com este nome.";
 
 // Cria um .nexo autônomo somente em um destino novo.
-pub fn export_one(source: &Path, dest: &Path) -> Result<()> {
+pub fn export_one(source: &Path, dest: &Path, fundo: crate::model::Ink) -> Result<()> {
     if dest.try_exists()? {
         bail!(EXISTING_FILE);
     }
@@ -537,9 +537,23 @@ pub fn export_one(source: &Path, dest: &Path) -> Result<()> {
     let snapshot = tmp.path().join("quadro.nexo");
     let conn = Connection::open_with_flags(source, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     conn.execute("VACUUM INTO ?1", [snapshot.to_str().context("Caminho inválido")?])?;
+    gravar_fundo(&snapshot, fundo)?;
     std::fs::OpenOptions::new().write(true).open(&snapshot)?.sync_all()?;
     move_new(&snapshot, dest)?;
     Ok(())
+}
+// Metadado opcional na cópia exportada, sem alterar o documento original.
+fn gravar_fundo(path: &Path, cor: crate::model::Ink) -> Result<()> {
+    let db = Connection::open(path)?;
+    db.execute_batch("DROP TABLE IF EXISTS nexo_fundo; CREATE TABLE nexo_fundo(rgb INTEGER, alfa REAL)")?;
+    db.execute("INSERT INTO nexo_fundo VALUES(?1,?2)", params![cor.rgb,cor.alpha])?;
+    Ok(())
+}
+fn ler_fundo(path: &Path) -> Option<crate::model::Ink> {
+    let db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    db.query_row("SELECT rgb,alfa FROM nexo_fundo LIMIT 1", [], |r|
+        Ok(crate::model::Ink {rgb:r.get(0)?,alpha:r.get(1)?})
+    ).ok().filter(|c| c.rgb<=0xffffff && (0.0..=1.0).contains(&c.alpha))
 }
 pub enum Operation {
     Rename(PathBuf),

@@ -1157,7 +1157,9 @@ pub(crate) fn associate(enable: bool) -> Result<()> {
     let current = read_class(".nexo")?;
     let owner = read_class(command)?;
     if !owner.is_empty() && !owner.eq_ignore_ascii_case(&open_command(&exe)) {
-        anyhow::bail!("Outra instalação do Nexo está registrada.");
+        // Mostra o executável registrado sem o argumento do arquivo.
+        let caminho = owner.strip_prefix('"').and_then(|s| s.split_once('"')).map_or(owner.as_str(), |(p,_)| p);
+        anyhow::bail!("Arquivos .nexo já estão associados a {caminho}");
     }
     if enable {
         set(command, &open_command(&exe))?;

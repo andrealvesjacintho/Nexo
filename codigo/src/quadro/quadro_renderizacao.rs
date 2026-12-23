@@ -437,6 +437,7 @@ impl App {
             ] {
                 let Some(cy)=linha(i) else {continue};
                 let ativo=i!=4 || s.discord;
+                if i==3 { g.icon(311.,cy,7,0xffffff); }
                 if ativo && alvo==Some(i) {g.hover_round(rect(88.,cy-16.,300.,32.));}
                 let pos=self.posicao_opcao(i,on as u8 as f32);
                 t.text(g,nome,rect(98.,cy-18.,218.,36.),0,if ativo{0xe5e5e5}else{0x787878});

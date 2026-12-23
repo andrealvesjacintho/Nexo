@@ -439,7 +439,7 @@ impl App {
         );
         // Mantém o marcador inteiro dentro dos extremos da trilha.
         marker(240., 60. + 144. * (1. - q.v));
-        label("Opacidade", 18., 223., 124., 0, 0xdddddd);
+        label("Opacidade", 18., 223., 124., 4, 0xaaaaaa);
         label(
             &format!("{:.0}%", q.alpha * 100.),
             230.,

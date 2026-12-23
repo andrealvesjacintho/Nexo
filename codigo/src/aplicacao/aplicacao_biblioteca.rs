@@ -340,20 +340,24 @@ impl App {
     // Exportação individual em segundo plano, incluindo a mídia.
     pub fn export_board(&mut self, path: PathBuf, dest: PathBuf) {
         self.message = None;
+        let fundo=self.fundo_salvo(&path);
         self.library.job = Some(media::spawn(move || {
-            storage::export_one(&path, &dest)?;
+            storage::export_one(&path, &dest,fundo)?;
             Ok(Done::BackupExport)
         }));
     }
     pub fn start_backup(&mut self, path: PathBuf, export: bool) {
         let folder = self.library.folder.clone();
+        let fundos=self.settings.fundos.clone();
+        let padrao=self.settings.cores_quadro[0];
         let progress = Arc::new(storage::backup::Progress::default());
         self.library.backup_progress = Some(progress.clone());
         self.library.backup_seen = usize::MAX;
         self.message = None;
         self.library.job = Some(media::spawn(move || {
             if export {
-                storage::backup::export(&folder, &path, &progress)?;
+                storage::backup::exportar_cores(&folder, &path, &progress, |p|
+                    Some(fundos.get(&Self::chave_fundo(p)).copied().unwrap_or(padrao)))?;
                 Ok(Done::BackupExport)
             } else {
                 Ok(Done::BackupImport(storage::backup::inspect(
@@ -646,7 +650,13 @@ impl App {
                     self.library.confirmed = Some(Instant::now());
                 }
                 Ok(Done::BackupImport(import)) => self.continue_backup(import, None),
-                Ok(Done::BackupApplied(import, result)) => {
+                Ok(Done::BackupApplied(mut import, result)) => {
+                    if !import.fundos.is_empty() {
+                        for (p,c) in import.fundos.drain(..) {
+                            self.settings.fundos.insert(Self::chave_fundo(&p),c);
+                        }
+                        write_settings(&self.library.folder,&self.settings);
+                    }
                     if let Err(e) = result {
                         self.error(format!("Falha ao importar · {e:#} · Já importados: {}",import.applied));
                         self.library.backup_import = Some(import);
