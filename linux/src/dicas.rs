@@ -110,7 +110,8 @@ impl Ui {
         let lista = gtk::ListBox::new();
         let direita = coluna(10);
         let rolagem = rolar(&lista);
-        rolagem.set_min_content_width(224);
+        // A rolagem horizontal é desativada. A caixa precisa reservar a largura dos ícones e nomes.
+        rolagem.set_width_request(204);
         rolagem.set_hexpand(false);
         corpo.append(&rolagem);
         separar(&corpo);
@@ -136,7 +137,7 @@ impl Ui {
             let (_, a, n) = GRUPOS[grupo];
             for x in &EXEMPLOS[a..a + n] {
                 let entrada = linha(8);
-                espaco(&entrada, 7);
+                espaco(&entrada, 5);
                 entrada.append(&ui.desenho(x.icone, 19, false));
                 let t = legenda(x.titulo);
                 t.set_max_width_chars(22);
