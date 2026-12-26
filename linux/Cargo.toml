@@ -1,0 +1,33 @@
+[package]
+name = "nexo-linux"
+version = "1.9.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "nexo"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+gtk = { package = "gtk4", version = "0.10", features = ["v4_8"] }
+pangocairo = "0.21"
+libc = "0.2"
+png = "0.18"
+miniz_oxide = "0.8.9"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+serde = { version = "1", features = ["derive","rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10.9"
+tempfile = "3"
+zip = { version = "9.10.0", default-features = false }
+
+[build-dependencies]
+miniz_oxide = "0.8.9"
+
+[profile.release]
+strip = true
+
+[profile.release.package.gtk4]
+opt-level = 1
+codegen-units = 32
