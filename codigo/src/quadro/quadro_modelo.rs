@@ -620,7 +620,8 @@ impl Pin {
     // Referências em pixels da imagem original de 1280 × 1204.
     pub const WIDTH: f64 = 1280.;
     pub const HEIGHT: f64 = 1204.;
-    pub const TIP: Point = Point::new(586., 712.);
+    // O centro da base vermelha coincide com o ponto escolhido na borda.
+    pub const TIP: Point = Point::new(890., 445.);
     pub const NECK: Point = Point::new(946., 352.);
     pub const HEAD: Point = Point::new(1072., 216.);
     // Converte o ponto de amarração do PNG em deslocamento.

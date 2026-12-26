@@ -53,7 +53,7 @@ fn word(t: &[u16], mut i: usize, right: bool) -> usize {
 }
 impl App {
     pub fn naming(&self) -> bool {
-        matches!(self.library.dialog, Some(Dialog::New | Dialog::Rename(_)))
+        matches!(self.library.dialog, Some(Dialog::New | Dialog::Rename(_) | Dialog::Size))
     }
     pub fn name_dragging(&self) -> bool {
         self.naming() && self.library.name_edit.drag
@@ -78,6 +78,8 @@ impl App {
         }
     }
     pub fn name_insert(&mut self, s: &[u16]) {
+        // O tamanho usa a mesma seleção e o mesmo cursor dos nomes.
+        if matches!(self.library.dialog,Some(Dialog::Size)) && s.iter().any(|c| !(48..=57).contains(c)) {return}
         let l = &mut self.library;
         let n = &mut l.name_edit;
         let range = n.range();

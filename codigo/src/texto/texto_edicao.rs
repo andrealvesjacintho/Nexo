@@ -286,8 +286,7 @@ impl App {
                     p,
                     rect(16., self.sidebar(), 54., self.step_tool() * 12. + 14.),
                 )
-            || self.pin_at(p).is_some()
-            || self.cord_at(p).is_some()
+            || (!self.editing() && (self.pin_at(p).is_some() || self.cord_at(p).is_some()))
             || self
                 .rotation_handle()
                 .is_some_and(|(_, _, h)| (p - h).length() <= 9.)
@@ -329,7 +328,13 @@ impl App {
         if !self.editing() && !double && !ctrl {
             return false;
         }
-        if self.bloqueia_link(p,alt)
+        // Um clique na conexão durante a edição pertence ao texto sob ela.
+        if self.editing() && (self.pin_at(p).is_some() || self.cord_at(p).is_some()) {
+            if let Some(i)=self.writing.as_ref().and_then(|e|self.board().image(e.id)) {
+                let (a,s)=self.image_bounds(i);
+                if !self.vector_hit(i,p,a,s) {self.finish_edit();return true}
+            }
+        } else if self.bloqueia_link(p,alt)
         {
             self.finish_edit();
             return false;
@@ -343,7 +348,9 @@ impl App {
         };
         let id = i.id;
         // Ctrl ou duplo clique entra no grupo sem quebrar o vínculo.
-        if i.group != 0 && (ctrl || double) && self.selected != [id].into() {
+        if i.group != 0 && (ctrl || double) && self.selected != [id].into()
+            && !(double && !ctrl && !i.locked && i.text.is_some()
+                && (!i.polaroid() || (i.frame().unproject(self.world(p))-i.position).y>=i.size.y-i.altura_texto())) {
             self.finish_edit();
             self.select_only(id);
             return true;

@@ -171,6 +171,7 @@ pub struct App {
     popup: u8,
     picker: Option<picker::Picker>,
     cord_menu: bool,
+    destino_corda: Option<Id>,
     ropes: HashMap<Id, crate::rope::Rope>,
     anchor_cache: std::cell::RefCell<HashMap<Id, Point>>,
     hover: std::cell::RefCell<hover::Hover>,
@@ -290,6 +291,7 @@ impl App {
             pin_sample: (0, 0.),
             picker: None,
             cord_menu: false,
+            destino_corda: None,
             ropes: HashMap::new(),
             anchor_cache: Default::default(),
             hover: Default::default(),
@@ -982,6 +984,24 @@ impl App {
         }
     }
     // Desfaz o giro apenas para a captura das alças locais.
+    pub fn cursor_canto(&self, p: Point) -> Option<i32> {
+        if self.home() || self.modal() || self.editing() || self.tool!=Tool::Select
+            || self.selected.is_empty() || self.frozen_size() || self.selected_line().is_some() {return None}
+        let r=self.selection_rect()?;
+        let local=self.selection_point(p);
+        // As alças laterais alteram apenas a largura do texto.
+        if self.selected.len()==1 && self.selected.first().and_then(|id|self.board().image(*id))
+            .and_then(|i|i.text.as_ref()).is_some_and(|t|t.auto_size!=0)
+            && [r.left,r.right].iter().any(|x|(Point::new(*x as f64,(r.top+r.bottom) as f64/2.)-local).length()<=8.) {
+            let angulo=self.single_frame().map_or(0., |(_,f)| f.sin.atan2(f.cos));
+            return Some(((angulo/std::f64::consts::FRAC_PI_4).round() as i32).rem_euclid(4))
+        }
+        let n=corners(r).iter().position(|q| (*q-local).length()<=8.)?;
+        // A direção acompanha a rotação da moldura.
+        let d=corners(r)[n]-corners(r)[(n+2)%4];
+        let angulo=self.single_frame().map_or(0., |(_,f)| f.sin.atan2(f.cos));
+        Some(((angulo/std::f64::consts::FRAC_PI_4).round() as i32 + if d.x*d.y>0. {1}else{3}).rem_euclid(4))
+    }
     fn selection_point(&self, p: Point) -> Point {
         self.single_frame().map_or(p, |(_, f)| f.unproject(p))
     }
@@ -1039,6 +1059,7 @@ impl App {
     }
     // Seleciona a ferramenta pelo atalho.
     pub fn tool_key(&mut self, key: u32) {
+        self.destino_corda=None;
         self.popup = 0;
 
         self.tool = match key {
@@ -1412,6 +1433,14 @@ impl App {
     }
     // Atualiza o ponteiro e encaminha gestos ativos.
     pub fn move_cursor(&mut self, p: Point, free_resize: bool) {
+        if let Some(id)=self.destino_corda {
+            if self.tool!=Tool::Cord || self.gesture.is_some() {
+                self.destino_corda=None;
+            } else if self.pin_at(p)!=Some(id) {
+                self.destino_corda=None;
+                self.tool=Tool::Select;
+            }
+        }
         // Libera a escala temporária ao sair da linha de zoom.
         if self.menu && self.menu_scale.is_some() && self.opcao_em(p/self.menu_factor())!=Some(7) {
             self.menu_scale=None;
@@ -1893,8 +1922,8 @@ impl App {
                     }
                     // Uma única entrada no histórico para o gesto inteiro.
                     if let Some(cord) = ultima {
-                        // Só encerra a ferramenta depois de criar pelo menos uma corda.
-                        self.tool = Tool::Select;
+                        // Permite iniciar outra ligação no destino sem arrastar o pino.
+                        self.destino_corda=Some(target);
                         self.cord_menu = false;
                         self.selected.clear();
                         self.selection = Some(Selection::Cord(cord));

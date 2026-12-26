@@ -614,7 +614,7 @@ unsafe extern "system" fn window_proc(
                 let p=client_cursor(hwnd);
                 let kind=APP.with(|s|s.try_borrow().ok().and_then(|slot| {
                     let a=slot.as_ref()?;
-                    if a.cursor_numero(p) {Some(IDC_SIZEWE)} else if a.name_field_at(p) {Some(IDC_IBEAM)} else if a.hint_at(p).is_some() || (GetKeyState(VK_CONTROL.0 as i32)<0 && GetKeyState(VK_MENU.0 as i32)>=0 && a.cursor_link(p)) {Some(IDC_HAND)} else {None}
+                    if a.cursor_numero(p) {Some(IDC_SIZEWE)} else if let Some(n)=a.cursor_canto(p) {Some([IDC_SIZEWE,IDC_SIZENWSE,IDC_SIZENS,IDC_SIZENESW][n as usize])} else if a.name_field_at(p) {Some(IDC_IBEAM)} else if a.hint_at(p).is_some() || (GetKeyState(VK_CONTROL.0 as i32)<0 && GetKeyState(VK_MENU.0 as i32)>=0 && a.cursor_link(p)) {Some(IDC_HAND)} else {None}
                 }));
                 if let Some(id)=kind && let Ok(cursor)=LoadCursorW(None,id) {
                     SetCursor(Some(cursor));

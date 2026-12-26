@@ -45,6 +45,11 @@ fn activity(tool: Option<Tool>, board: Option<String>) -> Activity {
 
 fn payload(a: &Activity) -> Value {
     let mut v = json!({"type":0,"details":a.details,"assets":{"large_image":"nexologo","large_text":"Nexo"}});
+    // Uma única referência de tempo para todas as ferramentas da sessão.
+    static INICIO: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    let inicio = INICIO.get_or_init(|| std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs());
+    v["timestamps"] = json!({"start": inicio});
     if a.icon != "nexologo" {
         v["assets"]["small_image"] = json!(format!(
             "https://cdn.discordapp.com/app-assets/{APP_ID}/{}.png",

@@ -250,30 +250,6 @@ impl App {
                     } else {
                         self.hover.borrow().pin_alpha(image.id, tip)
                     };
-                // O PNG contém a sombra, sem ponta metálica visível.
-                let delta = anchor - tip;
-                let metal = color(0.82, 0.84, 0.87, opacity);
-                if size < 84. || opacity < 1. {
-                    g.line(tip, anchor, metal, (size * 0.025) as f32);
-                } else {
-                    // A ponta e o brilho ficam sob a imagem original.
-                    for j in 0..7 {
-                        let u = j as f64 / 7.;
-                        g.line(
-                            tip + delta * (0.105 * u),
-                            anchor,
-                            metal,
-                            (size * (0.003 + u * 0.028)) as f32,
-                        );
-                    }
-                    let edge = Point::new(size * 0.004, size * 0.004);
-                    g.line(
-                        tip + delta * 0.105 - edge,
-                        anchor - edge,
-                        color(1., 1., 1., opacity),
-                        (size * 0.007) as f32,
-                    );
-                }
                 let bounds = rect(
                     origin.x as f32,
                     origin.y as f32,

@@ -328,7 +328,11 @@ impl App {
             None
         };
         // A ordem inversa segue a pintura, inclusive com o editor de texto aberto.
-        let target = if self.gesture.is_none()
+        // Mantém a máscara sobre o texto enquanto o ponteiro estiver fora.
+        let target = if let Some(i)=self.writing.as_ref().and_then(|e|self.board().image(e.id)) {
+            let (a,s)=self.image_bounds(i);
+            Some(Area{id:i.id,frame:Frame::new(a,s,i.angle()),amount:0.})
+        } else if self.gesture.is_none()
             && !self.menu
             && !self.cord_menu
             && self.popup == 0
