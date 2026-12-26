@@ -6,8 +6,9 @@ use super::{
 use windows_numerics::Matrix3x2;
 const L: f32 = 752.;
 const H: f32 = 500.;
-const VISIVEIS: usize = 10;
-const LINHA: f32 = 33.;
+// A primeira aba mostra as onze ferramentas sem esconder a borracha.
+const VISIVEIS: usize = 11;
+const LINHA: f32 = 30.;
 #[derive(Copy, Clone, Default)]
 pub(super) struct Guia {
     pub indice: usize,
@@ -44,7 +45,7 @@ impl Guia {
         rect(16. + largura * i as f32, 65., largura - 2., 34.)
     }
     fn linha(i: usize) -> BoxF {
-        rect(16., 117. + LINHA * i as f32, 235., 31.)
+        rect(16., 117. + LINHA * i as f32, 235., LINHA - 2.)
     }
     fn seta(i: usize) -> BoxF {
         rect(644. + 47. * i as f32, 446., 42., 36.)
@@ -81,8 +82,8 @@ impl App {
         if delta == 0 {
             return true;
         }
-        if inside(Guia::area(p, v), rect(10., 109., 253., 378.)) {
-            let (_, ini, n) = GRUPOS[a.grupo()];
+        let (_, ini, n) = GRUPOS[a.grupo()];
+        if n > VISIVEIS && inside(Guia::area(p, v), rect(10., 109., 253., 378.)) {
             a.topo = a
                 .topo
                 .saturating_add_signed(-2 * delta.signum() as isize)
@@ -166,12 +167,12 @@ impl App {
             let b = Guia::linha(i);
             pintar(b, a.indice == indice);
             // Os números vêm do mesmo conjunto de ícones usado na barra lateral.
-            g.chalk_scaled(b.left + 17., b.top + 15.5, EXEMPLOS[indice].icone,
+            g.chalk_scaled(b.left + 17., (b.top + b.bottom) / 2., EXEMPLOS[indice].icone,
                 0xf2f2f2, if indice == a.indice { 1. } else { 0.82 }, 0.77);
             t.text(
                 g,
                 EXEMPLOS[indice].titulo,
-                rect(b.left + 35., b.top, 195., 31.),
+                rect(b.left + 35., b.top, 195., b.bottom - b.top),
                 0,
                 if indice == a.indice {
                     0xffffff
