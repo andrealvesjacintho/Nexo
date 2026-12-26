@@ -133,7 +133,7 @@ impl Database {
         // Só promover quando a hierarquia ou os eixos precisam ser persistidos.
         // Leitores antigos descartariam os vínculos suspensos ao salvar.
         let required = if state.board.images.iter().any(|i|
-            i.text.iter().chain(i.legenda_oculta.iter()).any(|t| !t.alinhamentos.is_empty())
+            i.camada!=3 || i.text.iter().chain(i.legenda_oculta.iter()).any(|t| !t.alinhamentos.is_empty())
         ) { 14 } else if state.board.images.iter().any(|i|i.polaroid() || i.legenda_oculta.is_some()){13} else if !state.board.dormant.is_empty() || state.board.images.iter().any(|i| i.inactive_pin.is_some()) {
             12
         } else if state.board.images.iter().any(|i| i.corner_radius > 0.) {

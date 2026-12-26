@@ -697,7 +697,16 @@ unsafe extern "system" fn window_proc(
             }
             WM_RBUTTONDOWN => {
                 MOTION.take();
-                change(hwnd, |a| a.context_at(logical(physical_point(lparam))));
+                let mut capturar=false;
+                change(hwnd, |a| capturar=a.iniciar_direita(logical(physical_point(lparam))));
+                if capturar {SetCapture(hwnd);}
+                LRESULT(0)
+            }
+            WM_RBUTTONUP => {
+                MOTION.take();
+                let mut capturado=false;
+                change(hwnd, |a| capturado=a.soltar_direita(logical(physical_point(lparam))));
+                if capturado && GetCapture()==hwnd {let _=ReleaseCapture();}
                 LRESULT(0)
             }
             WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_MBUTTONDOWN => {
@@ -1049,6 +1058,7 @@ unsafe extern "system" fn window_proc(
                     return LRESULT(0);
                 }
                 match (ctrl, wparam.0 as u32) {
+                    (false,k @ 37..=40) => change(hwnd, |a| a.navegar_seta(k,shift)),
                     (false, k @ (33 | 34)) => change(hwnd, |a| a.layer_step(k == 33)),
                     (false, 113) => change(hwnd, |app| app.rename()),
                     (false, 66) => change(hwnd, |app| app.tool_key(if shift { 1066 } else { 66 })),

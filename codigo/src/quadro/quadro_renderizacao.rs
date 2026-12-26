@@ -74,15 +74,7 @@ impl App {
         if self.settings.grid && !self.offscreen {
             let mut tinta=rgb(grade.rgb);
             tinta.a=grade.alpha;
-            let fator=if self.settings.linhas {1.75}else{1.};
-            let mut step = 28. * (self.camera.zoom / self.ui_scale);
-            while step < 16. {
-                step *= 2.;
-            }
-            while step > 42. {
-                step /= 2.;
-            }
-            step*=fator;
+            let step=self.passo_grade()*self.logical_camera().zoom;
             let o = self.screen(Point::default());
             let mut y = o.y.rem_euclid(step);
             if self.settings.linhas {

@@ -29,7 +29,7 @@ Abra uma seção para ver os gestos, atalhos e detalhes de cada ferramenta.
 | Selecionar vários elementos | Pressione **V** e arraste uma caixa. **Shift + clique** inclui ou retira um item. |
 | Editar em conjunto | Use a barra da seleção para trocar a cor. Notas e fotos têm troca coletiva de estilo. |
 | Duplicar e posicionar | Segure **Alt** e arraste. Acrescente **Shift** para mover em um único eixo. |
-| Mudar a ordem | **PgUp** sobe uma camada e **PgDn** desce. Pinos e cordas continuam por cima. |
+| Mudar a ordem | **PgUp** sobe uma camada e **PgDn** desce entre cinco níveis. O nível inicial é 3. Pinos e cordas continuam por cima. |
 | Agrupar ou desagrupar | Use **Ctrl + G** ou **Ctrl + Shift + G**. |
 | Bloquear ou desbloquear | Use **Ctrl + L**. Para transformar um grupo, desbloqueie também os itens dentro dele. |
 
@@ -103,7 +103,8 @@ Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc*
 | Ação | Atalho |
 | --- | --- |
 | Selecionar ou usar a mão | <kbd>V</kbd> ou <kbd>H</kbd> |
-| Mover a câmera | Arraste com o botão do meio ou segure <kbd>Espaço</kbd> e arraste |
+| Mover a câmera | Arraste com o botão direito, o do meio ou <kbd>Espaço</kbd>. Sem seleção, as setas navegam e **Shift** acelera. |
+| Encaixar na grade | Selecione um ou mais elementos e pressione as setas. |
 | Aproximar ou afastar | Roda do mouse sobre o ponto de interesse, de 1% a 400% |
 | Centralizar sem ampliar | <kbd>Ctrl</kbd> + <kbd>0</kbd> |
 | Voltar a 100% | <kbd>Ctrl</kbd> + <kbd>1</kbd> |
@@ -215,6 +216,7 @@ O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco
 | 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e transferência individual de quadros. |
 | 0.5.2 · final | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
 | 1.0.0 | Primeira versão estável da série 1. Atalhos V e Ctrl + 2 revisados, suporte ao 2 numérico e indicação de links com Ctrl. |
+| 1.3.0 | Navegação, encaixe e cinco camadas. |
 | 1.2.0 | Seleção múltipla e edição coletiva. |
 | 1.1.0 | Alinhamento por parágrafo, checklists, edição de palavras e prévia de textos. |
 | 1.0.2 | Edição em grupos, ajustes de pinos e cordas e tempo contínuo no Discord. |

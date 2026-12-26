@@ -8,9 +8,14 @@ fn opaque() -> f32 {
 }
 use serde::{Deserialize, Serialize};
 pub type Id = i64;
+// A camada central conserva a ordem de inserção dos documentos anteriores.
+fn centro_camada() -> u8 { 3 }
+fn camada_padrao(v:&u8) -> bool { *v==3 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Image {
+    #[serde(default="centro_camada", skip_serializing_if="camada_padrao")]
+    pub camada:u8,
     #[serde(default, skip_serializing_if = "zero_angle")]
     pub corner_radius: f64,
     // A legenda fica guardada mesmo quando a moldura está oculta.
@@ -246,6 +251,7 @@ impl Board {
                 || image.group < 0
                 || image.group >= self.next_id
                 || image.id <= 0
+                || !(1..=5).contains(&image.camada)
                 || !image.rotation.is_finite()
                 || !(0.0..=1.0).contains(&image.opacity)
                 || image.asset < 0
@@ -367,6 +373,7 @@ impl Board {
     pub fn add_image(&mut self, position: Point, size: Point) -> Id {
         let id = self.allocate();
         self.images.push(Image {
+            camada:centro_camada(),
             corner_radius: 0., legenda_oculta: None,
             group: 0,
             group_angle: 0.,

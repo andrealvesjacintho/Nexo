@@ -175,6 +175,7 @@ pub struct App {
     picker: Option<picker::Picker>,
     cord_menu: bool,
     destino_corda: Option<Id>,
+    direita: Option<Point>,
     ropes: HashMap<Id, crate::rope::Rope>,
     anchor_cache: std::cell::RefCell<HashMap<Id, Point>>,
     hover: std::cell::RefCell<hover::Hover>,
@@ -295,6 +296,7 @@ impl App {
             picker: None,
             cord_menu: false,
             destino_corda: None,
+            direita: None,
             ropes: HashMap::new(),
             anchor_cache: Default::default(),
             hover: Default::default(),
@@ -386,6 +388,10 @@ impl App {
     }
     // Envia o estado à fila de salvamento.
     fn persist(&mut self, assets: Assets) {
+        // Colagens e Alt+arraste acrescentam itens no fim até o gesto terminar.
+        if self.gesture.is_none() && !self.board().images.is_sorted_by_key(|i|i.camada) {
+            self.editor.board.images.sort_by_key(|i|i.camada);
+        }
         self.editor.board.follow_corners();
         self.displayed_status.clear();
         if self.storage.is_some() {
@@ -1085,6 +1091,20 @@ impl App {
         self.cord_menu = !self.focus && self.tool == Tool::Cord;
     }
     // Captura o ponto inicial do deslocamento.
+    pub fn iniciar_direita(&mut self,p:Point)->bool {
+        if self.home() || self.modal() || self.busy() || self.dragging() || self.picker.is_some()
+            || self.selecting() || self.cropping() {return false;}
+        self.direita=Some(p);
+        true
+    }
+    pub fn soltar_direita(&mut self,p:Point)->bool {
+        let Some(inicio)=self.direita else {return false;};
+        self.move_cursor(p,false);
+        self.direita=None;
+        if matches!(self.gesture,Some(Gesture::Pan(_))) {self.finish_gesture(p);}
+        else {self.context_at(inicio);}
+        true
+    }
     pub fn start_pan(&mut self, p: Point) {
         self.tween = None;
         self.cancel_gesture();
@@ -1438,6 +1458,11 @@ impl App {
     }
     // Atualiza o ponteiro e encaminha gestos ativos.
     pub fn move_cursor(&mut self, p: Point, free_resize: bool) {
+        // Evita disparar menus de contexto ao navegar com o botão direito.
+        if let Some(origem)=self.direita && self.gesture.is_none() && (p-origem).length()>=4. {
+            self.tween=None;
+            self.gesture=Some(Gesture::Pan(origem));
+        }
         if let Some(id)=self.destino_corda {
             if self.tool!=Tool::Cord || self.gesture.is_some() {
                 self.destino_corda=None;
@@ -1957,6 +1982,7 @@ impl App {
     }
     // Restaura o estado anterior ao gesto interrompido.
     pub fn cancel_gesture(&mut self) {
+        self.direita=None;
         self.clique_pino=None;
         if let Some(a)=self.numero.take(){
             match a.campo {
@@ -2354,19 +2380,55 @@ impl App {
         }
         self.selection = Some(Selection::Image(id));
     }
-    // Altera uma camada por tecla, mantendo a ordem interna da seleção.
-    pub fn layer_step(&mut self, up: bool) {
-        if self.home() || self.editing() || self.dragging() || self.selected.is_empty() || self.protected() { return; }
-        let before = self.board().clone();
-        let images = &mut self.editor.board.images;
-        for k in 1..images.len() {
-            let j = if up { images.len() - k } else { k };
-            let (a, b) = if up { (j-1, j) } else { (j, j-1) };
-            if self.selected.contains(&images[a].id) && !self.selected.contains(&images[b].id) {
-                images.swap(a, b);
-            }
+    // A grade visual e o teclado usam exatamente a mesma escala mundial.
+    fn passo_grade(&self)->f64 {
+        let z=self.logical_camera().zoom;
+        let mut passo=28.;
+        while passo*z<16. {passo*=2.;}
+        while passo*z>42. {passo*=0.5;}
+        passo*if self.settings.linhas {1.75} else {1.}
+    }
+    pub fn navegar_seta(&mut self,key:u32,shift:bool) {
+        if self.home() || self.modal() || self.busy() || self.editing() || self.dragging()
+            || self.menu || self.picker.is_some() || self.cropping() || self.popup!=0 {return;}
+        let dir=match key {37=>Point::new(-1.,0.),38=>Point::new(0.,-1.),
+            39=>Point::new(1.,0.),40=>Point::new(0.,1.),_=>return};
+        self.tween=None;
+        if self.selected.is_empty() {
+            self.camera.center=self.camera.center+dir*(if shift {192.} else {48.}/self.logical_camera().zoom);
+            self.save_view();
+            return;
         }
-        self.commit(before, Assets::new());
+        if self.protected() {return;}
+        // Encaixa a borda inicial e desloca o conjunto sem alterar suas distâncias.
+        let Some(b)=self.bounds() else {return;};
+        let p=self.world(Point::new(b.left as _,b.top as _));
+        let passo=self.passo_grade();
+        let coord=if dir.x==0. {p.y}else{p.x};
+        let sinal=dir.x+dir.y;
+        let proximo=(coord*sinal/passo+1e-5).floor()+1.;
+        let delta=dir*(proximo*passo-coord*sinal);
+        let antes=self.board().clone();
+        self.gesture=Some(Gesture::Move{before:antes,start:self.world(self.cursor)-delta});
+        self.drag(self.cursor,false);
+        self.finish_gesture(self.cursor);
+    }
+    // A ordenação estável conserva os empates e mantém pinos e cordas no passe superior.
+    pub fn layer_step(&mut self, up: bool) {
+        if self.home() || self.editing() || self.dragging() || self.selected.is_empty()
+            || self.protected() || self.picker.is_some() || self.cropping() {return;}
+        let before=self.board().clone();
+        let images=&mut self.editor.board.images;
+        let mut mudou=false;
+        for i in images.iter_mut().filter(|i|self.selected.contains(&i.id)) {
+            let nova=if up {(i.camada+1).min(5)} else {(i.camada-1).max(1)};
+            mudou|=nova!=i.camada;
+            i.camada=nova;
+        }
+        if mudou {
+            images.sort_by_key(|i|(i.camada,self.selected.contains(&i.id)==up));
+            self.commit(before,Assets::new());
+        }
     }
     // Cada comando produz um único registro no histórico.
     pub fn organize(&mut self, key: u32, shift: bool) {
