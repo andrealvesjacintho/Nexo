@@ -31,27 +31,57 @@ fn animar(destino: &gtk::Picture, indice: usize) -> Result<()> {
     });
     Ok(())
 }
-fn exemplo(i: usize, curto: bool) -> gtk::Box {
+fn exemplo(i: usize, escala_dica: Option<f64>) -> gtk::Box {
     let item = &EXEMPLOS[i];
-    let boxe = coluna(10);
+    let curto = escala_dica.is_some();
+    let px = |n: f64| (escala_dica.unwrap_or(1.) * n).round() as i32;
+    let boxe = coluna(if curto { 0 } else { 10 });
     let titulo = linha(5);
     let t = legenda(item.titulo);
-    t.add_css_class("titulo");
+    if curto {
+        // Mesmas margens, linha de título e área de texto da dica desenhada em Direct2D.
+        boxe.add_css_class("cartao-dica");
+        t.add_css_class("nome-ferramenta");
+        titulo.set_margin_top(px(6.));
+        titulo.set_margin_start(px(8.));
+        titulo.set_margin_end(px(8.));
+        titulo.set_height_request(px(28.));
+    } else {
+        t.add_css_class("titulo");
+    }
     titulo.append(&t);
     titulo.append(&esticar());
     if !item.tecla.is_empty() {
         let k = legenda(item.tecla);
-        k.add_css_class("legenda");
+        if curto {
+            k.add_css_class("tecla-dica");
+            k.set_wrap(false);
+            k.set_xalign(0.5);
+            k.set_valign(gtk::Align::Center);
+            k.set_height_request(px(24.));
+        } else {
+            k.add_css_class("legenda");
+        }
         titulo.append(&k)
     }
     let figura = gtk::Picture::builder()
         .can_shrink(true)
         .content_fit(gtk::ContentFit::Contain)
-        .width_request(if curto { 288 } else { 400 })
-        .height_request(if curto { 162 } else { 236 })
+        .width_request(if curto { px(288.) } else { 400 })
+        .height_request(if curto { px(156.) } else { 236 })
         .build();
     let dica = legenda(item.dica);
-    dica.set_max_width_chars(if curto { 34 } else { 56 });
+    if curto {
+        dica.add_css_class("explicacao-dica");
+        dica.set_margin_start(px(8.));
+        dica.set_margin_end(px(8.));
+        dica.set_margin_bottom(px(4.));
+        dica.set_height_request(px(50.));
+        // A largura é dada pela área da demonstração, não pela frase mais extensa.
+        dica.set_max_width_chars(24);
+    } else {
+        dica.set_max_width_chars(56);
+    }
     if animar(&figura, i).is_ok() {
         boxe.append(&figura)
     }
@@ -89,7 +119,7 @@ impl Ui {
         lista.connect_row_selected(move |_, item| {
             if let Some(row) = item {
                 limpar(&direita);
-                let painel = exemplo(GRUPOS[parte.get()].1 + row.index() as usize, false);
+                let painel = exemplo(GRUPOS[parte.get()].1 + row.index() as usize, None);
                 espaco(&painel, 8);
                 direita.append(&painel);
             }
@@ -126,6 +156,7 @@ impl Ui {
         if !cfg.dicas {
             return;
         }
+        let escala = cfg.zoom_ui;
         let ex = &EXEMPLOS[i];
         if !cfg.animadas {
             b.set_tooltip_text(Some(&format!("{}   {}", ex.titulo, ex.tecla)));
@@ -163,10 +194,10 @@ impl Ui {
                             .can_target(false)
                             .focusable(false)
                             .build();
+                        p.add_css_class("dica-nexo");
                         p.set_parent(&b);
-                        p.set_offset(10, 0);
-                        let exemplo = exemplo(i, true);
-                        espaco(&exemplo, 6);
+                        p.set_offset((18. * escala).round() as i32, 0);
+                        let exemplo = exemplo(i, Some(escala));
                         p.set_child(Some(&exemplo));
                         pop.replace(Some(p.clone()));
                         p.popup();

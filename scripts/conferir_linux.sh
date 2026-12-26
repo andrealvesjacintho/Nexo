@@ -141,7 +141,13 @@ for k in {0..11}; do
   animando=$(diferenca "$fotos/a.png" "$fotos/b.png")
   echo "Toolbar $k, pixels exibidos $visivel, pixels em movimento $animando"
   if (( visivel < 10000 || animando < 15 )); then capturar "dica-$k";exit 1; fi
-  if [[ $k = 3 ]]; then capturar dica; fi
+  if [[ $k = 3 ]]; then
+    capturar dica
+    # Amostra do cartão fora do GIF. A cor predominante deve ser a do painel do Nexo.
+    convert "$dest/dica-$modo.png" -crop 255x68+102+347 +repage -format %c histogram:info:- > "$fotos/cores-escuro"
+    grep -i '#101010' "$fotos/cores-escuro"
+  fi
+  if [[ $k = 9 ]]; then capturar atalho; fi
 done
 xdotool mousemove 670 391
 sleep .5
@@ -219,6 +225,36 @@ sleep .5; capturar claro-ajuda
 tecla Escape; esperar '^Quadro .*Nexo$'
 fechar; test "$(consulta)" = "$antes"
 echo 'Tema claro reaberto, dicas automáticas desativadas e guia manual acessível.'
+passo=dica_clara
+# Compara a mesma ferramenta nos dois temas, também ampliada e com a granulação desligada.
+for escala in 1 1.5; do
+  python3 - "$preferencias" "$escala" <<'PY'
+import json,sys
+p=sys.argv[1]
+with open(p,encoding="utf8") as f:
+    dados=json.load(f)
+dados.update(claro=True,animadas=True,grain=(sys.argv[2]=="1"),zoom_ui=float(sys.argv[2]))
+with open(p,'w',encoding='utf8') as f:
+    json.dump(dados,f)
+PY
+  abrir; clique 188 183; esperar '^Quadro .*Nexo$'
+  if [[ $escala = 1 ]];then
+    xdotool mousemove 43 302
+  else
+    xdotool mousemove 52 321
+  fi
+  sleep 1;capturar "dica-clara-$escala"
+  foto_dica "$fotos/inicio-$escala.png"
+  sleep .65;foto_dica "$fotos/movimento-$escala.png"
+  test "$(diferenca "$fotos/inicio-$escala.png" "$fotos/movimento-$escala.png")" -gt 15
+  if [[ $escala = 1 ]];then
+    convert "$dest/dica-clara-$escala-$modo.png" -crop 255x68+102+347 +repage -format %c histogram:info:- > "$fotos/cores-claro"
+    grep -i '#FAFAFA' "$fotos/cores-claro"
+  fi
+  xdotool mousemove 670 391
+  fechar; test "$(consulta)" = "$antes"
+done
+echo "Dicas nos dois temas e com 150% de zoom da interface OK."
 test ! -e "$HOME/quadros"
 test ! -e "$HOME/.config/nexo"
 if [[ $modo == flatpak ]]; then test ! -e "$HOME/.local/share/nexo"; fi

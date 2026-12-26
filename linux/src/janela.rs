@@ -409,9 +409,26 @@ impl Ui {
             )
         };
         let fonte = (14. * cfg.zoom_ui).round() as i32;
+        // A dica rica repete as cores e a tipografia do painel de ferramentas do Windows.
+        let (fundo_dica, contorno, nome, texto, tecla, filete, atalho) = if cfg.claro {
+            (
+                "#fafafa", "#dadada", "#191919", "#565656", "#dadada", "#cacaca", "#191919",
+            )
+        } else {
+            (
+                "#101010", "#262626", "#ffffff", "#dddddd", "#242424", "#363636", "#f2f2f2",
+            )
+        };
+        let escala = |n: f64| (n * cfg.zoom_ui).round() as i32;
+        let margem = escala(8.) - 1;
+        let margem_tecla = escala(12.) - 1;
+        let raio = escala(12.);
+        let raio_tecla = escala(6.);
+        let corpo = escala(12.);
+        let tamanho_tecla = escala(13.);
         // Os alvos de ícone usam o mesmo lado nos dois eixos, inclusive com zoom fracionário.
-        let lateral = (40. * cfg.zoom_ui).round() as i32;
-        let topo = (44. * cfg.zoom_ui).round() as i32;
+        let lateral = escala(40.);
+        let topo = escala(44.);
         let ruido = if cfg.grain {
             textura(cfg.claro)
         } else {
@@ -436,6 +453,11 @@ impl Ui {
         .nexo .flutua,.nexo .cartao {{background-color:{bloco};border: 1px solid {borda};border-radius:13px;padding:7px;}}
         .nexo .topo,.nexo .flutua,.nexo .cartao {{background-image:{ruido};background-repeat:repeat;}}
         .nexo .carregamento {{border-radius: 100px;}}
+        popover.dica-nexo, popover.dica-nexo > contents {{background:transparent; padding:0; margin:0; border:none; box-shadow:none;}}
+        .cartao-dica {{background-color:{fundo_dica};background-image:{ruido};background-repeat:repeat;border:1px solid {contorno};border-radius:{raio}px;padding:{margem}px;}}
+        .cartao-dica label.nome-ferramenta {{color:{nome};font-size:{fonte}px;font-weight:600;}}
+        .cartao-dica label.explicacao-dica {{color:{texto};font-size:{corpo}px;font-weight:400;}}
+        .cartao-dica label.tecla-dica {{background-color:{tecla};color:{atalho};border:1px solid {filete};border-radius:{raio_tecla}px;padding:0 {margem_tecla}px;font-size:{tamanho_tecla}px;font-weight:400;}}
         .nexo .cartao:hover {{border-color:{leve};}}
         .nexo .topo {{background-color:{bloco};border-bottom:1px solid {borda};padding: 16px 34px;}}
         .nexo separator {{background-color:{borda};}}
