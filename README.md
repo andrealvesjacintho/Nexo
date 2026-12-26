@@ -82,10 +82,14 @@ Depois de criar uma seta ou conectar pinos, o Nexo volta à seleção. A ferrame
 | Tecla | Ferramenta | Dica |
 | --- | --- | --- |
 | **T** | Texto | Clique para começar a digitar ou arraste para definir a largura. Selecione um trecho para alterar fonte, cor e estilo. |
-| **N** | Nota | Use o botão de troca para alternar entre nota e folha pautada. Cada estilo guarda sua cor. |
+| **N** | Nota | A fonte inicial é Segoe Print quando disponível. Use o botão de troca para alternar entre nota e folha pautada. Cada estilo guarda sua cor. |
 | **B** | Caneta | Desenhe à mão livre e ajuste a espessura na barra. |
 | **Shift + B** | Marca-texto | Destaque um trecho sem esconder o que está por baixo. |
 | **E** | Borracha | Toque em um traço para apagá-lo por inteiro. |
+
+Selecione uma ou mais linhas e use o botão de alinhamento. **Enter** inicia um parágrafo. Use **☑** para criar uma lista de tarefas, marque a caixa com um clique e pressione Enter em um item vazio para encerrar a lista.
+
+Use **Ctrl + Backspace** para apagar uma palavra e **Ctrl + Shift + ← / →** para selecionar por palavra. A borda esmaecida indica mais conteúdo. Afaste o zoom para ver uma representação leve das linhas.
 
 Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc**, a edição inteira conta como uma ação do quadro. Segure **Ctrl** sobre um link para ver o cursor em forma de mão. Clique para abrir.
 
@@ -210,6 +214,7 @@ O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco
 | 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e transferência individual de quadros. |
 | 0.5.2 · final | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
 | 1.0.0 | Primeira versão estável da série 1. Atalhos V e Ctrl + 2 revisados, suporte ao 2 numérico e indicação de links com Ctrl. |
+| 1.1.0 | Alinhamento por parágrafo, checklists, edição de palavras e prévia de textos. |
 | 1.0.2 | Edição em grupos, ajustes de pinos e cordas e tempo contínuo no Discord. |
 | 1.0.1 | Seleção após colar imagens, reenvio da atividade no Discord e preservação do fundo ao importar. |
 

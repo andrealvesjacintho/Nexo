@@ -42,6 +42,9 @@ pub struct RichText {
     pub text: String,
     pub runs: Vec<Run>,
     pub align: u8,
+    // Somente documentos mistos gravam uma entrada por parágrafo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alinhamentos: Vec<u8>,
     // 0 preserva caixas antigas, 1 mede a largura, 2 quebra na largura escolhida.
     #[serde(default)]
     pub auto_size: u8,
@@ -66,6 +69,7 @@ impl RichText {
             }],
             text,
             align: 0,
+            alinhamentos: vec![],
             auto_size: 0,
             note: 0,
             justified: false,
@@ -83,6 +87,8 @@ impl RichText {
             || self.note > 3
             || self.auto_size > 2
             || self.align > 2
+            || (!self.alinhamentos.is_empty() && (self.alinhamentos.len() != self.text.split('\n').count()
+                || self.alinhamentos.iter().any(|a| *a > 3)))
             || self.runs.is_empty()
             || !(0.0..=1.).contains(&self.background.alpha)
         {
@@ -117,6 +123,7 @@ pub struct Document {
     pub caret: usize,
     pub anchor: usize,
     pub typing: Style,
+    pub alinhamentos: Vec<u8>,
 }
 impl Document {
     // Normaliza os extremos da seleção.
@@ -149,6 +156,43 @@ impl Document {
         );
         at + 1 + extra
     }
+    // Caminha por palavras em UTF-16, sem partir pares substitutos e acentos.
+    pub fn palavra(&self, direita: bool) -> usize {
+        let classe = |at| {
+            let c = char::decode_utf16(self.text[at..self.next(at)].iter().copied())
+                .next().and_then(Result::ok).unwrap_or(char::REPLACEMENT_CHARACTER);
+            if c.is_whitespace() { 0 } else if c.is_alphanumeric() || c=='_' || ('\u{300}'..='\u{36f}').contains(&c) { 1 } else { 2 }
+        };
+        let mut p = self.caret;
+        if direita {
+            if p < self.text.len() {
+                let k = classe(p);
+                while p < self.text.len() && classe(p) == k { p = self.next(p); }
+                while p < self.text.len() && classe(p) == 0 { p = self.next(p); }
+            }
+        } else {
+            while p > 0 && classe(self.prev(p)) == 0 { p = self.prev(p); }
+            if p > 0 {
+                let k = classe(self.prev(p));
+                while p > 0 && classe(self.prev(p)) == k { p = self.prev(p); }
+            }
+        }
+        p
+    }
+    pub fn linha(&self, at: usize) -> usize {
+        self.text[..at].iter().filter(|&&c| c == 10).count()
+    }
+    pub fn alinhamento(&self) -> u8 {
+        self.alinhamentos.get(self.linha(self.range().start)).copied().unwrap_or(0)
+    }
+    pub fn alinhar(&mut self) {
+        let r = self.range();
+        let a = self.linha(r.start);
+        let b = self.linha(r.start.max(r.end.saturating_sub(1)));
+        let novo = (self.alinhamento() + 1) % 4;
+        self.alinhamentos.resize(self.linha(self.text.len())+1, 0);
+        self.alinhamentos[a..=b].fill(novo);
+    }
     // Posiciona o cursor preservando a âncora quando solicitado.
     pub fn set_caret(&mut self, index: usize, extend: bool) {
         self.caret = index.min(self.text.len());
@@ -173,6 +217,14 @@ impl Document {
     // Substitui texto e estilos no mesmo intervalo.
     pub fn replace(&mut self, range: Range<usize>, text: &[u16], style: Style) {
         let start = range.start;
+        let inseridas = text.iter().filter(|&&c| c == 10).count();
+        let removidas = self.text[range.clone()].iter().filter(|&&c| c == 10).count();
+        if inseridas != 0 || removidas != 0 {
+            if self.alinhamentos.is_empty() { self.alinhamentos.resize(self.linha(self.text.len())+1, 0); }
+            let linha = self.linha(start);
+            let atual = self.alinhamentos[linha];
+            self.alinhamentos.splice(linha+1..linha+1+removidas, std::iter::repeat_n(atual,inseridas));
+        }
         self.text.splice(range.clone(), text.iter().copied());
         self.styles
             .splice(range, std::iter::repeat_n(style.clone(), text.len()));
@@ -233,6 +285,9 @@ impl Document {
                 .flat_map(|r| std::iter::repeat_n(r.style.clone(), r.len as usize))
                 .collect(),
             typing: r.runs[0].style.clone(),
+            alinhamentos: if r.alinhamentos.is_empty() {
+                vec![if r.justified {3} else {r.align}; r.text.split('\n').count()]
+            } else { r.alinhamentos.clone() },
             ..Default::default()
         };
         d.set_caret(d.text.len(), false);
@@ -259,13 +314,15 @@ impl Document {
                 style: self.typing.clone(),
             });
         }
+        let a = self.alinhamentos.first().copied().unwrap_or(if base.justified {3} else {base.align});
         RichText {
             text: String::from_utf16_lossy(&self.text),
             runs,
-            align: base.align,
+            align: if a==3 {0} else {a},
+            alinhamentos: if self.alinhamentos.iter().all(|v| *v==a) {vec![]} else {self.alinhamentos.clone()},
             auto_size: base.auto_size,
             note: base.note,
-            justified: base.justified,
+            justified: a==3,
             other_background: base.other_background,
             background: base.background,
         }
@@ -273,7 +330,7 @@ impl Document {
     // Identifica o tipo e o comprimento do marcador.
     fn prefix(&self, start: usize) -> (usize, Option<u32>) {
         let tail = &self.text[start..];
-        if tail.starts_with(&[0x2022, 32]) {
+        if tail.starts_with(&[0x2022, 32]) || self.caixa(start) {
             return (2, None);
         }
         let n = tail
@@ -286,8 +343,15 @@ impl Document {
         }
         (0, None)
     }
-    // Alterna marcadores ou numeração nos parágrafos.
-    pub fn list(&mut self, numbered: bool) {
+    pub fn caixa(&self, at: usize) -> bool {
+        matches!(self.text.get(at..at+2), Some([0x2610 | 0x2611, 32])) && (at==0 || self.text[at-1]==10)
+    }
+    pub fn marcar(&mut self, at: usize) {
+        if self.caixa(at) { self.text[at] ^= 1; }
+    }
+    // Marcadores Unicode também funcionam ao copiar como texto simples.
+    pub fn list(&mut self, numbered: bool) { self.lista(numbered, false); }
+    pub fn lista(&mut self, numbered: bool, caixas: bool) {
         let r = self.range();
         let start = self.text[..r.start]
             .iter()
@@ -303,12 +367,13 @@ impl Document {
             lines.truncate(1);
         }
         let (n, num) = self.prefix(start);
-        let remove = n > 0 && num.is_some() == numbered;
+        let remove = n > 0 && num.is_some() == numbered && self.caixa(start) == caixas;
         let mut end = r.end;
         for (i, &at) in lines.iter().enumerate().rev() {
             let count = self.prefix(at).0;
             let label = if remove {
                 String::new()
+            } else if caixas { "☐ ".to_owned()
             } else if numbered {
                 format!("{}. ", i + 1)
             } else {
@@ -332,6 +397,8 @@ impl Document {
             self.replace(at..at + n, &[], self.typing.clone());
         } else if let Some(i) = num {
             self.insert_str(&format!("\n{}. ", i + 1))
+        } else if self.caixa(at) {
+            self.insert_str("\n☐ ")
         } else if n > 0 {
             self.insert_str("\n• ")
         } else {

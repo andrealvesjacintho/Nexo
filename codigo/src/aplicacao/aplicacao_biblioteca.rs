@@ -1332,7 +1332,7 @@ impl App {
                 g.bitmap(bitmap, rect(cx - dw / 2., cy - dh / 2., dw, dh), 1.);
             } else if let Some(id) = card.emoji.strip_prefix("nexo:")
                 .and_then(|s| s.parse::<usize>().ok()).filter(|id| ICONS.contains(id)) {
-                g.chalk(cx, cy, id, 0xffffff);
+                g.chalk_scaled(cx, cy, id, 0xffffff, 1., 2.);
             } else if !card.emoji.is_empty() {
                 t.text(
                     g,

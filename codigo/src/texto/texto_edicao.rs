@@ -179,7 +179,7 @@ impl App {
         &self,
     ) -> Option<(
         &Image,
-        windows::Win32::Graphics::DirectWrite::IDWriteTextLayout,
+        typeset::Composicao,
     )> {
         let i = self.board().image(self.writing.as_ref()?.id)?;
         Some((i, self.typeset.layout(&self.graphics, i)?))
@@ -365,6 +365,23 @@ impl App {
             return false;
         }
         let (at, link_at) = self.point_index(i, p);
+        if !ctrl && !double && !shift && let Some(k)=link_at {
+            if let Some(e)=self.writing.as_ref().filter(|e|e.id==id) {
+                if e.doc.caixa(k) {self.update_doc(|d|d.marcar(k));return true;}
+            } else if self.writing.is_none() && self.tool==Tool::Select
+                && i.text.as_ref().is_some_and(|r|r.text.encode_utf16().nth(k).is_some_and(|v|matches!(v,0x2610|0x2611))) {
+                let r=i.text.as_ref().unwrap();
+                let mut doc=Document::unpack(r);
+                if doc.caixa(k) {
+                    let before=self.board().clone();
+                    doc.marcar(k);
+                    let novo=doc.pack(r);
+                    self.editor.board.image_mut(id).unwrap().text=Some(novo.into());
+                    self.commit(before, Assets::new());
+                    return true;
+                }
+            }
+        }
         if ctrl && let Some(url)=Self::link_trecho(i,link_at) {
             self.open_url=Some(url.to_string());
             return true;
@@ -472,6 +489,7 @@ impl App {
         }
         let part = Document {
             text: d.text[range.clone()].to_vec(),
+            alinhamentos: d.alinhamentos[d.linha(range.start)..=d.linha(range.end)].to_vec(),
             styles: d.styles[range].to_vec(),
             ..Default::default()
         };
@@ -490,7 +508,12 @@ impl App {
             if styled {
                 let p = Document::unpack(&text);
                 let start = d.range().start;
+                let linha=d.linha(start);
+                let inicio_linha=start==0 || d.text[start-1]==10;
                 d.insert(&p.text);
+                for (n,&a) in p.alinhamentos.iter().enumerate() {
+                    if n!=0 || inicio_linha { d.alinhamentos[linha+n]=a; }
+                }
                 d.styles[start..d.caret].clone_from_slice(&p.styles);
                 d.set_caret(d.caret, false);
             } else {
@@ -547,6 +570,19 @@ impl App {
         }
         if ctrl {
             match key {
+                8 => {
+                    self.update_doc(|d| {
+                        if d.range().is_empty() { d.anchor=d.palavra(false); }
+                        if !d.range().is_empty() { d.erase(true); }
+                    });
+                    return;
+                }
+                37 | 39 => {
+                    let d=&mut self.writing.as_mut().unwrap().doc;
+                    d.set_caret(d.palavra(key==39),shift);
+                    self.reveal();
+                    return;
+                }
                 65 => {
                     let d = &mut self.writing.as_mut().unwrap().doc;
                     d.set_caret(0, false);

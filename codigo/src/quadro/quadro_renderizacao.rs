@@ -146,7 +146,7 @@ impl App {
         }
         // Prévia no mesmo plano do elemento definitivo, antes das conexões.
         if let Some(Gesture::Draw { points, ink, width }) = &self.gesture {
-            let (p, s, d) = crate::model::Drawing::build(points, *ink, *width);
+            let (p, s, d) = self.amostrar_traco(points, *ink, *width);
             let _ = d.render(g, self.screen(p), s * (self.camera.zoom / self.ui_scale), 1.);
         }
         if let Some(Gesture::TextBox(start)) = self.gesture && self.arraste_texto(start, self.cursor) {
@@ -317,14 +317,7 @@ impl App {
                     g.round(r, 7., if hover { 0x242424 } else { 0x313131 }, 0);
                 }
                 // Mesma grade e espessura para os contornos laterais.
-                if i == 7 {
-                    // A ferramenta de seta compartilha a silhueta do quadro.
-                    let centro = Point::new(43., (top+20.) as f64);
-                    let eixo = Point::new(1.,-1.) / 2f64.sqrt();
-                    let cor = rgb(g.ui(0xf5f5f5));
-                    g.line(centro-eixo*13.,centro+eixo*5.,cor,1.7);
-                    lines::flecha(g,centro+eixo*14.,eixo,12.,cor);
-                } else if i == 9 || i == 10 {
+                if i == 9 || i == 10 {
                     g.chalk(43., top + 20., if i == 9 { 26 } else { 23 }, 0xf5f5f5);
                 } else {
                     g.icon(

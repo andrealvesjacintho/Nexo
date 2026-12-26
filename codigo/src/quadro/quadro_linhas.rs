@@ -80,6 +80,7 @@ impl App {
         shape.edge_uv[0] = snap.map(|s| s.3);
         self.select_only(id);
         self.gesture = Some(Gesture::Vector {
+            inicio: p,
             before,
             id,
             fixed,
@@ -145,6 +146,7 @@ impl App {
             return false;
         }
         self.gesture = Some(Gesture::Vector {
+            inicio: p,
             before: self.board().clone(),
             id,
             fixed: self.world(if from { b } else { a }),

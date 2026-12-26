@@ -312,17 +312,27 @@ mod icons;
 // Dica reutilizável sem temporizador periódico. Só acorda uma vez após o repouso.
 #[derive(Default)]
 pub struct Tip {
+    saiu: Option<Instant>,
     since: Option<Instant>,
     pub visible: bool,
 }
 impl Tip {
     pub fn motion(&mut self, active: bool) {
-        self.visible = false;
-        self.since = active.then(Instant::now);
+        // Atravessar a folga entre botões mantém a leitura imediata.
+        if !active {
+            if self.visible { self.saiu = Some(Instant::now()); }
+            self.visible = false;
+            self.since = None;
+        } else if self.visible || self.saiu.take().is_some_and(|t| t.elapsed().as_millis() < 300) {
+            self.visible = true;
+            self.since = None;
+        } else {
+            self.since.get_or_insert_with(Instant::now);
+        }
     }
     pub fn delay(&self) -> u32 {
         self.since.map_or(u32::MAX, |t| {
-            600u32.saturating_sub(t.elapsed().as_millis().min(600) as u32)
+            500u32.saturating_sub(t.elapsed().as_millis().min(500) as u32)
         })
     }
     pub fn ready(&mut self) -> bool {

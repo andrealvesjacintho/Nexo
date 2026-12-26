@@ -54,6 +54,7 @@ enum Gesture {
     },
     Radius { before: Board, id: Id, frame: Frame, start: Point },
     Vector {
+        inicio: Point,
         before: Board,
         id: Id,
         fixed: Point,
@@ -1843,6 +1844,14 @@ impl App {
             q.drag = 0;
         }
         self.cursor = p;
+        // Em pixels lógicos, independentemente do zoom e do encaixe nas bordas.
+        if let Some(Gesture::Vector { inicio, before, id, .. }) = &self.gesture
+            && before.image(*id).is_none()
+            && ((p - *inicio).length() < 6. || self.selected_line().is_some_and(|(_, a, b)| (b-a).length() < 6.))
+        {
+            self.cancel_gesture();
+            return;
+        }
         // Uma seta nova encerra a ferramenta. Editar pontas e traçar linhas não altera o modo.
         if self.tool==Tool::Arrow && let Some(Gesture::Vector{before,id,..})=&self.gesture && before.image(*id).is_none() {
             self.tool=Tool::Select;

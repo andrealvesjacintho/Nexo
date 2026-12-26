@@ -5,7 +5,7 @@ use picker::Target;
 // Margem simétrica em torno de cada divisor.
 const GAP: f32 = 12.;
 const WIDTH: [f32; 15] = [
-    160., 32., 48., 32., 34., 34., 34., 34., 44., 42., 42., 58., 36., 36., 46.,
+    160., 32., 48., 32., 34., 34., 34., 34., 44., 42., 42., 58., 36., 36., 38.,
 ];
 const HINTS: [&str; 15] = [
     "Fonte · digite para buscar",
@@ -22,12 +22,12 @@ const HINTS: [&str; 15] = [
     "Link · Ctrl+K",
     "Cor do texto",
     "Fundo · 0% para transparente",
-    "Sair · Esc",
+    "Lista de tarefas",
 ];
 impl App {
     // Distribui os controles conforme a largura disponível.
-    pub(super) fn buttons(&self) -> [BoxF; 16] {
-        let split = self.view().x < 866.;
+    pub(super) fn buttons(&self) -> [BoxF; 17] {
+        let split = self.view().x < 904.;
         let progress = self.text_slide.amount();
         // Seguir a caixa e inverter o lado quando a borda superior bloquear a barra.
         let mut b = self.bounds().unwrap_or_default();
@@ -44,13 +44,13 @@ impl App {
         };
         y = y.clamp(76., (v.y as f32 - height - 4.).max(76.));
         // Os índices 0 a 14 continuam compartilhados com os atalhos.
-        let extra = (WIDTH[4..14].iter().sum::<f32>() + 4. * GAP) * progress;
+        let extra = (WIDTH[4..15].iter().sum::<f32>() + 4. * GAP) * progress;
         let w = WIDTH[..4].iter().sum::<f32>() + 2. * GAP + 40. + if split { 0. } else { extra };
         let center =
             |w: f32| ((b.left + b.right - w) / 2.).clamp(8., (v.x as f32 - w - 8.).max(8.));
         let start = center(w);
         let mut x = start;
-        let mut out = [rect(0., 0., 0., 0.); 16];
+        let mut out = [rect(0., 0., 0., 0.); 17];
         for n in 0..4 {
             if n == 1 {
                 x += GAP;
@@ -60,14 +60,14 @@ impl App {
         }
         x += GAP;
         out[15] = rect(x, y, 40., 34.);
-        out[14] = rect(start + w, y, 0., 34.);
+        out[16] = rect(start + w, y, 0., 34.);
         x = if split {
             center(extra) - GAP / 2.
         } else {
             x + 40.
         };
         let limit = x + extra;
-        for n in 4..14 {
+        for n in [4,5,6,7,8,9,10,14,11,12,13] {
             if matches!(n, 4 | 8 | 11 | 12) {
                 x += GAP;
             }
@@ -163,7 +163,7 @@ impl App {
             self.text_slide.flip();
             return true;
         }
-        if let Some(n) = b[..14]
+        if let Some(n) = b[..15]
             .iter()
             .position(|&r| r.right > r.left && inside(p, r))
         {
@@ -217,17 +217,8 @@ impl App {
                 strike: !st.strike,
                 ..s
             }),
-            8 => self.update_box(|r| {
-                if r.justified {
-                    r.justified = false;
-                    r.align = 0;
-                } else if r.align == 2 {
-                    r.justified = true;
-                    r.align = 0;
-                } else {
-                    r.align += 1;
-                }
-            }),
+            8 => self.update_doc(crate::rich::Document::alinhar),
+            14 => self.update_doc(|d| d.lista(false, true)),
             9 | 10 => self.update_doc(|d| d.list(n == 10)),
             11 => {
                 if e.doc.range().is_empty()
@@ -282,11 +273,11 @@ impl App {
             "Link",
             "",
             "",
-            "",
+            "☑",
         ];
         let top = b[0].top;
         g.panel(
-            rect(b[0].left - 6., top - 6., b[14].right - b[0].left + 12., 46.),
+            rect(b[0].left - 6., top - 6., b[16].right - b[0].left + 12., 46.),
             self.settings.grain,
         );
         if b[4].top > top && b[4].right > b[4].left {
@@ -294,7 +285,7 @@ impl App {
                 rect(
                     b[4].left - 6. - GAP / 2.,
                     b[4].top - 6.,
-                    (WIDTH[4..14].iter().sum::<f32>() + 4. * GAP) * self.text_slide.amount() + 12.,
+                    (WIDTH[4..15].iter().sum::<f32>() + 4. * GAP) * self.text_slide.amount() + 12.,
                     46.,
                 ),
                 self.settings.grain,
@@ -308,7 +299,7 @@ impl App {
             18, // A caixa também recolhe as opções.
             0xffffff,
         );
-        for (n, &r) in b[..14].iter().enumerate() {
+        for (n, &r) in b[..15].iter().enumerate() {
             if r.right <= r.left {
                 continue;
             }
@@ -397,10 +388,10 @@ impl App {
             if n == 8 {
                 // Quatro traços indicam o alinhamento sem depender de uma fonte de ícones.
                 for j in 0..4 {
-                    let w = if t.justified || j % 2 == 0 { 20. } else { 13. };
+                    let w = if e.doc.alinhamento()==3 || j % 2 == 0 { 20. } else { 13. };
                     g.fill(
                         rect(
-                            r.left + 12. + (20. - w) * t.align as f32 * 0.5,
+                            r.left + 12. + (20. - w) * e.doc.alinhamento().min(2) as f32 * 0.5,
                             r.top + 10. + j as f32 * 4.,
                             w,
                             1.8,
@@ -417,7 +408,7 @@ impl App {
                 );
             }
             if hover && e.font_search.is_none() {
-                self.draw_hint(HINTS[n], r, b[14].bottom + 12.);
+                self.draw_hint(HINTS[n], r, b[16].bottom + 12.);
             }
         }
         if let Some(q) = &e.font_search {

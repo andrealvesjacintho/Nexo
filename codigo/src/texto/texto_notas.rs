@@ -51,6 +51,10 @@ impl App {
         let before = self.board().clone();
         let mut r = RichText::new("");
         r.note = 1;
+        // Conserva a família padrão nos computadores sem Segoe Print.
+        if self.typeset.resolve("Segoe Print") == "Segoe Print" {
+            r.runs[0].style.family = "Segoe Print".into();
+        }
         r.background = Ink {
             rgb: PALETTE[0],
             alpha: 1.,

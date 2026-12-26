@@ -22,11 +22,22 @@ pub(super) fn ruling(t: &RichText) -> (f32, f32) {
     let step = (em * 1.36).max(8.).round();
     (step, (step * 0.8).round())
 }
+// DirectWrite define alinhamento por layout. Só separamos linhas quando divergem.
+struct Trecho {
+    inicio: usize, fim: usize, topo: f32, altura: f32, layout: IDWriteTextLayout,
+}
+#[derive(Clone)]
+pub(super) struct Composicao {
+    partes: std::rc::Rc<Vec<Trecho>>,
+    altura: f32,
+    largura: f32,
+    largura_espacos: f32,
+}
 struct Cached {
     source: Arc<RichText>,
     altura: f32,
     width: f32,
-    layout: IDWriteTextLayout,
+    layout: Composicao,
 }
 pub(super) struct Typeset {
     factory: IDWriteFactory,
@@ -122,7 +133,7 @@ impl Typeset {
         }
     }
     // Obtém o layout e reaproveita a composição quando possível.
-    pub fn layout(&self, g: &Graphics, i: &Image) -> Option<IDWriteTextLayout> {
+    pub fn layout(&self, g: &Graphics, i: &Image) -> Option<Composicao> {
         let text = i.text.as_ref()?;
         let altura=if i.polaroid(){i.altura_texto() as f32}else{0.};
         let width = if i.polaroid(){(i.size.x as f32*0.92).max(1.)}else{(i.size.x as f32 - padding(text) - left(text)).max(1.)};
@@ -133,31 +144,18 @@ impl Typeset {
         {
             return Some(c.layout.clone());
         }
-        let layout = self.build(g, text, width).ok()?;
-        // Ajusta apenas o layout em cache, preservando os tamanhos e estilos do documento.
-        if altura>0. {
-            let cabe=|| unsafe {
-                let mut m=DWRITE_TEXT_METRICS::default();
-                layout.GetMetrics(&mut m).is_ok() && m.height<=altura*0.9 && m.width<=width+0.01
-            };
-            if !cabe(){
-                let aplicar=|fator:f32|->Option<()>{
-                    let mut inicio=0;
-                    for run in &text.runs {
-                        let faixa=DWRITE_TEXT_RANGE{startPosition:inicio,length:run.len.max(1)};
-                        unsafe { layout.SetFontSize((run.style.size as f32*fator).max(0.1),faixa).ok()?; }
-                        inicio+=run.len;
-                    }
-                    Some(())
-                };
-                let (mut baixo,mut alto)=(0.,1.);
-                for _ in 0..12 {
-                    let meio=(baixo+alto)*0.5;
-                    aplicar(meio)?;
-                    if cabe(){baixo=meio}else{alto=meio}
-                }
-                aplicar(baixo)?;
+        let mut layout = self.build(g, text, width, 1.).ok()?;
+        // Legendas de Polaroid encolhem sem alterar os estilos persistidos.
+        if altura>0. && (layout.altura>altura*0.9 || layout.largura>width+0.01) {
+            let (mut baixo,mut alto)=(0.,1.);
+            for _ in 0..12 {
+                let meio=(baixo+alto)*0.5;
+                let tentativa=self.build(g,text,width,meio).ok()?;
+                if tentativa.altura<=altura*0.9 && tentativa.largura<=width+0.01 {
+                    baixo=meio;
+                } else { alto=meio; }
             }
+            layout=self.build(g,text,width,baixo).ok()?;
         }
         cache.insert(
             i.id,
@@ -181,17 +179,13 @@ impl Typeset {
                     1_000_000.
                 } else {
                     (width as f32 - pad * 2.).max(1.)
-                },
+                }, 1.,
             )
             .ok()?;
-        let mut m = DWRITE_TEXT_METRICS::default();
-        unsafe {
-            l.GetMetrics(&mut m).ok()?;
-        }
         let w = if auto && t.text.is_empty() {
             112.
         } else if auto {
-            (m.widthIncludingTrailingWhitespace + pad * 2. + 2.)
+            (l.largura_espacos + pad * 2. + 2.)
                 .ceil()
                 .max(18.) as f64
         } else {
@@ -199,16 +193,28 @@ impl Typeset {
         };
         Some(Point::new(
             w,
-            (m.height + pad * 2. + 2.).ceil().max(20.) as f64,
+            (l.altura + pad * 2. + 2.).ceil().max(20.) as f64,
         ))
     }
     // Converte os trechos e a largura em layout DirectWrite.
-    fn build(&self, g: &Graphics, r: &RichText, width: f32) -> Result<IDWriteTextLayout> {
-        unsafe {
-            let units: Vec<_> = r.text.encode_utf16().collect();
+    fn build(&self, g: &Graphics, r: &RichText, width: f32, escala: f32) -> Result<Composicao> {
+        let texto: Vec<_> = r.text.encode_utf16().collect();
+        let mut partes = Vec::new();
+        let (mut altura, mut largura, mut largura_espacos) = (0f32,0f32,0f32);
+        let (mut inicio,mut indice,mut primeiro) = (0usize,0usize,0usize);
+        let mut linhas = texto.split(|&u| u==10);
+        for n in 0..r.alinhamentos.len().max(1) {
+            let units = if r.alinhamentos.is_empty() {texto.as_slice()} else {linhas.next().unwrap_or_default()};
+            let alinhamento = r.alinhamentos.get(n).copied().unwrap_or(if r.justified {3} else {r.align});
+            let fim = inicio + units.len();
+            while indice+1<r.runs.len() && primeiro+r.runs[indice].len as usize<=inicio {
+                primeiro+=r.runs[indice].len as usize;
+                indice+=1;
+            }
+            unsafe {
             let l = self
                 .factory
-                .CreateTextLayout(&units, &self.format, width, 10_000_000.)?;
+                .CreateTextLayout(units, &self.format, width, 10_000_000.)?;
             if r.note == 3 {
                 let (step, base) = ruling(r);
                 l.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, step, base)?;
@@ -216,26 +222,28 @@ impl Typeset {
             if r.auto_size == 1 {
                 l.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
             }
-            l.SetTextAlignment(if r.justified {
+            l.SetTextAlignment(if alinhamento==3 {
                 DWRITE_TEXT_ALIGNMENT_JUSTIFIED
             } else {
                 [
                     DWRITE_TEXT_ALIGNMENT_LEADING,
                     DWRITE_TEXT_ALIGNMENT_CENTER,
                     DWRITE_TEXT_ALIGNMENT_TRAILING,
-                ][r.align as usize]
+                ][alinhamento as usize]
             })?;
-            let mut start = 0;
-            for run in &r.runs {
+            let mut start = primeiro;
+            for run in &r.runs[indice..] {
                 let s = &run.style;
+                let de = start.max(inicio);
+                let ate = (start+run.len as usize).min(fim);
                 let range = DWRITE_TEXT_RANGE {
-                    startPosition: start,
-                    length: run.len.max(1),
+                    startPosition: (de-inicio) as u32,
+                    length: (ate-de).max(1) as u32,
                 };
-                start += run.len;
+                start += run.len as usize;
                 let name: Vec<_> = self.resolve(&s.family).encode_utf16().chain([0]).collect();
                 l.SetFontFamilyName(PCWSTR(name.as_ptr()), range)?;
-                l.SetFontSize(s.size as f32, range)?;
+                l.SetFontSize((s.size as f32*escala).max(0.1), range)?;
                 l.SetFontWeight(
                     if s.bold {
                         DWRITE_FONT_WEIGHT_BOLD
@@ -257,22 +265,40 @@ impl Typeset {
                 let ink = s.ink;
                 let brush = g.context.CreateSolidColorBrush(&rgba(ink), None)?;
                 l.SetDrawingEffect(&brush, range)?;
+                if start>=fim {break;}
             }
-            Ok(l)
+            let mut m=DWRITE_TEXT_METRICS::default();
+            l.GetMetrics(&mut m)?;
+            partes.push(Trecho{inicio,fim,topo:altura,altura:m.height,layout:l});
+            altura+=m.height;
+            largura=largura.max(m.width);
+            largura_espacos=largura_espacos.max(m.widthIncludingTrailingWhitespace);
+            inicio=fim+1;
+            }
         }
+        Ok(Composicao{partes:std::rc::Rc::new(partes),altura,largura,largura_espacos})
     }
 }
+fn texto_distante(t:&RichText,z:f32)->bool {
+    !t.text.is_empty() && t.runs.iter().all(|run|run.style.size as f32*z<5.)
+}
 // Localiza o cursor no layout pela posição UTF-16.
-pub(super) fn caret(l: &IDWriteTextLayout, at: usize) -> (f32, f32, f32) {
+pub(super) fn caret(l: &Composicao, at: usize) -> (f32, f32, f32) {
+    let parte=&l.partes[l.partes.partition_point(|t| t.inicio<=at).saturating_sub(1)];
+    let at=at.saturating_sub(parte.inicio);
+    let l=&parte.layout;
     let (mut x, mut y) = (0., 0.);
     let mut m = DWRITE_HIT_TEST_METRICS::default();
     unsafe {
         let _ = l.HitTestTextPosition(at as u32, false, &mut x, &mut y, &mut m);
     }
-    (x, y, m.height.max(1.))
+    (x, y + parte.topo, m.height.max(1.))
 }
 // Converte um ponto em índice de texto e alvo de link.
-pub(super) fn locate(l: &IDWriteTextLayout, x: f32, y: f32) -> (usize, Option<usize>) {
+pub(super) fn locate(l: &Composicao, x: f32, y: f32) -> (usize, Option<usize>) {
+    let parte=&l.partes[l.partes.partition_point(|t| t.topo<=y).saturating_sub(1)];
+    let y=y-parte.topo;
+    let l=&parte.layout;
     let (mut trailing, mut inside) = (BOOL(0), BOOL(0));
     let mut m = DWRITE_HIT_TEST_METRICS::default();
     unsafe {
@@ -282,7 +308,7 @@ pub(super) fn locate(l: &IDWriteTextLayout, x: f32, y: f32) -> (usize, Option<us
             return (0, None);
         }
     }
-    let start = m.textPosition as usize;
+    let start = parte.inicio + m.textPosition as usize;
     (
         start
             + if trailing.as_bool() {
@@ -297,19 +323,12 @@ pub(super) fn locate(l: &IDWriteTextLayout, x: f32, y: f32) -> (usize, Option<us
 pub(super) fn margem_x(i:&Image)->f32 {
     if i.polaroid(){i.size.x as f32*0.04}else{left(i.text.as_ref().unwrap())}
 }
-pub(super) fn margem_y(i:&Image,l:&IDWriteTextLayout)->f32 {
+pub(super) fn margem_y(i:&Image,l:&Composicao)->f32 {
     if !i.polaroid(){return padding(i.text.as_ref().unwrap())}
-    let mut m=DWRITE_TEXT_METRICS::default();
-    unsafe {let _=l.GetMetrics(&mut m);}
-    ((i.altura_texto() as f32-m.height)*0.5).max(0.)
+    ((i.altura_texto() as f32-l.altura)*0.5).max(0.)
 }
-// Calcula o deslocamento máximo da rolagem.
-pub(super) fn limit(l: &IDWriteTextLayout, i: &Image) -> f32 {
-    let mut m = DWRITE_TEXT_METRICS::default();
-    unsafe {
-        let _ = l.GetMetrics(&mut m);
-    }
-    (m.height + 2. * margem_y(i,l) - i.altura_texto() as f32).max(0.)
+pub(super) fn limit(l: &Composicao, i: &Image) -> f32 {
+    (l.altura + 2. * margem_y(i,l) - i.altura_texto() as f32).max(0.)
 }
 impl App {
     // Atualiza o catálogo do Windows e a lista de ausências.
@@ -401,16 +420,74 @@ impl App {
         self.draw_caption(i, r, (self.camera.zoom / self.ui_scale) as f32, self.screen_frame(i), false);
     }
 
+    // A prévia não exige criar layouts nem altera os dados usados na exportação.
+    fn previa_distante(&self, texto:&RichText, r:BoxF, z:f32, frame:Frame) {
+        let g=&self.graphics;
+        if texto.note != 0 { self.draw_note_paper(texto,r,frame,z,0.); }
+        else if texto.background.alpha>0. {g.fill(r,rgba(texto.background));}
+        let largura=r.right-r.left-(left(texto)+padding(texto))*z;
+        if largura<0.5 {return}
+        let em=texto.runs[0].style.size as f32*z;
+        let mut tinta=rgba(texto.runs[0].style.ink);
+        tinta.a*=0.58;
+        let passo=(em*1.36).max(1.5);
+        let mut y=r.top+padding(texto)*z+passo*0.35;
+        let altura=(em*0.36).clamp(0.6,1.8);
+        let limite=r.bottom-altura;
+        let mut linhas=0;
+        for (n,linha) in texto.text.split('\n').enumerate() {
+            let mut w=linha.chars().take(8192).count() as f32*em*0.53;
+            let a=texto.alinhamentos.get(n).copied().unwrap_or(texto.align);
+            loop {
+                if y>limite || linhas>=256 {return;}
+                let trecho=w.min(largura);
+                let x=r.left+left(texto)*z+(largura-trecho)*if a==1 {0.5} else if a==2 {1.} else {0.};
+                if trecho>0. {g.fill(rect(x,y,trecho,altura),tinta);}
+                linhas+=1;
+                y+=passo;
+                w-=trecho;
+                if w<=0. {break;}
+            }
+        }
+    }
+    // A máscara só atenua os glifos. O papel, a foto e o cursor continuam nítidos.
+    fn iniciar_fade(&self,w:f32,h:f32,acima:bool,abaixo:bool) -> windows::core::Result<()> {
+        use windows::core::Interface;
+        use std::mem::ManuallyDrop;
+        let g=&self.graphics;
+        let faixa=(22./h.max(1.)).min(0.32);
+        let ponto=|position,alpha| Common::D2D1_GRADIENT_STOP{position,color:color(1.,1.,1.,alpha)};
+        unsafe {
+            let target:ID2D1RenderTarget=g.context.cast()?;
+            let stops=target.CreateGradientStopCollection(&[
+                ponto(0.,if acima {0.} else {1.}),ponto(faixa,1.),
+                ponto(1.-faixa,1.),ponto(1.,if abaixo {0.} else {1.})
+            ],D2D1_GAMMA_2_2,D2D1_EXTEND_MODE_CLAMP)?;
+            let mascara=target.CreateLinearGradientBrush(&D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
+                startPoint:Vector2{X:0.,Y:0.},endPoint:Vector2{X:0.,Y:h},
+            },None,&stops)?;
+            let mut p=D2D1_LAYER_PARAMETERS1{contentBounds:rect(0.,0.,w,h),opacity:1.,
+                opacityBrush:ManuallyDrop::new(Some(mascara.cast()?)),..Default::default()};
+            g.context.PushLayer(&p,None);
+            ManuallyDrop::drop(&mut p.opacityBrush);
+        }
+        Ok(())
+    }
     // Miniatura e editor compartilham métricas, estilos e quebras de linha.
     pub(super) fn draw_caption(&self, i: &Image, r: BoxF, z: f32, frame: Frame, mini: bool) {
         let Some(text) = &i.text else { return };
         let mut r=r;
         if i.polaroid(){r.top+=0.8*(r.bottom-r.top);}
         let g = &self.graphics;
+        let edit = self.writing.as_ref().filter(|w| !mini && w.id == i.id);
+        if !mini && !self.offscreen && edit.is_none() && !i.polaroid() && z<0.45
+            && texto_distante(text,z) {
+            self.previa_distante(text,r,z,frame);
+            return;
+        }
         let Some(l) = self.typeset.layout(g, i) else { return };
         let pad = margem_y(i,&l);
-        let edit = self.writing.as_ref().filter(|w| !mini && w.id == i.id);
-        let max = if edit.is_some() { limit(&l, i) } else { 0. };
+        let max = limit(&l, i);
         let scroll = edit.map_or(0., |w| w.scroll.min(max));
         if text.note != 0 {
             self.draw_note_paper(text, r, frame, z, scroll);
@@ -464,8 +541,16 @@ impl App {
                 X: margem_x(i),
                 Y: pad - scroll,
             };
+            let fade=max>0.5 && !self.offscreen && !mini &&
+                self.iniciar_fade(w,h,scroll>0.5,max-scroll>0.5).is_ok();
+            for parte in l.partes.iter() {
+                if origin.Y+parte.topo>h {break;}
+                if origin.Y+parte.topo+parte.altura<0. {continue;}
+                let l=&parte.layout;
+                let origin=Vector2{X:origin.X,Y:origin.Y+parte.topo};
             if let Some(e) = edit {
-                let range = e.doc.range();
+                let selecao=e.doc.range();
+                let range=selecao.start.saturating_sub(parte.inicio)..selecao.end.min(parte.fim).saturating_sub(parte.inicio);
                 if !range.is_empty() {
                     let mut count = 0;
                     let mut hits =
@@ -498,10 +583,12 @@ impl App {
             g.brush.SetColor(&rgb(0xffffff));
             g.context.DrawTextLayout(
                 origin,
-                &l,
+                l,
                 &g.brush,
                 D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
             );
+            }
+            if fade {g.context.PopLayer();}
             if let Some(e) = edit {
                 let (x, y, height) = caret(&l, e.doc.caret);
                 let c = if text.background.alpha > 0.6 && (text.background.rgb >> 16) > 150 {
