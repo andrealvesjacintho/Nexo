@@ -1258,19 +1258,18 @@ impl App {
             unsafe {g.context.PushLayer(&windows::Win32::Graphics::Direct2D::D2D1_LAYER_PARAMETERS1 {
                 contentBounds:rect(x-36.,y-36.,72.,72.),opacity:opacidade,..Default::default()
             },None);}
-            let claro=g.claro.replace(false);
+            // Preserva o tema ativo no disco e nos pontos durante toda a transição.
             let fade=0.92+0.08*(tempo*5.).cos();
             if self.library.image_loading {
                 let phase=tempo*5.;
                 for k in 0..12 {
                     let a=phase-k as f32*std::f32::consts::PI/6.;
-                    let v=255-17*k;
+                    let v=if g.claro.get() {25+17*k} else {255-17*k};
                     g.dot(x+30.*a.cos(),y+30.*a.sin(),3.,v*0x010101);
                 }
             }
             g.panel_radius(rect(x - 22., y - 22., 44., 44.), self.settings.grain, 22.);
             g.chalk_alpha(x, y, 10, 0xffffff, fade);
-            g.claro.set(claro);
             unsafe {g.context.PopLayer();}
         }
         if let Some(dialog) = &self.library.dialog {

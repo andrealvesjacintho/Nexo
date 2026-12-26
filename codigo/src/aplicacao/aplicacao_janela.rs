@@ -165,7 +165,7 @@ pub(crate) fn portable() -> bool {
     PORTABLE.get().copied().unwrap_or(false)
 }
 /// Resolve o caminho do JSON em relação ao executável, sem depender da pasta de trabalho.
-/// A ausência da preferência conserva a biblioteca conhecida pelo Windows (Shell).
+/// Sem configuração explícita, a biblioteca acompanha o executável, inclusive se o INI sumir.
 fn folder(base: &Path) -> Result<PathBuf> {
     let file = base.join("configuracao.json");
     if file.try_exists()? {
@@ -181,14 +181,9 @@ fn folder(base: &Path) -> Result<PathBuf> {
             return Ok(path);
         }
     }
-    unsafe {
-        let ptr = SHGetKnownFolderPath(&FOLDERID_Documents, KNOWN_FOLDER_FLAG(0), None)?;
-        let path = PathBuf::from(OsString::from_wide(ptr.as_wide()));
-        CoTaskMemFree(Some(ptr.0.cast()));
-        let path = path.join("Nexo").join("boards");
-        std::fs::create_dir_all(&path)?;
-        Ok(path)
-    }
+    let local = base.join("quadros");
+    std::fs::create_dir_all(&local)?;
+    Ok(local)
 }
 // Resolve o quadro indicado na linha de comando.
 fn initial_path() -> Result<PathBuf> {

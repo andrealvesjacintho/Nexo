@@ -29,7 +29,7 @@ jobs:
       - name: Instalar as dependências no contêiner descartável
         run: |
           apt-get update -qq
-          DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends libgtk-4-dev xvfb xauth xdotool dbus-x11 fonts-dejavu-core imagemagick sqlite3 zstd
+          DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends libgtk-4-dev xvfb xauth xdotool dbus-x11 fonts-dejavu-core imagemagick sqlite3 zstd openbox xclip shared-mime-info
           rustc --version
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
@@ -57,6 +57,42 @@ jobs:
         with:
           name: deb-linux
           path: builds/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  flatpak:
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: deb-linux
+          path: builds
+      - name: Montar o Flatpak e instalar o runtime oficial
+        run: |
+          sudo apt-get -qq update
+          sudo apt-get install -yq flatpak xvfb xauth xdotool openbox xclip dbus-x11 imagemagick sqlite3
+          flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install --noninteractive --no-related -y flathub org.gnome.Platform//50
+          bash scripts/empacotar_flatpak.sh
+      - name: Verificar o binário, o isolamento e a abertura no ambiente gráfico
+        run: bash scripts/conferir_linux.sh flatpak
+      - name: Guardar o resultado da sessão isolada
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: resultados-flatpak
+          path: builds/conferencia/
+          if-no-files-found: ignore
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: flatpak-linux
+          path: builds/*.flatpak
           if-no-files-found: error
           retention-days: 7
 

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Nexo
+GenericName=Quadro infinito
+Comment=Organize imagens, textos e pistas com pinos e cordas
+Exec=nexo %F
+Icon=io.github.andrealvesjacintho.Nexo
+Terminal=false
+Categories=Graphics;Office;
+MimeType=application/x-nexo;
+StartupNotify=true
+Keywords=quadro;notas;desenho;conexões;

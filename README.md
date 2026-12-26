@@ -2,15 +2,41 @@
   <img src="recursos/logo/nexo.png" width="112" alt="Logo do Nexo">
   <h1>Nexo</h1>
   <p>Um quadro infinito para organizar pistas, conectar ideias e montar histórias.</p>
-  <p><strong>Windows x64</strong> &nbsp;·&nbsp; Português brasileiro &nbsp;·&nbsp; Portátil &nbsp;·&nbsp; Salvamento local</p>
-  <p><a href="https://github.com/andrealvesjacintho/Nexo/releases/latest"><strong>Baixar Nexo (.zip)</strong></a> &nbsp; · &nbsp; <a href="#ferramentas">Ferramentas</a> &nbsp; · &nbsp; <a href="#atalhos">Atalhos</a> &nbsp; · &nbsp; <a href="#arquivos-e-backup">Backup</a></p>
+  <p><strong>Windows e Linux x64</strong> &nbsp;·&nbsp; Português brasileiro &nbsp;·&nbsp; Salvamento local</p>
+  <p><a href="https://github.com/andrealvesjacintho/Nexo/releases/latest"><strong>Baixar Nexo</strong></a> &nbsp; · &nbsp; <a href="#ferramentas">Ferramentas</a> &nbsp; · &nbsp; <a href="#atalhos">Atalhos</a> &nbsp; · &nbsp; <a href="#arquivos-e-backup">Backup</a></p>
 </div>
+
+## Baixar e abrir
+
+Na [versão mais recente](https://github.com/andrealvesjacintho/Nexo/releases/latest), escolha **um** arquivo de acordo com o seu sistema. Os dois arquivos *Source code* são para quem quer o código-fonte.
+
+| Seu sistema | Arquivo | Como começar |
+| --- | --- | --- |
+| Windows x64 · portátil | `Nexo-1.9.0.zip` | Extraia tudo em uma pasta gravável e abra `Nexo.exe`. |
+| Windows x64 · instalador | `Nexo-1.9.0-Setup.exe` | Escolha uma pasta nova ou vazia. Abra o Nexo pelo menu Iniciar. |
+| Debian 12 x64 ou compatível | `Nexo-1.9.0-amd64.deb` | Abra no instalador de aplicativos. É necessário GTK 4.8 ou superior. |
+| Linux x86-64 · Flatpak | `Nexo-1.9.0-x86_64.flatpak` | Com o Flatpak disponível, abra o pacote e aceite o download da plataforma GNOME 50 se solicitado. |
+
+> [!IMPORTANT]
+> Os dois arquivos do Windows ainda não têm assinatura digital. O SmartScreen pode exibir um aviso. Para conferir o download, compare o SHA-256 do arquivo com a linha correspondente em `SHA256SUMS.txt`. Se forem diferentes, descarte a cópia. [Como funciona a reputação no Windows](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
+
+<details>
+<summary><strong>Como conferir o SHA-256</strong></summary>
+
+Abra um terminal na pasta do download e use o nome do arquivo escolhido.
+
+- Windows PowerShell — `Get-FileHash .\Nexo-1.9.0.zip -Algorithm SHA256`
+- Linux — `sha256sum Nexo-1.9.0-amd64.deb`
+
+Letras maiúsculas e minúsculas representam o mesmo valor. Essa comparação verifica a integridade do download. A assinatura digital do editor é uma verificação separada.
+
+</details>
 
 ## Primeiro quadro
 
-**Ajuda interativa** — O botão **?** à esquerda do backup abre 116 exemplos animados. Escolha uma das oito abas e clique em um item. Use a roda para percorrer a lista, as setas para avançar ou voltar e **Esc** para fechar. O guia funciona offline, inclusive com as dicas automáticas desligadas.
+**Ajuda interativa** — Clique em **?** à esquerda da nuvem. Escolha uma das oito categorias e selecione um dos 116 exemplos animados. O guia funciona offline, sem som, inclusive com as dicas automáticas desligadas. **Esc** fecha a ajuda.
 
-1. **Extraia o ZIP inteiro** em uma pasta onde você possa salvar arquivos. Abra `Nexo.exe` e mantenha `nexo_config.ini` ao lado dele.
+1. Abra o Nexo. No Windows, mantenha `nexo_config.ini` na pasta do executável.
 2. Na biblioteca, clique em **+**. Arraste uma foto para o quadro ou cole com <kbd>Ctrl</kbd> + <kbd>V</kbd>. Pressione <kbd>N</kbd> e clique ao lado para escrever uma nota.
 3. Saia da edição com <kbd>Esc</kbd>. Pressione <kbd>C</kbd>, clique na foto e depois na nota. Os pinos aparecem com a corda.
 
@@ -120,9 +146,9 @@ Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc*
 | Salvar agora ou renomear o quadro aberto | **Ctrl + S** ou **F2** |
 | Ocultar as barras ou alternar tela cheia | **Tab** ou **F11** |
 
-Na biblioteca, clique no isqueiro ao lado da marca para fechar o Nexo. A engrenagem à direita de **+** permite mudar o lado do isqueiro em **Fechar à direita**.
+Na biblioteca, clique no isqueiro ao lado da marca para fechar o Nexo. O botão **···** ao lado de **+** permite mudar o lado do isqueiro.
 
-**Enviar feedback** — Na engrenagem da biblioteca ou no menu **···** do quadro, clique no inseto. Leia o aviso e selecione **Abrir GitHub**. Descreva os passos, o resultado esperado e o observado. As issues são públicas. Remova informações pessoais antes de enviar. O Nexo não anexa dados automaticamente.
+**Enviar feedback** — No menu **···** da biblioteca ou do quadro, clique no inseto. Leia o aviso e selecione **Abrir GitHub**. Descreva os passos, o resultado esperado e o observado. As issues são públicas. Remova informações pessoais antes de enviar. O Nexo não anexa dados automaticamente.
 
 Os avisos aparecem no canto inferior direito. Se houver falha ao salvar, a mensagem continua visível enquanto o problema persistir.
 
@@ -173,9 +199,9 @@ Em **Integrações e arquivos**, ative **Discord Rich Presence** para mostrar a 
 
 A nuvem abre as **cópias locais**. Use as setas para percorrer as páginas de backups automáticos. Ao exportar, escolha um nome disponível. Para importar, escolha um ZIP ou um arquivo `.nexo`. Se houver nomes repetidos, passe o mouse sobre cada ícone para conferir o que a opção faz.
 
-**Para atualizar**, extraia a nova versão em outra pasta. Com o Nexo fechado, copie a pasta `quadros` para a nova instalação. Confira os quadros antes de remover a pasta antiga.
+**Para transferir quadros**, exporte um backup na nuvem da biblioteca e importe o ZIP na outra instalação. No Windows, para levar também as preferências, feche o Nexo e copie a pasta `quadros` para uma instalação vazia. Confira os quadros na nova versão antes de remover a antiga.
 
-Antes de atualizar o formato de um quadro antigo, o Nexo guarda uma cópia .bak.nexo ao lado dele. O formato 10 preserva fundos alternativos, vínculos e curvas. O formato 11 guarda cantos arredondados. O formato 12 preserva pinos desativados e conexões suspensas. O formato 13 guarda a moldura Polaroid e sua legenda. Para voltar a uma edição que não reconhece o formato mais recente, use a cópia anterior à migração.
+Antes de atualizar o formato de um quadro antigo, o Nexo guarda uma cópia .bak.nexo ao lado dele. O formato 10 preserva fundos alternativos, vínculos e curvas. O formato 11 guarda cantos arredondados. O formato 12 preserva pinos desativados e conexões suspensas. O formato 13 guarda a moldura Polaroid e sua legenda. O formato 14 preserva os alinhamentos por parágrafo e as camadas. Para voltar a uma edição que não reconhece o formato mais recente, use a cópia anterior à migração.
 
 </details>
 
@@ -190,7 +216,7 @@ A exportação enquadra o conteúdo do quadro inteiro, independentemente do zoom
 
 ## Versões
 
-[Todos os releases](https://github.com/andrealvesjacintho/Nexo/releases) · Baixe o arquivo ZIP da versão desejada.
+[Todos os releases](https://github.com/andrealvesjacintho/Nexo/releases) · Consulte as mudanças e os arquivos disponíveis em cada versão.
 
 O Nexo usa **X.Y.Z**. Cada versão tem um único release.
 
@@ -205,12 +231,14 @@ Versões experimentais recebem o sufixo `-alpha.1` ou `-beta.1` e são identific
 <details>
 <summary><strong>Estrutura e armazenamento local</strong></summary>
 
-O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco SQLite com a mídia incorporada.
+O Nexo usa Rust e mantém cada quadro em um arquivo SQLite `.nexo` com a mídia incorporada. Windows e Linux compartilham o modelo de dados e o histórico de edição em memória.
 
-- Com INI, `pasta_quadros=quadros` é relativa à pasta do executável. Ali ficam os arquivos .nexo, as cópias automáticas e .preferencias.json. Caminhos absolutos também são aceitos.
-- Sem INI, vale configuracao.json junto ao executável ou a biblioteca padrão em Documentos/Nexo/boards. A configuração antiga pode usar Documentos/Nexo/app/preferencias.json. Atualizar o executável não move quadros.
+- **Windows** — Por padrão, os quadros, as preferências e as cópias automáticas ficam em `quadros`, ao lado de `Nexo.exe`. O instalador também registra a desinstalação e cria um atalho no menu Iniciar. A desinstalação preserva os quadros.
+- **Cópias independentes** — Mantenha `pasta_quadros=quadros` no arquivo `nexo_config.ini`. Sem INI, o Nexo respeita um caminho legado explícito em `configuracao.json` e, na ausência dele, cria `quadros` na própria pasta. Duas cópias configuradas para um mesmo caminho compartilham os dados.
+- **Linux** — O pacote Debian usa `$XDG_DATA_HOME/nexo/quadros` (normalmente `~/.local/share/nexo/quadros`). O Flatpak usa `~/.var/app/io.github.andrealvesjacintho.Nexo/data/nexo/quadros`. Cada instalação mantém seus quadros, preferências e recuperação juntos. Os dois pacotes usam o Nexo nativo.
+- **Interface no Linux** — O GTK abre a edição de texto em uma janela própria. As categorias da ajuda ficam em uma lista. Fontes disponíveis e aparência dos controles variam com o sistema. Arquivos externos abertos no Linux passam pela importação. No Flatpak, use **Abrir com** no gerenciador de arquivos.
 - `codigo/` contém o aplicativo Rust nativo e a integração com Win32 e Direct2D. `.cargo/` configura o runtime estático. `recursos/` contém os ícones, a logo e o pino embutidos.
-- `scripts/` contém os comandos de compilação e distribuição.
+- `linux/` contém a interface GTK 4 e a renderização em Cairo e Pango. `scripts/` reúne o empacotamento e o instalador.
 - `builds/`, `logs/` e `codigo/target/` são locais. Guarde um backup dos quadros separadamente do repositório.
 
 </details>
@@ -228,7 +256,7 @@ O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco
 | 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e transferência individual de quadros. |
 | 0.5.2 · final | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
 | 1.0.0 | Primeira versão estável da série 1. Atalhos V e Ctrl + 2 revisados, suporte ao 2 numérico e indicação de links com Ctrl. |
-| 1.9.0 | Ajuda interativa e distribuição. |
+| 1.9.0 | Ajuda com 116 demonstrações, três pontos nas configurações, indicador de carregamento nos dois temas, instalador do Windows e versão nativa para Linux. |
 | 1.8.0 | Dicas animadas das ferramentas. |
 | 1.7.0 | Feedback na biblioteca e nos quadros. |
 | 1.6.0 | Avisos unificados e configurações na biblioteca. |
@@ -240,7 +268,7 @@ O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco
 | 1.0.2 | Edição em grupos, ajustes de pinos e cordas e tempo contínuo no Discord. |
 | 1.0.1 | Seleção após colar imagens, reenvio da atividade no Discord e preservação do fundo ao importar. |
 
-O Nexo é um quadro pessoal e local para Windows. Ficam fora do escopo login, sincronização em nuvem, vídeo, áudio, PDF incorporado, cartões de link, pesquisa, guias de alinhamento, caneta inteligente e instalador.
+O Nexo é um quadro pessoal e local para Windows e Linux. Ficam fora do escopo login, sincronização em nuvem, vídeo, áudio, PDF incorporado, cartões de link, pesquisa, guias de alinhamento e caneta inteligente.
 
 </details>
 
