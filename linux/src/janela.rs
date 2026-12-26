@@ -409,6 +409,9 @@ impl Ui {
             )
         };
         let fonte = (14. * cfg.zoom_ui).round() as i32;
+        // Os alvos de ícone usam o mesmo lado nos dois eixos, inclusive com zoom fracionário.
+        let lateral = (40. * cfg.zoom_ui).round() as i32;
+        let topo = (44. * cfg.zoom_ui).round() as i32;
         let ruido = if cfg.grain {
             textura(cfg.claro)
         } else {
@@ -427,6 +430,8 @@ impl Ui {
         .nexo button:disabled {{ opacity: 0.38; }}
         .nexo button.principal {{ background: {frente}; color: {bloco}; padding: 8px 15px; font-weight: bold; }}
         .nexo button.principal:hover {{ opacity: 0.84; }}
+        .nexo .ferramentas button {{ min-height:{lateral}px; min-width:{lateral}px; padding:0; }}
+        .nexo .topo button.icone {{ min-height:{topo}px; min-width:{topo}px; padding:0; }}
         .nexo entry,.nexo spinbutton {{ background: {hover}; color: {frente}; border: none; border-radius: 7px; min-height: 26px; }}
         .nexo .flutua,.nexo .cartao {{background-color:{bloco};border: 1px solid {borda};border-radius:13px;padding:7px;}}
         .nexo .topo,.nexo .flutua,.nexo .cartao {{background-image:{ruido};background-repeat:repeat;}}
@@ -463,6 +468,7 @@ impl Ui {
     }
     pub fn icone(&self, id: usize, dica: &str, f: impl Fn() + 'static) -> gtk::Button {
         let x = gtk::Button::builder()
+            .css_classes(["icone"])
             .child(&self.desenho(id, 23, false))
             .focus_on_click(false)
             .build();

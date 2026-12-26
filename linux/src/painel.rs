@@ -94,6 +94,7 @@ impl Ui {
         overlay.add_overlay(&topo);
         let ferramentas = coluna(2);
         ferramentas.add_css_class("flutua");
+        ferramentas.add_css_class("ferramentas");
         for (i, &id) in BARRA.iter().enumerate() {
             let b = self.icone(
                 id,

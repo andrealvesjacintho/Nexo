@@ -155,15 +155,20 @@ impl Ui {
             topo.append(&self.marca())
         }
         topo.append(&esticar());
-        topo.append(&self.icone(35, "Ajuda  ·  F1", agir!(self, |u| u.ajuda())));
-        topo.append(&self.icone(11, "Backup local", agir!(self, |u| u.backup())));
+        // A altura da marca animada não deve esticar os quatro atalhos do cabeçalho.
+        let acao = |b: &gtk::Button| {
+            b.set_valign(gtk::Align::Center);
+            topo.append(b);
+        };
+        acao(&self.icone(35, "Ajuda  ·  F1", agir!(self, |u| u.ajuda())));
+        acao(&self.icone(11, "Backup local", agir!(self, |u| u.backup())));
         let novo = self.icone(7, "Novo quadro  ·  Ctrl + N", agir!(self, |u| u.novo()));
         novo.set_child(Some(&self.desenho(7, 24, true)));
         novo.add_css_class("principal");
-        topo.append(&novo);
+        acao(&novo);
         separar(&topo);
         let ajustes = self.icone(10, "Configurações", agir!(self, |u| u.configurar()));
-        topo.append(&ajustes);
+        acao(&ajustes);
         if direita {
             separar(&topo);
             topo.append(&self.marca())

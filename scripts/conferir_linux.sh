@@ -96,6 +96,10 @@ sleep 1
 test ! -e "$dados/Quadro.nexo"
 abrir
 capturar inicio
+# O botão de criação no tema escuro deve continuar quadrado, mesmo ao lado da marca.
+tamanho=$(convert "$dest/inicio-$modo.png" -crop 58x70+1120+13 +repage -colorspace Gray -threshold 70% -trim -format '%wx%h' info:)
+echo "Área clara do botão de criação: $tamanho"
+test "$tamanho" = "44x44"
 passo=ajuda
 tecla F1; esperar '^Ajuda do Nexo'
 sleep .5; capturar ajuda
@@ -119,11 +123,15 @@ xdotool mousemove 670 391
 sleep .6
 fotos=$(mktemp -d)
 foto_dica "$fotos/vazio.png"
+capturar barra
+lateral=$(convert "$dest/barra-$modo.png" -crop 44x44+22+154 +repage -colorspace Gray -threshold 12% -trim -format '%wx%h' info:)
+echo "Área selecionada da barra: $lateral"
+test "$lateral" = "40x40"
 registrar_consumo vazio
 sleep 2
 registrar_consumo repouso
 for k in {0..11}; do
-  y=$((214+(k*354+5)/10))
+  y=$((176+k*42))
   xdotool mousemove 43 "$y"
   sleep .8
   foto_dica "$fotos/a.png"
@@ -202,7 +210,7 @@ with open(p,'w',encoding='utf8') as f:
 PY
 abrir; sleep .6; capturar claro
 clique 188 183; esperar '^Quadro .*Nexo$'
-xdotool mousemove 43 214
+xdotool mousemove 43 176
 sleep 1;foto_dica "$fotos/desativado.png"
 sleep .6;foto_dica "$fotos/desativado-fim.png"
 test "$(diferenca "$fotos/desativado.png" "$fotos/desativado-fim.png")" -lt 100
