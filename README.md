@@ -26,7 +26,8 @@ Abra uma seção para ver os gestos, atalhos e detalhes de cada ferramenta.
 
 | Para… | Faça assim |
 | --- | --- |
-| Selecionar vários elementos | Pressione **V** e arraste uma caixa ao redor deles. |
+| Selecionar vários elementos | Pressione **V** e arraste uma caixa. **Shift + clique** inclui ou retira um item. |
+| Editar em conjunto | Use a barra da seleção para trocar a cor. Notas e fotos têm troca coletiva de estilo. |
 | Duplicar e posicionar | Segure **Alt** e arraste. Acrescente **Shift** para mover em um único eixo. |
 | Mudar a ordem | **PgUp** sobe uma camada e **PgDn** desce. Pinos e cordas continuam por cima. |
 | Agrupar ou desagrupar | Use **Ctrl + G** ou **Ctrl + Shift + G**. |
@@ -214,6 +215,7 @@ O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco
 | 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e transferência individual de quadros. |
 | 0.5.2 · final | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
 | 1.0.0 | Primeira versão estável da série 1. Atalhos V e Ctrl + 2 revisados, suporte ao 2 numérico e indicação de links com Ctrl. |
+| 1.2.0 | Seleção múltipla e edição coletiva. |
 | 1.1.0 | Alinhamento por parágrafo, checklists, edição de palavras e prévia de textos. |
 | 1.0.2 | Edição em grupos, ajustes de pinos e cordas e tempo contínuo no Discord. |
 | 1.0.1 | Seleção após colar imagens, reenvio da atividade no Discord e preservação do fundo ao importar. |

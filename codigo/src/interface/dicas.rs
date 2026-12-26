@@ -186,6 +186,7 @@ impl App {
         {
             return Some((b, "Desbloquear"));
         }
+        if let Some(dica)=self.dica_coletiva(p){return Some(dica);}
         if let Some((b, _)) = self.note_bar()
             && inside(p, b)
         {

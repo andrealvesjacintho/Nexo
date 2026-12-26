@@ -298,7 +298,7 @@ impl App {
         self.draw_vector_bar();
         self.draw_vector_color();
         // A barra da nota não deve cobrir a posição inferior do pino.
-        if self.popup != 1 { self.draw_note_bar(); }
+        if self.popup != 1 { self.draw_note_bar(); self.desenhar_coletiva(); }
         if !self.cropping() {
             self.draw_styles();
         }

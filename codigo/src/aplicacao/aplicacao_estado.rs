@@ -32,6 +32,8 @@ enum Selection {
 mod crop;
 #[path = "../quadro/quadro_desenho.rs"]
 mod drawing;
+#[path="../quadro/edicao_coletiva.rs"]
+mod coletivo;
 enum Gesture {
     Crop {
         start: crate::model::Crop,
@@ -512,7 +514,9 @@ impl App {
             Medida::Fonte=>self.mark(|mut s|{s.size=valor.clamp(1.,2048.) as u16;s}),
             Medida::Caneta(k)=>self.pens[k].1=valor.clamp(1.,128.),
             Medida::Painel if self.popup==2=>self.settings.pin.size=tamanho,
-            Medida::Vetor=>if let Some(Selection::Image(id))=self.selection && let Some(f)=self.editor.board.image_mut(id).and_then(|i|i.shape.as_mut()){f.width=valor.clamp(1.,64.) as f32},
+            Medida::Vetor=>for i in &mut self.editor.board.images {
+                if self.selected.contains(&i.id) && !i.locked && let Some(f)=&mut i.shape {f.width=valor.clamp(1.,64.) as f32}
+            },
             Medida::Estilo if matches!(self.selection,Some(Selection::Cord(_)))=>{
                 if let Some(Selection::Cord(id))=self.selection && let Some(c)=self.editor.board.cords.iter_mut().find(|c|c.id==id){c.width=valor.clamp(1.,80.)}
             }
@@ -1209,7 +1213,7 @@ impl App {
             self.organize(76, false);
             return false;
         }
-        if self.vector_click(p)
+        if self.clique_coletivo(p) || self.vector_click(p)
             || self.note_click(p)
             || self.style_click(p)
         {
@@ -1321,7 +1325,7 @@ impl App {
         if let Some(id) = self.pin_at(p) {
             if self.tool == Tool::Select && self.board().image(id).unwrap().loose() {
                 self.pick_unit(id, shift);
-                if self.protected() {
+                if !self.selected.contains(&id) || self.protected() {
                     return false;
                 }
                 if !shift {self.clique_pino=Some((id,p,false));}
@@ -1401,7 +1405,7 @@ impl App {
                 return false;
             }
             self.pick_unit(i.id, shift);
-            if self.protected() {
+            if !self.selected.contains(&i.id) || self.protected() {
                 return false;
             }
             self.gesture = Some(Gesture::Move {
@@ -2324,6 +2328,15 @@ impl App {
     }
     // Clique comum seleciona a unidade. O gesto interno usa a seleção explícita.
     fn pick_unit(&mut self, id: Id, shift: bool) {
+        // Shift alterna a unidade inteira e nunca inicia um arraste dos demais ao removê-la.
+        if shift && self.selected.contains(&id) {
+            let grupo=self.editor.board.image(id).unwrap().group;
+            for i in &self.editor.board.images {
+                if i.id==id || (grupo!=0 && i.group==grupo) {self.selected.remove(&i.id);}
+            }
+            self.selection=self.selected.first().copied().map(Selection::Image);
+            return;
+        }
         if !shift && !self.selected.contains(&id) {
             self.selected.clear();
         }

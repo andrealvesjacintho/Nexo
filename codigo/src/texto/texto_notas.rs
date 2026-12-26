@@ -247,35 +247,41 @@ impl App {
             if let Some(Selection::Image(id))=self.selection && self.board().image(id).is_some_and(|i|i.asset!=0){
                 let before=self.board().clone();
                 let i=self.editor.board.image_mut(id).unwrap();
-                i.moldura(i.text.is_none());
-                if i.text.is_some(){i.legenda_oculta=i.text.take();}
-                else {
-                    i.text=Some(i.legenda_oculta.take().unwrap_or_else(||{
-                        let mut t=RichText::new("");
-                        t.align=1;
-                        t.background=Ink{rgb:0xffffff,alpha:1.};
-                        let estilo=&mut t.runs[0].style;
-                        estilo.family="Segoe Print".into();
-                        estilo.size=(i.altura_texto()*0.38).clamp(8.,48.) as u16;
-                        estilo.ink.rgb=0x242424;
-                        Arc::new(t)
-                    }));
-                }
+                trocar_foto(i);
                 self.commit(before,Assets::new());
                 return true
             }
-            self.change_note(|t| {
-                let paper = t.note == 1;
-                let old = t.other_background.replace(t.background);
-                t.note = if paper { 3 } else { 1 };
-                t.background = old.unwrap_or(Ink {
-                    rgb: if paper { 0xffffff } else { PALETTE[0] },
-                    alpha: 1.,
-                });
-            });
+            self.change_note(trocar_nota);
         } else {
             self.open_picker(r, ink, picker::Target::Note);
         }
         true
     }
+}
+
+// A barra individual e a coletiva compartilham a conversão sem perda de cor ou legenda.
+pub(super) fn trocar_foto(i:&mut Image){
+    i.moldura(i.text.is_none());
+    if i.text.is_some(){i.legenda_oculta=i.text.take();}
+    else {
+        i.text=Some(i.legenda_oculta.take().unwrap_or_else(||{
+            let mut t=RichText::new("");
+            t.align=1;
+            t.background=Ink{rgb:0xffffff,alpha:1.};
+            let estilo=&mut t.runs[0].style;
+            estilo.family="Segoe Print".into();
+            estilo.size=(i.altura_texto()*0.38).clamp(8.,48.) as u16;
+            estilo.ink.rgb=0x242424;
+            Arc::new(t)
+        }));
+    }
+}
+pub(super) fn trocar_nota(t:&mut RichText){
+    let paper = t.note == 1;
+    let old = t.other_background.replace(t.background);
+    t.note = if paper { 3 } else { 1 };
+    t.background = old.unwrap_or(Ink {
+        rgb: if paper { 0xffffff } else { PALETTE[0] },
+        alpha: 1.,
+    });
 }

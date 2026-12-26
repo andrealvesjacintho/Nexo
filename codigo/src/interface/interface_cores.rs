@@ -7,6 +7,7 @@ const QUICK: [u32; 8] = [
 ];
 #[derive(Clone, Copy)]
 pub(super) enum Target {
+    Coletivo,
     Pins,
     Connection,
     Letters,
@@ -139,6 +140,13 @@ impl App {
         };
         let c = q.ink();
         match (q.target, self.selection) {
+            (Target::Coletivo,_) | (Target::Vector,_) if self.selected.len()>1 => {
+                let antes=self.board().clone();
+                self.colorir_selecao(c,q.pin_changes);
+                self.draw();
+                self.editor.board=antes;
+                return
+            }
             (Target::Pins,_) if self.popup==1 => {
                 // Prévia não destrutiva dos canais que o usuário efetivamente alterou.
                 let (rgb,alpha)=q.pin_changes;
@@ -185,7 +193,7 @@ impl App {
                 if let Some(i) = self.editor.board.image_mut(id) {
                     let old = i.clone();
                     match target {
-                        Target::VectorTool(_) | Target::Pins => {},
+                        Target::VectorTool(_) | Target::Pins | Target::Coletivo => {},
                         Target::Pen(_) | Target::Quadro(_) => return,
                         Target::Vector => {
                             if let Some(f) = &mut i.shape {
@@ -268,6 +276,7 @@ impl App {
         };
         // A paleta compartilha a prévia e a confirmação do seletor.
         let notes = matches!(target, Target::Note)
+            || (matches!(target,Target::Coletivo) && self.board().images.iter().any(|i|self.selected.contains(&i.id) && i.text.as_ref().is_some_and(|t|t.note!=0)))
             || (matches!(target, Target::Background)
                 && matches!(self.selection,Some(Selection::Image(id)) if self.board().image(id).and_then(|i|i.text.as_ref()).is_some_and(|t|t.note!=0)));
         let top = if notes { 92. } else { 8. };
@@ -335,6 +344,12 @@ impl App {
         remember(&mut self.settings.recent, c);
         write_settings(&self.library.folder, &self.settings);
         match q.target {
+            Target::Coletivo | Target::Vector if self.selected.len()>1 => {
+                let antes=self.board().clone();
+                self.colorir_selecao(c,q.pin_changes);
+                self.commit(antes,Assets::new());
+            }
+            Target::Coletivo => {}
             Target::Pen(k) => self.pens[k].0 = c,
             Target::VectorTool(_) | Target::Quadro(_) => {}
             Target::Letters => self.mark(|s| crate::rich::Style { ink: c, ..s }),
@@ -354,6 +369,7 @@ impl App {
         if q.notes && (-84.0..0.).contains(&y) && (0.0..288.).contains(&x) {
             if (12.0..276.).contains(&x) && (8.0..80.).contains(&(y + 84.)) {
                 let n = ((y + 76.) / 36.) as usize * 6 + ((x - 12.) / 44.) as usize;
+                q.pin_changes.0=true;
                 q.set(Ink {
                     rgb: notes::PALETTE[n],
                     alpha: q.alpha,

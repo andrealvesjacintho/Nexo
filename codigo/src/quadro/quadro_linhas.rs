@@ -264,7 +264,8 @@ impl App {
     }
     // Painel complementar à barra do Nexo, com reposicionamento no rodapé.
     pub(super) fn vector_bar(&self) -> Option<(BoxF, Shape)> {
-        if self.gesture.is_some() || self.selected.len() != 1 || self.popup != 0 || self.protected() {
+        if self.gesture.is_some() || self.popup != 0 || self.protected()
+            || self.selected.len()>1 && self.board().images.iter().any(|i|self.selected.contains(&i.id) && i.shape.is_none()) {
             return None;
         }
         let Selection::Image(id) = self.selection? else {
@@ -274,7 +275,11 @@ impl App {
         let f = i.shape?;
         // A barra fica diretamente sob o vetor, inclusive após rotação.
         let (mut a, mut s) = self.controls_bounds(i);
-        if let Some(bend) = f.bend {
+        if self.selected.len()>1 {
+            let b=self.bounds()?;
+            a=Point::new(b.left as _,b.top as _);
+            s=Point::new((b.right-b.left) as _,(b.bottom-b.top) as _);
+        } else if let Some(bend) = f.bend {
             let (start, end) = f.ends(a,s);
             for q in connections::curve(start,end,bend * self.logical_camera().zoom) {
                 let bottom = (a.y+s.y).max(q.y);
@@ -308,7 +313,8 @@ impl App {
         }
         // A amostra representa o tracejado e as pontas configuradas.
         let y = r.top + 19.;
-        let curved = f.bend.is_some_and(|d| d.length() >= 0.01);
+        let todos=|| self.board().images.iter().filter(|i|self.selected.contains(&i.id)).filter_map(|i|i.shape);
+        let curved = todos().any(|v| v.bend.is_some_and(|d| d.length() >= 0.01));
         g.chalk_alpha(r.right - 75., y, 5, 0xffffff, if curved { 1. } else { 0.25 });
         let p = |x: f32| Point::new((r.left + x) as _, y as _);
         let esquerda = f.heads == 2 || (f.heads == 1 && f.reverse_x);
@@ -340,29 +346,23 @@ impl App {
         );
         self.theme.text(
             g,
-            &format!("{}", f.width),
+            &if todos().any(|v|v.width!=f.width) {"≠".to_owned()} else {f.width.to_string()},
             rect(r.left + 136., r.top, 36., 38.),
             6,
             0xffffff,
         );
 
-        g.dot(r.right - 27., r.top + 19., 8., f.stroke.rgb);
+        if todos().any(|v|v.stroke!=f.stroke) && let Some(roda)=self.color_disc() {
+            g.bitmap(roda,rect(r.right-36.,r.top+10.,18.,18.),1.);
+        } else {g.dot(r.right - 27., r.top + 19., 8., f.stroke.rgb);}
     }
     // Uma alteração da barra equivale a uma ação de histórico.
-    pub(super) fn change_vector(&mut self, op: impl FnOnce(&mut Shape)) {
-        let Some(Selection::Image(id)) = self.selection else {
-            return;
-        };
-        let before = self.board().clone();
-        if let Some(f) = self
-            .editor
-            .board
-            .image_mut(id)
-            .and_then(|i| i.shape.as_mut())
-        {
-            op(f);
-            self.commit(before, Assets::new());
+    pub(super) fn change_vector(&mut self, op: impl Fn(&mut Shape)) {
+        let before=self.board().clone();
+        for i in &mut self.editor.board.images {
+            if self.selected.contains(&i.id) && !i.locked && let Some(f)=&mut i.shape {op(f);}
         }
+        self.commit(before,Assets::new());
     }
     // Encaminha cores ao seletor HEX comum, que também controla a opacidade.
     pub(super) fn vector_click(&mut self, p: Point) -> bool {
@@ -402,9 +402,7 @@ impl App {
                 });
             }
         } else if x >= (r.right-r.left-95.) as f64 {
-            if f.bend.is_some_and(|d| d.length() >= 0.01) {
-                self.change_vector(|f| f.bend = None);
-            }
+            self.change_vector(|f| f.bend = None);
 
         }
         true
