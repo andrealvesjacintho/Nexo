@@ -3,7 +3,7 @@
   <h1>Nexo</h1>
   <p>Um quadro infinito para organizar pistas, conectar ideias e montar histórias.</p>
   <p><strong>Windows x64</strong> &nbsp;·&nbsp; Português brasileiro &nbsp;·&nbsp; Portátil &nbsp;·&nbsp; Salvamento local</p>
-  <p><a href="https://github.com/andrealvesjacintho/Nexo/releases/latest/download/Nexo-portatil.zip"><strong>Baixar Nexo (.zip)</strong></a> &nbsp; · &nbsp; <a href="#ferramentas">Ferramentas</a> &nbsp; · &nbsp; <a href="#atalhos">Atalhos</a> &nbsp; · &nbsp; <a href="#arquivos-e-backup">Backup</a></p>
+  <p><a href="https://github.com/andrealvesjacintho/Nexo/releases/latest"><strong>Baixar Nexo (.zip)</strong></a> &nbsp; · &nbsp; <a href="#ferramentas">Ferramentas</a> &nbsp; · &nbsp; <a href="#atalhos">Atalhos</a> &nbsp; · &nbsp; <a href="#arquivos-e-backup">Backup</a></p>
 </div>
 
 ## Primeiro quadro
@@ -172,7 +172,7 @@ A exportação enquadra o conteúdo do quadro inteiro, independentemente do zoom
 
 ## Versões
 
-[Todos os releases](https://github.com/andrealvesjacintho/Nexo/releases) · Baixe o arquivo **Nexo-portatil.zip** da versão desejada.
+[Todos os releases](https://github.com/andrealvesjacintho/Nexo/releases) · Baixe o arquivo ZIP da versão desejada.
 
 O Nexo usa **X.Y.Z**. Cada versão tem um único release.
 
@@ -228,6 +228,7 @@ O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco
 | 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e transferência individual de quadros. |
 | 0.5.2 · final | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
 | 1.0.0 | Primeira versão estável da série 1. Atalhos V e Ctrl + 2 revisados, suporte ao 2 numérico e indicação de links com Ctrl. |
+| 1.0.1 | Seleção após colar imagens, reenvio da atividade no Discord e preservação do fundo ao importar. |
 
 O Nexo é um quadro pessoal e local para Windows. Ficam fora do escopo login, sincronização em nuvem, vídeo, áudio, PDF incorporado, cartões de link, pesquisa, guias de alinhamento, caneta inteligente e instalador.
 
