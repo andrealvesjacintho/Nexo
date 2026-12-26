@@ -370,6 +370,12 @@ impl Board {
     pub fn image(&self, id: Id) -> Option<&Image> {
         self.images.iter().find(|i| i.id == id)
     }
+    // A sequência de pinos acompanha a caixa girada, inclusive sobre áreas transparentes.
+    pub fn dentro_do_elemento_fixado(&self, id: Id, mundo: Point) -> bool {
+        self.image(id).is_some_and(|i| {
+            i.pin.is_some() && !i.locked && !i.loose() && i.frame().inset(mundo) >= -1e-8
+        })
+    }
     // Localiza o elemento para edição exclusiva.
     pub fn image_mut(&mut self, id: Id) -> Option<&mut Image> {
         self.images.iter_mut().find(|i| i.id == id)

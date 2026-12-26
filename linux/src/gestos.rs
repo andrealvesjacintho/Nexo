@@ -379,6 +379,14 @@ impl Sessao {
             desenho: vec![q],
         });
     }
+    // A pausa da ferramenta P termina na borda do elemento, a da corda termina no pino.
+    fn verificar_saida_do_elemento(&mut self, q: Point) {
+        if self.ferramenta == 2 && let Some(id) = self.pausa
+            && !self.b().dentro_do_elemento_fixado(id, q)
+        {
+            self.trocar(0);
+        }
+    }
     pub fn pressionar(
         &mut self,
         tela: Point,
@@ -408,6 +416,7 @@ impl Sessao {
                 return Ok(Nenhum);
             }
         }
+        self.verificar_saida_do_elemento(q);
         let pin = pin_at(self.b(), q, z);
         let item = alvo(self.b(), q, z);
         if self.ferramenta == 3 {
@@ -465,6 +474,7 @@ impl Sessao {
                 self.selecionar(dono, false);
                 self.pino_ativo = Some(id);
                 self.terminar(antes)?;
+                self.pausa = item;
             }
             4..=7 => {
                 self.iniciar(Tipo::Criar(self.ferramenta), shift);
@@ -550,7 +560,8 @@ impl Sessao {
         let z = self.camera.zoom;
         let q = self.mundo(tela);
         let Some(mut g) = self.gesto.take() else {
-            if let Some(id) = self.pausa
+            self.verificar_saida_do_elemento(q);
+            if self.ferramenta == 3 && let Some(id) = self.pausa
                 && pin_at(self.b(), q, z) != Some(id)
                 && self.origens.is_empty()
             {

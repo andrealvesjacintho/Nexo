@@ -40,7 +40,8 @@ impl Guia {
         Point::new(p.x / k as f64 - x as f64, p.y / k as f64 - y as f64)
     }
     fn aba(i: usize) -> BoxF {
-        rect(16. + 90. * i as f32, 65., 88., 34.)
+        let largura = (L - 32.) / GRUPOS.len() as f32;
+        rect(16. + largura * i as f32, 65., largura - 2., 34.)
     }
     fn linha(i: usize) -> BoxF {
         rect(16., 117. + LINHA * i as f32, 235., 31.)
@@ -164,10 +165,13 @@ impl App {
             let indice = i + a.topo;
             let b = Guia::linha(i);
             pintar(b, a.indice == indice);
+            // Os números vêm do mesmo conjunto de ícones usado na barra lateral.
+            g.chalk_scaled(b.left + 17., b.top + 15.5, EXEMPLOS[indice].icone,
+                0xf2f2f2, if indice == a.indice { 1. } else { 0.82 }, 0.77);
             t.text(
                 g,
                 EXEMPLOS[indice].titulo,
-                rect(b.left + 11., b.top, 219., 31.),
+                rect(b.left + 35., b.top, 195., 31.),
                 0,
                 if indice == a.indice {
                     0xffffff
@@ -204,12 +208,11 @@ impl App {
             && cena.id == a.indice
         {
             g.bitmap(&cena.imagem, tela, 1.);
-        } else if e.animado() {
+        } else {
             g.round(tela, 8., 0x181818, 0);
             t.text(g, "Demonstração indisponível", tela, 6, 0xcccccc);
         }
-        // As instruções breves ocupam o meio do espaço, sem moldura de vídeo vazia.
-        let y = if e.animado() { 368. } else { 235. };
+        let y = 368.;
         let w = if e.tecla.is_empty() { 449. } else { 302. };
         t.text(g, e.titulo, rect(280., y, w, 31.), 1, 0xffffff);
         if !e.tecla.is_empty() {
@@ -217,7 +220,7 @@ impl App {
             let b = rect(728. - w, y + 3., w, 24.);
             self.tecla_dica(b, e.tecla);
         }
-        t.text(g, e.dica, rect(280., y + 29., 449., if e.animado() { 47. } else { 93. }), 7, 0xdddddd);
+        t.text(g, e.dica, rect(280., y + 29., 449., 47.), 7, 0xdddddd);
         t.text(
             g,
             &format!("{}  /  {}", a.indice + 1, EXEMPLOS.len()),

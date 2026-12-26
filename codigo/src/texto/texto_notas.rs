@@ -5,22 +5,14 @@ pub(super) const PALETTE: [u32; 12] = [
     0xffed91, 0xffafc5, 0xb7eda4, 0x9edaff, 0xffbb79, 0xccaaff, 0xffffff, 0xffdbe5, 0xdaf6cc,
     0xd4ebff, 0xffdfbf, 0xeadcff,
 ];
-// Gera uma superfície por estilo e cor. Os furos têm alfa zero inclusive nas pontas rasgadas.
+// A textura conserva só o grão. O contorno vetorial recorta o papel depois da escala.
 fn paper(base: u32) -> crate::media::Pixels {
     let mut bytes = Vec::with_capacity(384 * 480 * 4);
     let mut seed = 42u32;
-    for y in 0..480i32 {
-        for x in 0..384i32 {
+    for _ in 0..480 {
+        for _ in 0..384 {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
             let noise = (seed >> 24) as f32 / 255.;
-            let dy = (y % 32 - 16).abs();
-            if (x - 15).pow(2) + dy * dy < 48
-                || (x < 15 && dy <= 1 + (noise * 3.) as i32)
-                || x < (noise * 4.) as i32
-            {
-                bytes.extend([0; 4]);
-                continue;
-            }
             let shade = noise * 0.023;
             for shift in [0, 8, 16] {
                 let b = ((base >> shift) & 255) as f32;
@@ -34,6 +26,45 @@ fn paper(base: u32) -> crate::media::Pixels {
         w: 384,
         h: 480,
         original: Point::new(384., 480.),
+    }
+}
+// Um único contorno evita emendas entre a faixa furada e o restante da folha.
+fn contorno_papel(
+    g: &Graphics, r: BoxF, margem: f32, centro: f32, alcance: f32,
+) -> windows::core::Result<windows::Win32::Graphics::Direct2D::ID2D1PathGeometry> {
+    use windows::Win32::Graphics::Direct2D::{Common::*, *};
+    use windows_numerics::Vector2;
+    let ponto = |x, y| Vector2 { X: x, Y: y };
+    let raio = margem * 0.19;
+    let (sen, cos) = crate::rich::ABERTURA_PAPEL.sin_cos();
+    let boca = raio * sen as f32;
+    let x = r.left + margem * 0.5 - raio * cos as f32;
+    unsafe {
+        let curva = g.context.GetFactory()?.CreatePathGeometry()?;
+        let caneta = curva.Open()?;
+        caneta.BeginFigure(ponto(r.left, r.top), D2D1_FIGURE_BEGIN_FILLED);
+        for dy in crate::rich::furos_papel(
+            margem as f64, (r.bottom - r.top) as f64,
+            (centro - alcance - r.top) as f64, (centro + alcance - r.top) as f64,
+        ) {
+            let y = r.top + dy as f32;
+            caneta.AddLine(ponto(r.left, y - boca * 1.65));
+            caneta.AddLine(ponto(x, y - boca));
+            caneta.AddArc(&D2D1_ARC_SEGMENT {
+                point: ponto(x, y + boca),
+                size: D2D_SIZE_F { width: raio, height: raio },
+                rotationAngle: 0.,
+                sweepDirection: D2D1_SWEEP_DIRECTION_CLOCKWISE,
+                arcSize: D2D1_ARC_SIZE_LARGE,
+            });
+            caneta.AddLine(ponto(r.left, y + boca * 1.65));
+        }
+        caneta.AddLine(ponto(r.left, r.bottom));
+        caneta.AddLine(ponto(r.right, r.bottom));
+        caneta.AddLine(ponto(r.right, r.top));
+        caneta.EndFigure(D2D1_FIGURE_END_CLOSED);
+        caneta.Close()?;
+        Ok(curva)
     }
 }
 // Mantém dimensões personalizadas e alterna somente os tamanhos padrão.
@@ -137,16 +168,15 @@ impl App {
                         };
                         if let Ok(brush) = g.context.CreateBitmapBrush(&source, Some(&props), None) {
                             brush.SetOpacity(c.a);
-                            for (left, width, sx, sw) in [(r.left, inset, 0., 30.),
-                                (r.left + inset, w - inset, 30., 354.)] {
-                                if width <= 0. { continue; }
-                                let scale = width / sw;
-                                brush.SetTransform(&windows_numerics::Matrix3x2 {
-                                    M11: scale, M22: tile / 480.,
-                                    M31: left - sx * scale, M32: r.top,
-                                    ..Default::default()
-                                });
-                                g.context.FillRectangle(&rect(left, r.top, width, h), &brush);
+                            brush.SetTransform(&windows_numerics::Matrix3x2 {
+                                M11: w / 384., M22: tile / 480.,
+                                M31: r.left, M32: r.top, ..Default::default()
+                            });
+                            // Furos subpixel não precisam de geometria nas miniaturas.
+                            if inset >= 2. && let Ok(forma) = contorno_papel(g, r, inset, center, extent) {
+                                g.context.FillGeometry(&forma, &brush, None);
+                            } else {
+                                g.context.FillRectangle(&r, &brush);
                             }
                         }
                     }

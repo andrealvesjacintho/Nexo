@@ -177,7 +177,9 @@ xdotool mousemove 838 220; sleep .15
 # Um segundo pino da nota guarda sua própria corda e promove apenas este quadro.
 tecla ctrl+s; sleep .6
 passo=pinos_independentes
-tecla p; clique 410 365
+tecla p; clique 410 365; clique 290 390
+# Dentro da mesma nota P continua ativo. Fora dela, clicar no fundo não cria pino solto.
+xdotool mousemove 548 375; clique 630 375
 # O destino fica no interior da nota, perto do segundo pino, sem tocar a cabeça dele.
 tecla c; clique 812 282; clique 382 350
 xdotool mousemove 555 446; sleep .2
@@ -209,14 +211,33 @@ antes=$(consulta)
 echo "Estado sintético $antes"
 test "$antes" = '6|4|1'
 test "$(sqlite3 "$db" 'PRAGMA user_version')" = 15
-# Uma das ligações deve chegar ao pino adicional, não da âncora principal.
+test "$(sqlite3 "$db" "SELECT json_array_length(cast(json as text),'$.board.images[0].pinos_extras') FROM document WHERE id=1;")" = 2
+# Uma das ligações deve chegar ao pino adicional, não à âncora principal.
 test "$(sqlite3 "$db" "SELECT COUNT(*) FROM document, json_each(cast(document.json as text), '$.board.cords') AS c WHERE json_extract(c.value,'$.to')=json_extract(cast(document.json as text),'$.board.images[0].pinos_extras[0][0]')")" = 1
 compgen -G "$dados/Quadro.v*.bak.nexo" >/dev/null
 echo 'Pinos independentes, migração e duas origens por área OK.'
 test "$(sqlite3 "$db" "SELECT instr(cast(json as text),'Olá, ação')>0 FROM document")" = 1
 passo=reabrir
-fechar; abrir; sleep .6; clique 188 183; esperar '^Quadro .*Nexo$'
+fechar
+# Muda só a nota do cenário descartável criado neste Xvfb. A próxima abertura
+# também verifica a margem da folha sobre o fundo real, sem selecionar o elemento.
+python3 - "$db" <<'PY'
+import json, sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as c:
+    doc = json.loads(c.execute("SELECT json FROM document WHERE id=1").fetchone()[0])
+    itens = doc["board"]["images"]
+    assert len(itens) == 6 and len(itens[0]["pinos_extras"]) == 2
+    nota = itens[0]["text"]
+    assert nota["note"] == 1 and "Olá, ação" in nota["text"]
+    nota["note"] = 3
+    nota["background"]["rgb"] = 0xffffff
+    c.execute("UPDATE document SET json=? WHERE id=1", (json.dumps(doc, ensure_ascii=False).encode(),))
+PY
+abrir; sleep .6; clique 188 183; esperar '^Quadro .*Nexo$'
 capturar reaberto
+# Na escala original, os centros mostram o fundo e entre eles o papel permanece íntegro.
+test "$(convert "$dest/reaberto-$modo.png" -format '%[fx:p{257,265}.r<0.15&&p{257,272}.r>0.90&&p{257,280}.r<0.15]' info:)" = 1
+echo "Recortes da folha conferidos."
 registrar_consumo reaberto
 xdotool mousemove 688 402
 for i in {1..12};do xdotool click --repeat 3 --delay 20 4;xdotool click --repeat 3 --delay 20 5;done

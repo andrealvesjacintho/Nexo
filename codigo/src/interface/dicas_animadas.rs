@@ -101,7 +101,7 @@ impl App {
 
     fn alvo_exemplo(&self) -> Option<usize> {
         if let Some(guia) = self.ajuda {
-            return EXEMPLOS[guia.indice].animado().then_some(guia.indice);
+            return Some(guia.indice);
         }
         if self.offscreen
             || self.home()
@@ -119,8 +119,8 @@ impl App {
             return None;
         }
         let y = self.sidebar() + 6.;
-        (0..12).find(|&k| {
-            EXEMPLOS[k].animado() && inside(
+        (0..FERRAMENTAS).find(|&k| {
+            inside(
                 self.cursor,
                 rect(
                     23.,

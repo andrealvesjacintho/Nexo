@@ -553,9 +553,29 @@ fn letras(c: &C, i: &Image, t: &RichText, z: f64, scroll: f64, detalhe: bool) {
         Bloco::novo(c, i, t).desenhar(c, scroll, t.note == 3);
     }
 }
-fn suporte(c: &C, i: &Image, t: &RichText) {
+fn suporte(c: &C, i: &Image, t: &RichText, z: f64) {
     let s = i.size;
-    caixa(c, p(0., 0.), s, if t.note == 1 { 5. } else { 0. });
+    let margem = (s.x * 0.35).min(14.);
+    if t.note == 3 && margem * z >= 2. {
+        // O recorte mostra a cor real do quadro ou da imagem que estiver atrás.
+        let raio = margem * 0.19;
+        let angulo = crate::rich::ABERTURA_PAPEL;
+        let boca = raio * angulo.sin();
+        let (_, de, _, ate) = c.clip_extents().unwrap_or((0., 0., s.x, s.y));
+        c.new_path();
+        c.move_to(0., 0.);
+        for y in crate::rich::furos_papel(margem, s.y, de, ate) {
+            c.line_to(0., y - boca * 1.65);
+            c.arc(margem * 0.5, y, raio, angulo - PI, PI - angulo);
+            c.line_to(0., y + boca * 1.65);
+        }
+        c.line_to(0., s.y);
+        c.line_to(s.x, s.y);
+        c.line_to(s.x, 0.);
+        c.close_path();
+    } else {
+        caixa(c, p(0., 0.), s, if t.note == 1 { 5. } else { 0. });
+    }
     cor(c, t.background.rgb, t.background.alpha as f64);
     let _ = c.fill();
     if t.note == 3 {
@@ -566,9 +586,6 @@ fn suporte(c: &C, i: &Image, t: &RichText) {
             0.66,
             0.8,
         );
-        for j in 0..(s.y / 20.).ceil().min(1024.) as usize {
-            ponto(c, p(5., j as f64 * 20. + 9.), 2.8, 0x212121, 0, 0.);
-        }
     }
 }
 pub fn foto(c: &C, i: &Image, f: &Pixbuf, r: f64) {
@@ -625,7 +642,7 @@ pub fn elemento(
         c.rotate(i.angle().to_radians());
         c.translate(-f.half.x, -f.half.y);
         if let Some(t) = &i.text {
-            suporte(c, i, t);
+            suporte(c, i, t, z);
         }
         if i.asset != 0 {
             let tamanho = i.full_photo().half;

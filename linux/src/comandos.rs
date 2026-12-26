@@ -55,13 +55,16 @@ impl Ui {
         });
         let fraco = Rc::downgrade(self);
         movimento.connect_leave(move |_| {
-            if let Some(u) = fraco.upgrade()
-                && let Some(s) = u.sessao.borrow_mut().as_mut()
-                && s.gesto.is_none()
-            {
-                s.cursor = p(-1e9, -1e9);
-                u.area.queue_draw()
-            }
+            let Some(u) = fraco.upgrade() else { return };
+            let mudou = {
+                let mut a = u.sessao.borrow_mut();
+                let Some(s) = a.as_mut() else { return };
+                if s.gesto.is_some() { return }
+                let antes = s.ferramenta;
+                s.movimento(p(-1e9, -1e9), false);
+                s.ferramenta != antes
+            };
+            if mudou { u.atualiza() } else { u.area.queue_draw() }
         });
         self.area.add_controller(movimento);
         let clique = gtk::GestureClick::new();
