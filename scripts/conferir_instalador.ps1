@@ -8,6 +8,23 @@ using System;
 using System.Text;
 using System.Runtime.InteropServices;
 public static class JanelaNexo {
+    public delegate bool Visitar(IntPtr h,IntPtr x);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Visitar cb,IntPtr x);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr pai,Visitar cb,IntPtr x);
+    [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr win,out int pid);
+    [DllImport("user32.dll")] static extern int GetDlgCtrlID(IntPtr win);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder s,int n);
+    static string Classe(IntPtr h){var s=new StringBuilder(128); GetClassName(h,s,s.Capacity);return s.ToString();}
+    public static IntPtr Assistente(int pid) {
+        IntPtr alvo=IntPtr.Zero;
+        EnumWindows((h,x)=>{int p;GetWindowThreadProcessId(h,out p);
+            if(p==pid&&Classe(h)=="#32770"&&GetDlgItem(h,1)!=IntPtr.Zero){alvo=h;return false;}
+            return true;},IntPtr.Zero);return alvo;
+    }
+    public static IntPtr Pasta(IntPtr pai) {
+        IntPtr campo=IntPtr.Zero;
+        EnumChildWindows(pai,(h,x)=>{if(GetDlgCtrlID(h)==1019||Classe(h)=="Edit"){campo=h;return false;}return true;},IntPtr.Zero);return campo;
+    }
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr win, int id);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr win,IntPtr after,string classe,string nome);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr win,int msg,IntPtr w,string texto);
@@ -22,29 +39,28 @@ function Iniciar-InstalacaoVisual {
         Start-Sleep -Milliseconds 200
         $p.Refresh()
         if($p.HasExited){throw 'O assistente saiu na primeira página'}
-        $h=$p.MainWindowHandle
+        $h=[JanelaNexo]::Assistente($p.Id)
         if($h -ne [intptr]::Zero -and [JanelaNexo]::GetDlgItem($h,1) -ne [intptr]::Zero){break}
     }
     if($h -eq [intptr]::Zero){throw 'Assistente sem janela'}
     Start-Sleep -Milliseconds 650
-    [void][JanelaNexo]::PostMessage([JanelaNexo]::GetDlgItem($h,1),0xf5,0,0)
+    [void][JanelaNexo]::PostMessage($h,0x0111,1,[JanelaNexo]::GetDlgItem($h,1))
     for($n=0;$n -lt 40;$n++){
         Start-Sleep -Milliseconds 200
-        $filha=[JanelaNexo]::FindWindowEx($h,0,'#32770',[System.Management.Automation.Language.NullString]::Value)
-        $entrada=if($filha -ne [intptr]::Zero){[JanelaNexo]::GetDlgItem($filha,1019)}else{0}
+        $entrada=[JanelaNexo]::Pasta($h)
         if([intptr]$entrada -ne [intptr]::Zero){break}
     }
     if([intptr]$entrada -eq [intptr]::Zero){throw 'Página de escolha do diretório não apareceu'}
     [void][JanelaNexo]::SendMessage($entrada,12,0,$dir)
     Start-Sleep -Milliseconds 350
-    [void][JanelaNexo]::PostMessage([JanelaNexo]::GetDlgItem($h,1),0xf5,0,0)
+    [void][JanelaNexo]::PostMessage($h,0x0111,1,[JanelaNexo]::GetDlgItem($h,1))
     for($n=0;$n -lt 150;$n++){
         Start-Sleep -Milliseconds 250
         if(Test-Path -LiteralPath $chave){break}
     }
     if(!(Test-Path -LiteralPath $chave)){throw 'O assistente não instalou no destino informado'}
     Start-Sleep -Seconds 1
-    [void][JanelaNexo]::PostMessage([JanelaNexo]::GetDlgItem($h,1),0xf5,0,0)
+    [void][JanelaNexo]::PostMessage($h,0x0111,1,[JanelaNexo]::GetDlgItem($h,1))
     if(!$p.WaitForExit(18000) -or $p.ExitCode -ne 0){throw 'O assistente não concluiu'}
     if((Get-ItemProperty -LiteralPath $chave).InstallLocation -ne $dir){throw 'Destino divergente'}
 }
@@ -85,6 +101,7 @@ function Instalar-Nexo {
     if((Get-Content -LiteralPath "$dir\nexo_config.ini" -Raw).Trim() -ne 'pasta_quadros=quadros') {throw 'Biblioteca incorreta'}
 }
 Iniciar-InstalacaoVisual
+Write-Output "Pasta personalizada confirmada no assistente."
 Instalar-Nexo
 if ((Get-ChildItem -LiteralPath "$dir\quadros" -Force)) {throw 'Biblioteca não está vazia'}
 function Conferir-Janela($base,$criar) {
