@@ -119,6 +119,13 @@ function Instalar-Nexo {
     if(!(Test-Path $menu) -or !(Test-Path $chave) -or (Get-FileHash "$dir\Nexo.exe").Hash -ne (Get-FileHash Nexo.exe).Hash) {throw 'Instalação divergente'}
     if((Get-Content -LiteralPath "$dir\nexo_config.ini" -Raw).Trim() -ne 'pasta_quadros=quadros') {throw 'Biblioteca incorreta'}
 }
+# Um diretório ocupado precisa ser recusado antes de gravar qualquer arquivo ou chave.
+$ocupada=Join-Path $env:RUNNER_TEMP "Pasta com conteúdo"
+[void](New-Item -ItemType Directory -Path $ocupada)
+[IO.File]::WriteAllText("$ocupada\Quadro.nexo","preservar")
+$teste=Start-Process -FilePath "builds\Nexo-$v-Setup.exe" -ArgumentList "/S /D=$ocupada" -WindowStyle Hidden -PassThru -Wait
+if($teste.ExitCode -eq 0 -or (Test-Path $chave) -or @(Get-ChildItem -Force -LiteralPath $ocupada).Count -ne 1 -or [IO.File]::ReadAllText("$ocupada\Quadro.nexo") -ne "preservar"){throw 'A pasta ocupada deveria ser recusada'}
+Write-Output "Pasta ocupada preservada."
 Iniciar-InstalacaoVisual
 Write-Output "Pasta personalizada confirmada no assistente."
 Instalar-Nexo

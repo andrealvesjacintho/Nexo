@@ -47,7 +47,8 @@ Function .onInit
 FunctionEnd
 
 Function ConferirPasta
-  GetFullPathName $INSTDIR "$INSTDIR"
+  ; A pasta e até o diretório pai podem ser novos. Não resolva um caminho inexistente.
+  StrCmp $INSTDIR "" sem_permissao
   ReadRegStr $0 HKCU "${CHAVE}" "InstallLocation"
   ${If} $0 != ""
   ${AndIf} $0 != "$INSTDIR"
@@ -55,9 +56,17 @@ Function ConferirPasta
     SetErrorLevel 2
     Abort
   ${EndIf}
+  ClearErrors
+  CreateDirectory "$INSTDIR"
+  IfErrors sem_permissao
+  GetFullPathName $3 "$INSTDIR"
+  IfErrors sem_permissao
+  StrCmp $3 "" sem_permissao
+  StrCpy $INSTDIR "$3"
   ${If} $0 == ""
     ; Não misture arquivos de outra instalação com uma cópia nova.
     FindFirst $1 $2 "$INSTDIR\*"
+    IfErrors sem_permissao
     loop_arquivos:
       StrCmp $2 "" fim_arquivos
       StrCmp $2 "." proximo_arquivo
@@ -73,11 +82,11 @@ Function ConferirPasta
     FindClose $1
   ${EndIf}
   ClearErrors
-  CreateDirectory "$INSTDIR"
-  IfErrors sem_permissao
   GetTempFileName $1 "$INSTDIR"
   IfErrors sem_permissao
   Delete "$1"
+  IfErrors sem_permissao
+  SetErrorLevel 0
   Return
   sem_permissao:
     MessageBox MB_ICONSTOP "O Nexo precisa de uma pasta com permissão de escrita. Escolha outra pasta." /SD IDOK
