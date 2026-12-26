@@ -1,6 +1,9 @@
 //! Usa o compilador de recursos do Windows SDK para vincular o ICO de autoria do usuário.
 use std::{env, fs, path::PathBuf, process::Command};
+#[path = "src/interface/compactar_dicas.rs"]
+mod dicas;
 fn main() {
+    dicas::empacotar();
     println!("cargo:rerun-if-changed=../recursos/logo/nexo.ico");
     let sdk = PathBuf::from(env::var_os("ProgramFiles(x86)").unwrap()).join("Windows Kits/10/bin");
     let rc = fs::read_dir(sdk)

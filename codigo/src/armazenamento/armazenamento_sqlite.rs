@@ -6,10 +6,11 @@ use crate::{
 use anyhow::{Context, Result, bail};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+#[cfg(windows)]
+use std::os::windows::fs::OpenOptionsExt;
 use std::{
     collections::HashMap,
     fs::{File, OpenOptions},
-    os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc},
     thread,
@@ -282,11 +283,25 @@ pub struct Status {
 /// A abertura exclusiva reserva o quadro para um editor.
 /// Após uma falha, o Windows libera o identificador mesmo que reste o marcador.
 struct BoardLock {
+    #[cfg(windows)]
     path: PathBuf,
     handle: Option<File>,
 }
 impl BoardLock {
+    // No Linux o marcador oculto é estável, evitando que outra instância bloqueie
+    // um inode diferente durante a liberação. Ele não contém dados do quadro.
+    #[cfg(unix)]
+    fn acquire(path: &Path) -> Result<Self> {
+        let mut nome = std::ffi::OsString::from(".");
+        nome.push(path.file_name().context("Nome de quadro inválido")?);
+        nome.push(".session");
+        let handle = OpenOptions::new().read(true).write(true).create(true).truncate(false)
+            .open(path.with_file_name(nome)).context("A pasta não permite gravação")?;
+        handle.try_lock().context("Este quadro já está aberto")?;
+        Ok(Self { handle: Some(handle) })
+    }
     // Reserva o arquivo pelo identificador exclusivo do Windows.
+    #[cfg(windows)]
     fn acquire(path: &Path) -> Result<Self> {
         let mut name = path.as_os_str().to_os_string();
         name.push(".session");
@@ -309,6 +324,7 @@ impl Drop for BoardLock {
     // Libera os recursos ao encerrar o proprietário.
     fn drop(&mut self) {
         self.handle.take();
+        #[cfg(windows)]
         let _ = std::fs::remove_file(&self.path);
     }
 }
@@ -598,6 +614,18 @@ pub fn operate(path: &Path, op: Operation) -> Result<()> {
     Ok(())
 }
 // Move o arquivo para destino ainda inexistente.
+#[cfg(unix)]
+fn move_new(from: &Path, to: &Path) -> Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    use std::ffi::CString;
+    let a = CString::new(from.as_os_str().as_bytes())?;
+    let b = CString::new(to.as_os_str().as_bytes())?;
+    // A verificação de colisão e a publicação têm de ser uma única operação.
+    let rc = unsafe { libc::renameat2(libc::AT_FDCWD, a.as_ptr(), libc::AT_FDCWD, b.as_ptr(), libc::RENAME_NOREPLACE) };
+    if rc != 0 { return Err(std::io::Error::last_os_error().into()); }
+    Ok(())
+}
+#[cfg(windows)]
 fn move_new(from: &Path, to: &Path) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows::{Win32::Storage::FileSystem::MoveFileW, core::PCWSTR};

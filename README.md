@@ -8,9 +8,11 @@
 
 ## Primeiro quadro
 
+**Ajuda interativa** — O botão **?** à esquerda do backup abre 116 exemplos animados. Escolha uma das oito abas e clique em um item. Use a roda para percorrer a lista, as setas para avançar ou voltar e **Esc** para fechar. O guia funciona offline, inclusive com as dicas automáticas desligadas.
+
 1. **Extraia o ZIP inteiro** em uma pasta onde você possa salvar arquivos. Abra `Nexo.exe` e mantenha `nexo_config.ini` ao lado dele.
 2. Na biblioteca, clique em **+**. Arraste uma foto para o quadro ou cole com <kbd>Ctrl</kbd> + <kbd>V</kbd>. Pressione <kbd>N</kbd> e clique ao lado para escrever uma nota.
-3. Saia da edição com <kbd>Esc</kbd>. Adicione um pino à foto e outro à nota. Pressione <kbd>C</kbd> e arraste de um pino ao outro para ligar as duas pistas.
+3. Saia da edição com <kbd>Esc</kbd>. Pressione <kbd>C</kbd>, clique na foto e depois na nota. Os pinos aparecem com a corda.
 
 O Nexo salva as alterações automaticamente. Cada quadro é um arquivo `.nexo` com as imagens incorporadas. Você pode fechar o aplicativo e continuar de onde parou.
 
@@ -226,6 +228,7 @@ O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco
 | 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e transferência individual de quadros. |
 | 0.5.2 · final | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
 | 1.0.0 | Primeira versão estável da série 1. Atalhos V e Ctrl + 2 revisados, suporte ao 2 numérico e indicação de links com Ctrl. |
+| 1.9.0 | Ajuda interativa e distribuição. |
 | 1.8.0 | Dicas animadas das ferramentas. |
 | 1.7.0 | Feedback na biblioteca e nos quadros. |
 | 1.6.0 | Avisos unificados e configurações na biblioteca. |

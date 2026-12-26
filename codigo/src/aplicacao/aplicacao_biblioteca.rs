@@ -332,7 +332,7 @@ impl App {
     }
     // Indica se um diálogo bloqueia o quadro.
     pub fn modal(&self) -> bool {
-        self.png.open
+        self.ajuda_aberta() || self.png.open
             || self.cropping()
             || self.library.backup_import.is_some()
             || self.picker.is_some()
@@ -923,6 +923,7 @@ impl App {
     }
     // Encaminha a unidade UTF-16 ao controle ativo.
     pub fn input_char(&mut self, c: u16) {
+        if self.ajuda_aberta(){if c==27 {self.tecla_ajuda(27);} return}
         if self.png.open {
             if c == 27 {
                 self.cancel_png(false);
@@ -1099,6 +1100,7 @@ impl App {
     }
     // Encaminha cliques para a biblioteca e a navegação.
     pub fn nav_click(&mut self, p: Point, double: bool) -> bool {
+        if self.clique_ajuda(p){return true}
         if self.png.open {
             self.png_click(p);
             return true;
@@ -1541,6 +1543,7 @@ impl App {
         }
         self.backup_draw();
         self.overlay();
+        self.desenhar_ajuda();
         self.desenhar_aviso();
         self.draw_feedback();
         let _ = g.finish();
@@ -1563,6 +1566,8 @@ impl App {
         self.naming() && inside(p,rect(r.left+24.,r.top+56.,382.,42.))
     }
     pub(super) fn library_hint(&self,p:Point)->Option<(BoxF,&'static str)> {
+        if self.ajuda_aberta(){return None}
+        if self.home()&&!self.modal()&&inside(p,self.botao_inicio(3)){return Some((self.botao_inicio(3),"Ajuda"))}
         if let Some(dialog)=&self.library.dialog {
             let r=self.dialog_box();
             if matches!(dialog,Dialog::Emoji(_)) {

@@ -361,6 +361,13 @@ fn publish(source: PathBuf, dest: PathBuf, replace: bool, saved: PathBuf, tag: &
         move_new(&saved, &backup)?;
         drop(db);
         // A cópia local já foi publicada. A troca é atômica no mesmo volume.
+        #[cfg(unix)]
+        {
+            std::fs::rename(&source, &dest)?;
+            if let Some(parent) = dest.parent() { File::open(parent)?.sync_all()?; }
+        }
+        #[cfg(windows)]
+        {
         use std::os::windows::ffi::OsStrExt;
         use windows::{
             Win32::Storage::FileSystem::{
@@ -376,6 +383,7 @@ fn publish(source: PathBuf, dest: PathBuf, replace: bool, saved: PathBuf, tag: &
                 PCWSTR(b.as_ptr()),
                 MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
             )?;
+        }
         }
     } else {
         if tag == "restauracao" && replace {

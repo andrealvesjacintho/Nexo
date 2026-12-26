@@ -27,7 +27,7 @@ impl App {
         let w = 340f32.min(v.x as f32 - 16.);
         (
             rect(
-                if self.settings.fechar_direita {self.botao_inicio(2).left.min(v.x as f32-w-8.)} else {(v.x as f32 - w - 50.).max(8.)},
+                if self.settings.fechar_direita {self.botao_inicio(3).left.min(v.x as f32-w-8.)} else {(v.x as f32 - w - 50.).max(8.)},
                 81.,
                 w,
                 if self.library.confirm_copy.is_some() {

@@ -680,6 +680,7 @@ unsafe extern "system" fn window_proc(
                 let _ = ScreenToClient(hwnd, &mut client);
                 let delta = (wparam.0 >> 16) as u16 as i16;
                 change(hwnd, |app| {
+                    if app.rolar_ajuda(logical(Point::new(client.x as f64,client.y as f64)),delta) {return}
                     if app.busy() || (app.modal() && !app.cropping()) {
                         return;
                     }
@@ -1002,6 +1003,10 @@ unsafe extern "system" fn window_proc(
                 LRESULT(0)
             }
             WM_KEYDOWN => {
+                if APP.with(|s|s.borrow().as_ref().is_some_and(App::ajuda_aberta)) {
+                    change(hwnd, |a| a.tecla_ajuda(wparam.0 as u32));
+                    return LRESULT(0)
+                }
                 // Enter confirma a área provisória. Esc descarta sem criar histórico.
                 if APP.with(|s| s.borrow().as_ref().is_some_and(App::cropping)) {
                     if matches!(wparam.0, 13 | 27) {

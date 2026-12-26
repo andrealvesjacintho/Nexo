@@ -9,6 +9,8 @@ mod detail;
 mod hints;
 #[path="../interface/dicas_animadas.rs"]
 mod demos;
+#[path="../interface/ajuda.rs"]
+mod ajuda;
 use crate::ui::*;
 use crate::{
     camera::{Camera, Point},
@@ -150,6 +152,7 @@ pub struct App {
     paper: std::cell::RefCell<HashMap<(u8, u32), ID2D1Bitmap1>>,
     tip: Tip,
     exemplo: Option<demos::Reproducao>,
+    ajuda: Option<ajuda::Guia>,
     typeset: typeset::Typeset,
     writing: Option<writing::Writing>,
     missing: Option<String>,
@@ -256,6 +259,7 @@ impl App {
             paper,
             tip: Tip::default(),
             exemplo:None,
+            ajuda:None,
             typeset: typeset::Typeset::new()?,
             clique_pino: None, numero: None, writing: None,
             missing: None,
@@ -2029,7 +2033,7 @@ impl App {
     }
     // Retira o destaque quando o cursor sai da janela.
     pub fn leave_cursor(&mut self) {
-        self.exemplo=None;
+        if !self.ajuda_aberta(){ self.exemplo=None; }
         self.tip.motion(false);
         if self.gesture.is_none() {
             self.cursor = Point::new(-100000.0, -100000.0);

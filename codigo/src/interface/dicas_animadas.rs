@@ -5,86 +5,7 @@ use windows::Win32::{
     System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance},
 };
 
-pub(super) struct Exemplo {
-    pub titulo: &'static str,
-    pub tecla: &'static str,
-    pub dica: &'static str,
-    pub gif: &'static [u8],
-}
-pub(super) const EXEMPLOS: &[Exemplo] = &[
-    Exemplo {
-        titulo: "Selecionar",
-        tecla: "V",
-        dica: "Clique para selecionar. Arraste o elemento para mudar sua posição.",
-        gif: include_bytes!("../../../recursos/dicas/selecionar.gif"),
-    },
-    Exemplo {
-        titulo: "Mover quadro",
-        tecla: "H",
-        dica: "Arraste o fundo para percorrer o quadro sem mover os elementos.",
-        gif: include_bytes!("../../../recursos/dicas/mover.gif"),
-    },
-    Exemplo {
-        titulo: "Pino",
-        tecla: "P",
-        dica: "Clique em um elemento para fixar um pino. Arraste o pino para reposicioná-lo.",
-        gif: include_bytes!("../../../recursos/dicas/pino.gif"),
-    },
-    Exemplo {
-        titulo: "Corda",
-        tecla: "C",
-        dica: "Clique na origem e depois no destino. Os pinos que faltam aparecem com a corda.",
-        gif: include_bytes!("../../../recursos/dicas/corda.gif"),
-    },
-    Exemplo {
-        titulo: "Texto",
-        tecla: "T",
-        dica: "Clique para escrever. Arraste para definir a largura da caixa de texto.",
-        gif: include_bytes!("../../../recursos/dicas/texto.gif"),
-    },
-    Exemplo {
-        titulo: "Nota",
-        tecla: "N",
-        dica: "Clique no quadro e escreva. Use o botão de troca para alternar entre nota e papel.",
-        gif: include_bytes!("../../../recursos/dicas/nota.gif"),
-    },
-    Exemplo {
-        titulo: "Linha",
-        tecla: "L",
-        dica: "Arraste entre dois pontos. Segure Shift para traçar na horizontal ou na vertical.",
-        gif: include_bytes!("../../../recursos/dicas/linha.gif"),
-    },
-    Exemplo {
-        titulo: "Seta",
-        tecla: "A",
-        dica: "Arraste na direção da ponta. Solte sobre a borda de um elemento para conectá-la.",
-        gif: include_bytes!("../../../recursos/dicas/seta.gif"),
-    },
-    Exemplo {
-        titulo: "Caneta",
-        tecla: "B",
-        dica: "Arraste para desenhar à mão livre. A barra da ferramenta ajusta a cor e a espessura.",
-        gif: include_bytes!("../../../recursos/dicas/caneta.gif"),
-    },
-    Exemplo {
-        titulo: "Marca-texto",
-        tecla: "Shift + B",
-        dica: "Passe sobre uma frase para destacá-la com um traço translúcido.",
-        gif: include_bytes!("../../../recursos/dicas/marca_texto.gif"),
-    },
-    Exemplo {
-        titulo: "Borracha",
-        tecla: "E",
-        dica: "Passe sobre um desenho para apagar o traço inteiro. Ctrl + Z desfaz a ação.",
-        gif: include_bytes!("../../../recursos/dicas/borracha.gif"),
-    },
-    Exemplo {
-        titulo: "Configurações",
-        tecla: "",
-        dica: "Abra as categorias para ajustar a aparência, os controles e as integrações.",
-        gif: include_bytes!("../../../recursos/dicas/configuracoes.gif"),
-    },
-];
+include!("catalogo.rs");
 
 // Os GIFs são internos, sem áudio, com quadros completos a 25 fps.
 // Só o quadro exibido fica em uma textura do Direct2D.
@@ -97,6 +18,8 @@ pub(super) struct Reproducao {
     pub quantidade: u32,
     pub indice: u32,
     pub imagem: ID2D1Bitmap1,
+    // O WIC toma o endereço emprestado até liberar o decodificador.
+    _dados: Vec<u8>,
 }
 impl Reproducao {
     pub(super) fn abrir(g: &Graphics, id: usize) -> Result<Self> {
@@ -104,7 +27,10 @@ impl Reproducao {
             let wic: IWICImagingFactory =
                 CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
             let stream = wic.CreateStream()?;
-            stream.InitializeFromMemory(EXEMPLOS[id].gif)?;
+            let dados = EXEMPLOS[id]
+                .dados()
+                .ok_or_else(|| anyhow::anyhow!("Demonstração inválida"))?;
+            stream.InitializeFromMemory(&dados)?;
             let fonte = wic.CreateDecoderFromStream(
                 &stream,
                 std::ptr::null(),
@@ -121,6 +47,7 @@ impl Reproducao {
                 quantidade,
                 indice: 0,
                 imagem,
+                _dados: dados,
             })
         }
     }
@@ -164,6 +91,9 @@ impl Reproducao {
 }
 impl App {
     fn alvo_exemplo(&self) -> Option<usize> {
+        if let Some(guia) = self.ajuda {
+            return Some(guia.indice);
+        }
         if self.offscreen
             || self.home()
             || self.busy()
