@@ -300,6 +300,10 @@ impl App {
         self.library.backup_menu
     }
     pub fn poll_delay(&self) -> u32 {
+        let normal=self.espera_biblioteca();
+        self.exemplo.as_ref().map_or(normal,|a|normal.min(a.espera()))
+    }
+    fn espera_biblioteca(&self)->u32 {
         if self.detail.pending() {return 32}
         if self.exporting() {
             return 100;

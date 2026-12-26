@@ -321,7 +321,7 @@ impl App {
                         0xf5f5f5,
                     );
                 }
-                if hover && self.tip.visible && !self.menu && self.popup==0 && !self.modal() {
+                if hover && self.tip.visible && self.settings.tips && self.exemplo.is_none() && !self.menu && !self.cord_menu && self.popup==0 && !self.modal() {
                     let key = ["Selecionar · V", "Mover quadro · H", "Pino · P · botão direito para configurar", "Conectar pinos · C", "Texto · T", "Nota · N", "Linha · L", "Seta · A", "Caneta · B", "Marca-texto · Shift+B", "Borracha · E", "Configurações"][i];
                     // A dica de atalho acompanha o acabamento da barra lateral.
                     self.draw_hint_panel(key, rect(79., top, 0., 40.), top + 4., self.settings.grain);
@@ -364,7 +364,7 @@ impl App {
             let s=&self.settings;
             let alvo=self.opcao_em(hover);
             let mut topo=y(1);
-            for (k,(n,nome)) in [(1,"Aparência"),(8,"Comportamento"),(11,"Integrações e arquivos")].into_iter().enumerate() {
+            for (k,(n,nome)) in [(1,"Aparência"),(8,"Comportamento"),(12,"Integrações e arquivos")].into_iter().enumerate() {
                 let centro=topo;
                 topo+=36.+alturas[k];
                 // Gira no espaço do painel, preservando a escala congelada durante o zoom.
@@ -385,19 +385,19 @@ impl App {
                 unsafe {g.context.PushAxisAlignedClip(&rect(r.left,centro+18.,316.,alturas[k]),windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED);}
                 let linha=|i:usize|{
                     let id=Self::OPCOES[i];
-                    (id>n && id<=[7,10,14][k]).then(||centro+36.*(id-n) as f32)
+                    (id>n && id<=[7,11,15][k]).then(||centro+36.*(id-n) as f32)
                 };
             for (i,nome,on) in [
                 (11,"Tema claro",s.claro),(1,"Granulação",s.grain),
                 (8,"Transparência ao passar",s.fade),(2,"Física do barbante",s.physics),
-                (10,"Dicas dos controles",s.tips),(3,"Discord Rich Presence",s.discord),
+                (10,"Dicas dos controles",s.tips),(12,"Dicas animadas",s.dicas_animadas),(3,"Discord Rich Presence",s.discord),
                 (4,"Mostrar nome no Discord",s.discord_title),(5,"Associar arquivos .nexo",self.associated)
             ] {
                 let Some(cy)=linha(i) else {continue};
-                let ativo=i!=4 || s.discord;
+                let ativo=(i!=4 || s.discord) && (i!=12 || s.tips);
                 if i==3 { g.icon(311.,cy,7,0xffffff); }
                 if ativo && alvo==Some(i) {g.hover_round(rect(88.,cy-16.,300.,32.));}
-                let pos=self.posicao_opcao(i,on as u8 as f32);
+                let pos=self.posicao_opcao(if i==12{15}else{i},on as u8 as f32);
                 t.text(g,nome,rect(98.,cy-18.,218.,36.),0,if ativo{0xe5e5e5}else{0x787878});
                 g.round_raw(rect(342.,cy-9.,36.,18.),9.,if !ativo {0x353535} else if s.claro {0xc2c2c2-(pos*160.).round() as u32*0x010101} else {(53.+187.*pos).round() as u32*0x010101},0);
                 g.dot(351.+18.*pos,cy,6.,if !ativo {0x787878} else if s.claro {0xffffff} else if pos<0.35 {0xbdbdbd} else {0x161616});
@@ -507,6 +507,7 @@ impl App {
         self.draw_picker();
         self.desenhar_aviso();
         self.draw_feedback();
+        self.mostrar_exemplo();
         if let Err(error) = g.finish() {
             eprintln!("{error:#}");
         }

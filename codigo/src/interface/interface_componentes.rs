@@ -91,6 +91,7 @@ pub struct Settings {
     pub rope: bool,
     pub pin: crate::model::Pin,
     pub tips: bool,
+    pub dicas_animadas: bool,
     pub fade: bool,
     pub intensity: u8,
 }
@@ -114,6 +115,7 @@ impl Default for Settings {
             rope: true,
             pin: Default::default(),
             tips: true,
+            dicas_animadas:true,
             fade: true,
             intensity: 75,
         }

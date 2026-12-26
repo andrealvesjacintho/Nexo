@@ -93,7 +93,7 @@ impl App {
             if inside(local,r) && inside(local,b) {
                 return Some((rect(b.left*k,b.top*k,38.*k,36.*k),"Enviar feedback"));
             }
-            for (indice,n) in [1,8,11].into_iter().enumerate(){
+            for (indice,n) in [1,8,12].into_iter().enumerate(){
                 if !inside(local,r) || local.y >= (r.bottom-42.) as f64 {break}
                 let y=r.top+6.+36.*self.linha_menu(n)? as f32-self.menu_scroll;
                 if inside(local,rect(r.left,y,316.,36.)){return Some((rect(r.left*k,y*k,316.*k,36.*k),if self.settings.categorias[indice]{"Recolher"}else{"Expandir"}))}
@@ -110,11 +110,11 @@ impl App {
             if i==3 && (290.0..332.0).contains(&local.x) {
                 return Some((rect(290.*k,y*k,42.*k,36.*k),"Adicionar ou reenviar atividade no Discord"));
             }
-            if i==9 && !self.settings.fade || i==4 && !self.settings.discord {return None}
+            if i==9 && !self.settings.fade || i==4 && !self.settings.discord || i==12 && !self.settings.tips {return None}
             if i==7 || i==9 {
                 return row(p,rect(272.*k,y*k,108.*k,36.*k),&[(30.*k,"Diminuir"),(78.*k,"Restaurar padrão"),(108.*k,"Aumentar")]);
             }
-            return Some((rect(88.*k,y*k,300.*k,36.*k),["","Textura dos painéis","Animar os barbantes","Compartilhar atividade no Discord","Exibir o nome do quadro","Abrir arquivos .nexo neste aplicativo","Exportar o quadro em PNG","","Esmaecer pinos e cordas sob o cursor","","Mostrar dicas ao passar o mouse","Alternar tema claro e escuro"][i]));
+            return Some((rect(88.*k,y*k,300.*k,36.*k),["","Textura dos painéis","Animar os barbantes","Compartilhar atividade no Discord","Exibir o nome do quadro","Abrir arquivos .nexo neste aplicativo","Exportar o quadro em PNG","","Esmaecer pinos e cordas sob o cursor","","Mostrar dicas ao passar o mouse","Alternar tema claro e escuro","Mostrar demonstrações nas ferramentas"][i]));
         }
         if self.cord_menu {
             let b = rect(80., self.sidebar() + 108., 195., 92.);

@@ -7,6 +7,8 @@ mod pins;
 mod detail;
 #[path="../interface/dicas.rs"]
 mod hints;
+#[path="../interface/dicas_animadas.rs"]
+mod demos;
 use crate::ui::*;
 use crate::{
     camera::{Camera, Point},
@@ -147,6 +149,7 @@ pub struct App {
     offscreen: bool,
     paper: std::cell::RefCell<HashMap<(u8, u32), ID2D1Bitmap1>>,
     tip: Tip,
+    exemplo: Option<demos::Reproducao>,
     typeset: typeset::Typeset,
     writing: Option<writing::Writing>,
     missing: Option<String>,
@@ -155,7 +158,7 @@ pub struct App {
     ui_scale: f64,
     menu_scale: Option<f64>,
     menu_scroll: f32,
-    transicoes: [(f32,Slide);15],
+    transicoes: [(f32,Slide);16],
     carga: Slide,
     carga_y: f32,
     associated: bool,
@@ -252,6 +255,7 @@ impl App {
             offscreen,
             paper,
             tip: Tip::default(),
+            exemplo:None,
             typeset: typeset::Typeset::new()?,
             clique_pino: None, numero: None, writing: None,
             missing: None,
@@ -614,13 +618,14 @@ impl App {
         self.pan_edge();
         self.animate();
         self.update_hover();
+        self.atualizar_exemplo();
         self.detail.begin();
         self.draw_preview();
         if !self.offscreen && !self.busy() && !self.home() && self.tween.is_none() && !self.dragging() {self.detail.request(&self.assets);}
     }
     // Detecta se o resultado exige atualização visual.
     pub fn status_changed(&mut self) -> bool {
-        if self.concluir_aviso() {return true}
+        if self.concluir_aviso() || self.proxima_cena() {return true}
         if self.library.confirmed.is_some_and(|at| at.elapsed().as_millis() >= 1800) {
             self.library.confirmed = None;
             return true;
@@ -750,11 +755,11 @@ impl App {
         rect(174.+k as f32*34.,self.settings_rect().top+116.-self.menu_scroll,32.,32.)
     }
     // Ordem visual compartilhada pela pintura, dicas e áreas de clique.
-    const OPCOES:[usize;12]=[3,4,9,12,13,14,15,5,6,7,10,2];
+    const OPCOES:[usize;13]=[3,4,9,13,14,15,16,5,6,7,10,2,11];
     // As linhas originais conservam seus identificadores ao recolher uma seção.
     fn linha_menu(&self,n:usize)->Option<usize>{
         let mut linha=n;
-        for (k,(titulo,total)) in [(1,6),(8,2),(11,3)].into_iter().enumerate(){
+        for (k,(titulo,total)) in [(1,6),(8,3),(12,3)].into_iter().enumerate(){
             if !self.settings.categorias[k] && n>titulo {
                 if n<=titulo+total {return None}
                 linha-=total;
@@ -762,7 +767,7 @@ impl App {
         }
         Some(linha)
     }
-    fn altura_menu(&self)->f64 {48.+36.*self.linha_menu(15).unwrap() as f64}
+    fn altura_menu(&self)->f64 {48.+36.*self.linha_menu(16).unwrap() as f64}
     fn opcao_em(&self,p:Point)->Option<usize> {
         let r=self.settings_rect();
         if !inside(p,r) || p.y<r.top as f64+6. {return None}
@@ -772,7 +777,7 @@ impl App {
     }
     // Revela as linhas sem deformar os controles.
     fn alturas_secoes(&self)->[f32;3] {
-        std::array::from_fn(|k| [216.,72.,108.][k]*self.posicao_opcao(12+k,self.settings.categorias[k] as u8 as f32))
+        std::array::from_fn(|k| [216.,108.,108.][k]*self.posicao_opcao(12+k,self.settings.categorias[k] as u8 as f32))
     }
     fn settings_rect(&self) -> BoxF {
         self.painel_altura(self.altura_menu() as f32)
@@ -859,7 +864,7 @@ impl App {
                     self.pedir_feedback();
                     return true;
                 }
-                for (k,n) in [1,8,11].into_iter().enumerate(){
+                for (k,n) in [1,8,12].into_iter().enumerate(){
                     let y=r.top+6.+36.*self.linha_menu(n).unwrap() as f32-self.menu_scroll;
                     if inside(p,rect(r.left,y,316.,36.)){
                         let anterior=self.settings.categorias[k] as u8 as f32;
@@ -906,7 +911,8 @@ impl App {
                             let a=self.settings.intensity.min(100);
                             self.settings.intensity=if p.x<302. {a.saturating_sub(5)} else if p.x<350. {75} else {(a+5).min(100)};
                         }
-                        10 => {self.animar_opcao(10,self.settings.tips as u8 as f32); self.settings.tips ^= true},
+                        10 => {self.animar_opcao(10,self.settings.tips as u8 as f32); self.settings.tips ^= true;self.tip.motion(false)},
+                        12 if self.settings.tips => {self.animar_opcao(15,self.settings.dicas_animadas as u8 as f32);self.settings.dicas_animadas^=true},
                         7 => {
                             let current = (self.ui_scale * 100.).round() as u32;
                             let next = if p.x < 302. {
@@ -1189,7 +1195,7 @@ impl App {
             } else {self.click_pins(p);return false}
         }
         // Evita acionar opções que ainda estão se movendo.
-        if self.menu && self.transicoes[12..].iter().any(|(_,s)|s.start.is_some())
+        if self.menu && self.transicoes[12..15].iter().any(|(_,s)|s.start.is_some())
             && inside(p/self.menu_factor(),self.painel_altura((192.+self.alturas_secoes().iter().sum::<f32>()).max(self.altura_menu() as f32))) {return true}
         if self.controls(p) {
             return false;
@@ -2023,6 +2029,7 @@ impl App {
     }
     // Retira o destaque quando o cursor sai da janela.
     pub fn leave_cursor(&mut self) {
+        self.exemplo=None;
         self.tip.motion(false);
         if self.gesture.is_none() {
             self.cursor = Point::new(-100000.0, -100000.0);

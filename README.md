@@ -128,6 +128,8 @@ Os avisos aparecem no canto inferior direito. Se houver falha ao salvar, a mensa
 
 ## Configurações
 
+**Dicas animadas** — Mantenha o ponteiro sobre uma ferramenta por meio segundo. A dica mostra o gesto, o atalho e uma explicação. Em **Comportamento**, desligue **Dicas animadas** para manter só as dicas simples ou desligue **Dicas dos controles** para ocultar ambas.
+
 Abra **···** na barra lateral. As categorias começam recolhidas e o Nexo lembra quais ficaram abertas. Se faltar espaço, use a roda do mouse sobre o painel. **Exportar imagem** permanece no rodapé.
 
 <details>
@@ -136,7 +138,7 @@ Abra **···** na barra lateral. As categorias começam recolhidas e o Nexo lem
 | Opção | Ao abrir pela primeira vez |
 | --- | --- |
 | Tema e fundo | Escuro, fundo preto e grade desligada |
-| Granulação e dicas dos controles | Ativadas |
+| Granulação, dicas dos controles e dicas animadas | Ativadas |
 | Zoom da interface | 100% |
 | Transparência ao passar o mouse | Ativada, intensidade de 75% |
 | Física do barbante | Ativada |
@@ -224,6 +226,7 @@ O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco
 | 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e transferência individual de quadros. |
 | 0.5.2 · final | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
 | 1.0.0 | Primeira versão estável da série 1. Atalhos V e Ctrl + 2 revisados, suporte ao 2 numérico e indicação de links com Ctrl. |
+| 1.8.0 | Dicas animadas das ferramentas. |
 | 1.7.0 | Feedback na biblioteca e nos quadros. |
 | 1.6.0 | Avisos unificados e configurações na biblioteca. |
 | 1.5.0 | Imagens na área de transferência, Explorer e associação de arquivos. |
