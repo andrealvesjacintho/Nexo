@@ -327,6 +327,13 @@ fn editing() -> bool {
     })
 }
 // Publica a seleção antes de concluir um eventual recorte.
+fn abrir_link_pendente(hwnd: HWND) {
+    // Solta o empréstimo da janela antes de chamar o navegador.
+    let Some(url)=APP.with(|s|s.borrow_mut().as_mut()?.open_url.take()) else {return};
+    let dest:Vec<u16>=url.encode_utf16().chain([0]).collect();
+    let resultado=unsafe {ShellExecuteW(Some(hwnd),w!("open"),windows::core::PCWSTR(dest.as_ptr()),None,None,SW_SHOWNORMAL)};
+    if resultado.0 as usize<=32 {change(hwnd,|a|a.error("Não foi possível abrir o link."));}
+}
 fn copy_selection(hwnd: HWND, cut: bool) {
     if let Some(t)=APP.with(|s|s.borrow().as_ref().filter(|a|a.naming()).map(App::name_selection)) {
         if !t.is_empty() {
@@ -762,22 +769,7 @@ unsafe extern "system" fn window_proc(
                     change(hwnd, |app| app.cover(path, file));
                 }
                 if handled {
-                    if let Some(url) = APP.with(|s| s.borrow_mut().as_mut()?.open_url.take()) {
-                        let dest: Vec<u16> = url.encode_utf16().chain([0]).collect();
-                        if ShellExecuteW(
-                            Some(hwnd),
-                            w!("open"),
-                            windows::core::PCWSTR(dest.as_ptr()),
-                            None,
-                            None,
-                            SW_SHOWNORMAL,
-                        )
-                        .0 as usize
-                            <= 32
-                        {
-                            change(hwnd, |a| a.error("Não foi possível abrir o link."));
-                        }
-                    }
+                    abrir_link_pendente(hwnd);
                     if APP.with(|s| {
                         s.borrow()
                             .as_ref()
@@ -951,6 +943,7 @@ unsafe extern "system" fn window_proc(
                     return LRESULT(0);
                 }
                 change(hwnd, |app| app.input_char(wparam.0 as u16));
+                if wparam.0==13 {abrir_link_pendente(hwnd);}
                 LRESULT(0)
             }
             WM_COPY | WM_CUT => {

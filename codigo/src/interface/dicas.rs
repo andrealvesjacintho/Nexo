@@ -89,6 +89,10 @@ impl App {
             let k=self.menu_factor() as f32;
             let local=p/self.menu_factor();
             let r=self.settings_rect();
+            let b=Self::botao_feedback(r,self.menu_scroll);
+            if inside(local,r) && inside(local,b) {
+                return Some((rect(b.left*k,b.top*k,38.*k,36.*k),"Enviar feedback"));
+            }
             for (indice,n) in [1,8,11].into_iter().enumerate(){
                 if !inside(local,r) || local.y >= (r.bottom-42.) as f64 {break}
                 let y=r.top+6.+36.*self.linha_menu(n)? as f32-self.menu_scroll;

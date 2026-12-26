@@ -53,7 +53,9 @@ impl App {
             return false;
         }
         let b = self.painel_inicio();
-        if !inside(p, b) {
+        if inside(p,Self::botao_feedback(b,0.)) {
+            self.pedir_feedback();
+        } else if !inside(p, b) {
             self.library.configurando = false;
         } else if p.y >= b.top as f64 + 44. && p.y < b.top as f64 + 86. {
             self.settings.fechar_direita = !self.settings.fechar_direita;
@@ -103,6 +105,7 @@ impl App {
         let r = self.painel_inicio();
         let row = rect(r.left + 8., r.top + 44., r.right - r.left - 16., 42.);
         g.panel(r, self.settings.grain);
+        self.desenhar_feedback(Self::botao_feedback(r,0.),self.cursor);
         self.theme.text(
             g,
             "Configurações",

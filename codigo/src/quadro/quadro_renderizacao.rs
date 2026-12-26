@@ -359,7 +359,8 @@ impl App {
             unsafe {g.context.PushAxisAlignedClip(&rect(r.left,r.top+6.,316.,r.bottom-r.top-48.),windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED);}
             let y=|linha:usize|r.top+24.+36.*linha as f32-self.menu_scroll;
             let t=&self.theme;
-            t.text(g,"Configurações",rect(98.,y(0)-18.,270.,36.),1,0xffffff);
+            t.text(g,"Configurações",rect(98.,y(0)-18.,240.,36.),1,0xffffff);
+            self.desenhar_feedback(Self::botao_feedback(r,self.menu_scroll),hover);
             let s=&self.settings;
             let alvo=self.opcao_em(hover);
             let mut topo=y(1);

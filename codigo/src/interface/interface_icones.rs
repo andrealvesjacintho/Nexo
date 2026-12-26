@@ -97,7 +97,7 @@ fn icon_box(x: f32, y: f32, dpi: f32) -> (Matrix3x2, f32) {
     )
 }
 // PNGs fornecidos para a Etapa 6. O WIC reduz com Fant antes da pintura do alfa.
-const ART: [&[u8]; 33] = [
+const ART: [&[u8]; 34] = [
     include_bytes!("../../../recursos/icones/selecionar.png"),
     include_bytes!("../../../recursos/icones/mover.png"),
     include_bytes!("../../../recursos/icones/nexo.png"),
@@ -131,6 +131,7 @@ const ART: [&[u8]; 33] = [
     include_bytes!("../../../recursos/icones/preencher.png"),
     include_bytes!("../../../recursos/icones/seta_baixo.png"),
     include_bytes!("../../../recursos/icones/cortar.png"),
+    include_bytes!("../../../recursos/releases/bug.png"),
 ];
 impl Graphics {
     // O zoom altera só o retângulo de destino. A textura serve a todas as escalas.

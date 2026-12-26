@@ -120,6 +120,8 @@ Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc*
 
 Na biblioteca, clique no isqueiro ao lado da marca para fechar o Nexo. A engrenagem à direita de **+** permite mudar o lado do isqueiro em **Fechar à direita**.
 
+**Enviar feedback** — Na engrenagem da biblioteca ou no menu **···** do quadro, clique no inseto. Leia o aviso e selecione **Abrir GitHub**. Descreva os passos, o resultado esperado e o observado. As issues são públicas. Remova informações pessoais antes de enviar. O Nexo não anexa dados automaticamente.
+
 Os avisos aparecem no canto inferior direito. Se houver falha ao salvar, a mensagem continua visível enquanto o problema persistir.
 
 </details>
@@ -222,6 +224,7 @@ O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco
 | 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e transferência individual de quadros. |
 | 0.5.2 · final | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
 | 1.0.0 | Primeira versão estável da série 1. Atalhos V e Ctrl + 2 revisados, suporte ao 2 numérico e indicação de links com Ctrl. |
+| 1.7.0 | Feedback na biblioteca e nos quadros. |
 | 1.6.0 | Avisos unificados e configurações na biblioteca. |
 | 1.5.0 | Imagens na área de transferência, Explorer e associação de arquivos. |
 | 1.4.0 | Conexões por clique e corte pela barra. |

@@ -855,6 +855,10 @@ impl App {
             let r = self.settings_rect();
             if inside(p, r) {
                 if p.y < (r.bottom-42.) as f64 {
+                if inside(p,Self::botao_feedback(r,self.menu_scroll)) {
+                    self.pedir_feedback();
+                    return true;
+                }
                 for (k,n) in [1,8,11].into_iter().enumerate(){
                     let y=r.top+6.+36.*self.linha_menu(n).unwrap() as f32-self.menu_scroll;
                     if inside(p,rect(r.left,y,316.,36.)){

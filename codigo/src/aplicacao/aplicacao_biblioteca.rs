@@ -154,6 +154,7 @@ enum Dialog {
     Emoji(PathBuf),
     Delete(PathBuf),
     Associar(String),
+    Feedback,
 }
 enum Done {
     BackupExport,
@@ -858,6 +859,20 @@ impl App {
         self.library.backup_import=None;
         self.refresh();
     }
+    // O único destino é a página de composição. Nenhum dado do quadro compõe a URL.
+    pub(super) fn pedir_feedback(&mut self) {
+        self.library.configurando=false;
+        self.menu=false;
+        self.prompt(Dialog::Feedback,String::new());
+    }
+    pub(super) fn botao_feedback(r:BoxF,deslocamento:f32)->BoxF {
+        rect(r.right-48.,r.top+5.-deslocamento,38.,36.)
+    }
+    pub(super) fn desenhar_feedback(&self,b:BoxF,p:Point) {
+        let g=&self.graphics;
+        if inside(p,b) {g.hover_round(b);}
+        g.chalk_scaled(b.left+19.,b.top+18.,33,0xf5f5f5,1.,0.84);
+    }
     // Substituir o comando de outra cópia exige confirmação do caminho registrado.
     pub(super) fn pedir_associacao(&mut self)->Result<()> {
         if let Some(dono)=crate::window::outra_instalacao()? {
@@ -946,7 +961,7 @@ impl App {
             }
             return;
         }
-        if matches!(self.library.dialog, Some(Dialog::Delete(_) | Dialog::Associar(_))) {
+        if matches!(self.library.dialog, Some(Dialog::Delete(_) | Dialog::Associar(_) | Dialog::Feedback)) {
             return;
         }
         if self.naming() {
@@ -983,6 +998,9 @@ impl App {
         let l = &self.library;
         let text = String::from_utf16(&l.input)?;
         match l.dialog.as_ref().unwrap() {
+            Dialog::Feedback => {
+                self.open_url=Some("https://github.com/andrealvesjacintho/Nexo/issues/new".into());
+            }
             Dialog::Associar(dono)=>self.aplicar_associacao(true,Some(&dono.clone()))?,
             Dialog::Link => self.apply_link(&text)?,
             Dialog::Size => {
@@ -1269,6 +1287,7 @@ impl App {
                 return;
             }
             let title = match dialog {
+                Dialog::Feedback => "Enviar feedback",
                 Dialog::Link => "Link   ·   apague a URL para remover",
                 Dialog::Size => "Tamanho da fonte",
                 Dialog::New => "Novo quadro",
@@ -1278,6 +1297,16 @@ impl App {
                 Dialog::Delete(_) => "Excluir o quadro permanentemente?",
             };
             t.text(g, title, rect(x + 24., y + 12., 390., 38.), 5, 0xffffff);
+            if matches!(dialog,Dialog::Feedback) {
+                t.text(g,"As issues do Nexo são públicas. Evite incluir dados pessoais ou capturas com informações privadas. Você decide o que enviar no GitHub.",rect(x+24.,y+44.,382.,66.),7,0xe5e5e5);
+                let cancelar=rect(x+180.,y+122.,105.,38.);
+                let abrir=rect(x+294.,y+122.,112.,38.);
+                g.round(cancelar,8.,if inside(self.cursor,cancelar){0x343434}else{0x222222},0);
+                t.text(g,"Cancelar",cancelar,6,0xffffff);
+                g.round(abrir,8.,if inside(self.cursor,abrir){0xd0d0d0}else{0xf5f5f5},0);
+                t.text(g,"Abrir GitHub",abrir,6,0x111111);
+                return;
+            }
             let del = matches!(dialog, Dialog::Delete(_));
             g.round(
                 rect(x + 24., y + 56., 382., 42.),
@@ -1540,11 +1569,14 @@ impl App {
                 let x=rect(r.right-44.,r.top+4.,40.,40.);
                 return inside(p,x).then_some((x,"Fechar"))
             }
-            return [(rect(r.left+180.,r.top+122.,105.,38.),"Cancelar"),(rect(r.left+294.,r.top+122.,112.,38.),"Confirmar")].into_iter().find(|(b,_)|inside(p,*b))
+            return [(rect(r.left+180.,r.top+122.,105.,38.),"Cancelar"),(rect(r.left+294.,r.top+122.,112.,38.),if matches!(dialog,Dialog::Feedback){"Abrir GitHub"}else{"Confirmar"})].into_iter().find(|(b,_)|inside(p,*b))
         }
         if !self.home() {return None}
         if inside(p,self.botao_inicio(0)) && !self.modal(){return Some((self.botao_inicio(0),"Configurações"))}
-        if self.library.configurando {return None}
+        if self.library.configurando {
+            let bug=Self::botao_feedback(self.painel_inicio(),0.);
+            return inside(p,bug).then_some((bug,"Enviar feedback"));
+        }
         if let Some(i)=self.library.menu {
             let r=self.menu_box(i);
             return inside(p,r).then_some((r,""))
