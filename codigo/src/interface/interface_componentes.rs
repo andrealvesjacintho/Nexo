@@ -106,7 +106,7 @@ impl Default for Settings {
             ui_percent: 100,
             claro: false,
             fechar_direita:false,
-            categorias: [false;3], fundos: Default::default(),
+            categorias: [true;3], fundos: Default::default(),
             grid: false,
             linhas: false,
             cores_quadro: [crate::model::Ink { rgb:0, alpha:1. },crate::model::Ink { rgb:0x191919, alpha:1. }],

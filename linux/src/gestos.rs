@@ -84,6 +84,15 @@ fn pin_at(b: &Board, q: Point, z: f64) -> Option<Id> {
             .then_some(id)
     })
 }
+// A prévia e o clique apontam para a mesma extremidade.
+fn alvo_corda(b: &Board, q: Point, z: f64) -> Option<Id> {
+    // Mesmo com os alvos de clique sobrepostos, a ponta mais perto ganha.
+    if let Some(i) = pin_at(b, q, z).and_then(|id| b.dono_pino(id)) {
+        return Some(b.pino_proximo(i, q));
+    }
+    let i = b.image(alvo(b, q, z)?)?;
+    i.shape.is_none().then(|| b.pino_proximo(i, q))
+}
 fn cabo(b: &Board, q: Point, z: f64) -> Option<Id> {
     b.cords
         .iter()
@@ -402,7 +411,7 @@ impl Sessao {
         let pin = pin_at(self.b(), q, z);
         let item = alvo(self.b(), q, z);
         if self.ferramenta == 3 {
-            if let Some(id) = pin.or(item) {
+            if let Some(id) = alvo_corda(self.b(), q, z) {
                 self.ligar(id, pref.barbante)?
             } else {
                 // Com a corda, arrastar no fundo seleciona as origens da próxima ligação.
@@ -701,7 +710,7 @@ impl Sessao {
                 if pixels > 3. {
                     let mut grupos = BTreeSet::new();
                     for i in &self.editor.board.images {
-                        if i.frame().intersects(a, b) {
+                        if i.moldura_selecao().intersects(a, b) {
                             self.ids.insert(i.id);
                             if i.group != 0 {
                                 grupos.insert(i.group);
@@ -809,7 +818,7 @@ impl Sessao {
             }
             Tipo::PontaCorda(id, origem) => {
                 if pixels >= 4.
-                    && let Some(ate) = pin_at(self.b(), q, z)
+                    && let Some(ate) = alvo_corda(self.b(), q, z)
                 {
                     self.m().relink(id, origem, ate);
                 }
@@ -942,6 +951,7 @@ impl Sessao {
         }
         if let Some(i) = self.unica() {
             if let Some(f) = i.shape {
+                if f.bend.is_some() { contorno(i.moldura_selecao()); }
                 let (u, v) = f.ends(i.position, i.size);
                 bola(u);
                 bola(v);
@@ -985,12 +995,15 @@ impl Sessao {
             }
         }
         let q = self.mundo(self.cursor);
+        let destino = if self.origens.is_empty() { None } else {
+            alvo_corda(self.b(), q, z).and_then(|n| no(self.b(), n))
+        };
         for &id in &self.origens {
             if let Some(i) = self.b().dono_pino(id) {
                 contorno(i.frame());
                 poligono(
                     c,
-                    &[no(self.b(), id).unwrap_or(i.frame().center), q],
+                    &[no(self.b(), id).unwrap_or(i.frame().center), destino.unwrap_or(q)],
                     0xfa4a48,
                     0.88,
                     2. * a,

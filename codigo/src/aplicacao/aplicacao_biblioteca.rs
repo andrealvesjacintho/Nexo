@@ -1582,8 +1582,10 @@ impl App {
         if !self.home() {return None}
         if inside(p,self.botao_inicio(0)) && !self.modal(){return Some((self.botao_inicio(0),"Configurações"))}
         if self.library.configurando {
-            let bug=Self::botao_feedback(self.painel_inicio(),0.);
-            return inside(p,bug).then_some((bug,"Enviar feedback"));
+            let dx=self.deslocamento_config();
+            return self.dica_config(p-Point::new(dx as f64,0.)).map(|(mut b,txt)| {
+                b.left+=dx; b.right+=dx; (b,txt)
+            });
         }
         if let Some(i)=self.library.menu {
             let r=self.menu_box(i);

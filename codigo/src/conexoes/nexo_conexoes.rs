@@ -36,11 +36,20 @@ impl App {
     // Indexa as posições das conexões para o desenho.
     // O pino tem precedência sobre o conteúdo. Uma linha não pode ser dona de um novo pino.
     pub(super) fn alvo_corda(&self,p:Point)->Option<Id> {
-        self.pin_at(p).or_else(||self.board().images.iter().rev().find_map(|i|{
+        // Com pouco zoom, os alvos de clique de vários pinos podem coincidir.
+        // O acerto escolhe o elemento da frente e a distância desempata seus pinos.
+        if let Some(i) = self.pin_at(p).and_then(|id| self.board().dono_pino(id)) {
+            return Some(self.board().pino_proximo(i, self.world(p)));
+        }
+        self.board().images.iter().rev().find_map(|i|{
             if (i.locked && i.pin.is_none()) || i.shape.is_some() {return None}
             let (a,s)=self.image_bounds(i);
-            self.vector_hit(i,p,a,s).then_some(i.id)
-        }))
+            self.vector_hit(i,p,a,s).then(|| self.board().pino_proximo(i, self.world(p)))
+        })
+    }
+    // Religar uma corda exige um pino existente, sem criar outro no alvo.
+    pub(super) fn destino_com_pino(&self, p: Point) -> Option<Id> {
+        self.alvo_corda(p).filter(|id| self.board().pin_position(*id).is_some())
     }
     pub(super) fn previa_ancora(&self,id:Id)->Option<Point> {
         let i=self.board().image(id)?;
@@ -134,12 +143,12 @@ impl App {
         {
             if from_end {
                 a = self
-                    .pin_at(self.cursor)
+                    .destino_com_pino(self.cursor)
                     .and_then(|id| anchors.get(&id).copied())
                     .unwrap_or(self.cursor)
             } else {
                 b = self
-                    .pin_at(self.cursor)
+                    .destino_com_pino(self.cursor)
                     .and_then(|id| anchors.get(&id).copied())
                     .unwrap_or(self.cursor)
             }

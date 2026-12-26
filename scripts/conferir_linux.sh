@@ -140,6 +140,11 @@ for k in {0..11}; do
   visivel=$(diferenca "$fotos/vazio.png" "$fotos/a.png")
   animando=$(diferenca "$fotos/a.png" "$fotos/b.png")
   echo "Toolbar $k, pixels exibidos $visivel, pixels em movimento $animando"
+  if [[ $k = 11 ]]; then
+    # O botão de configurações só tem dica curta e não deve iniciar um GIF.
+    if (( visivel >= 10000 || animando >= 15 )); then capturar "dica-$k"; exit 1; fi
+    continue
+  fi
   if (( visivel < 10000 || animando < 15 )); then capturar "dica-$k";exit 1; fi
   if [[ $k = 3 ]]; then
     capturar dica
@@ -173,7 +178,8 @@ xdotool mousemove 838 220; sleep .15
 tecla ctrl+s; sleep .6
 passo=pinos_independentes
 tecla p; clique 410 365
-tecla c; clique 410 365; clique 812 282
+# O destino fica no interior da nota, perto do segundo pino, sem tocar a cabeça dele.
+tecla c; clique 812 282; clique 382 350
 xdotool mousemove 555 446; sleep .2
 # Duas origens com a ferramenta C, um destino, um único desfazer/refazer.
 passo=cordas_por_area
@@ -203,8 +209,8 @@ antes=$(consulta)
 echo "Estado sintético $antes"
 test "$antes" = '6|4|1'
 test "$(sqlite3 "$db" 'PRAGMA user_version')" = 15
-# Uma das ligações deve sair do pino adicional, não da âncora principal.
-test "$(sqlite3 "$db" "SELECT COUNT(*) FROM document, json_each(cast(document.json as text), '$.board.cords') AS c WHERE json_extract(c.value,'$.from')=json_extract(cast(document.json as text),'$.board.images[0].pinos_extras[0][0]')")" = 1
+# Uma das ligações deve chegar ao pino adicional, não da âncora principal.
+test "$(sqlite3 "$db" "SELECT COUNT(*) FROM document, json_each(cast(document.json as text), '$.board.cords') AS c WHERE json_extract(c.value,'$.to')=json_extract(cast(document.json as text),'$.board.images[0].pinos_extras[0][0]')")" = 1
 compgen -G "$dados/Quadro.v*.bak.nexo" >/dev/null
 echo 'Pinos independentes, migração e duas origens por área OK.'
 test "$(sqlite3 "$db" "SELECT instr(cast(json as text),'Olá, ação')>0 FROM document")" = 1
@@ -227,6 +233,7 @@ import json,sys
 p=sys.argv[1]
 with open(p,encoding="utf8") as f:
     dados=json.load(f)
+assert dados["secoes"] == [True, True, True], dados.get("secoes")
 dados.update(claro=True,animadas=False)
 with open(p,'w',encoding='utf8') as f:
     json.dump(dados,f)

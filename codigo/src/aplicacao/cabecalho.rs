@@ -35,7 +35,7 @@ impl App {
             x.clamp(8., (self.view().x as f32 - largura - 8.).max(8.)),
             86.,
             largura,
-            96.,
+            self.settings_rect().bottom - 86.,
         )
     }
     pub(super) fn controles_inicio(&mut self, p: Point) -> bool {
@@ -53,6 +53,14 @@ impl App {
         }
         if inside(p, self.botao_inicio(0)) {
             self.library.configurando = !self.library.configurando;
+            self.menu_scroll = 0.;
+            self.menu_scale = None;
+            if self.library.configurando {
+                match crate::window::associated() {
+                    Ok(on) => self.associated = on,
+                    Err(err) => self.error(err),
+                }
+            }
             self.library.menu = None;
             self.library.backup_menu = false;
             self.library.confirm_copy = None;
@@ -61,18 +69,7 @@ impl App {
         if !self.library.configurando {
             return false;
         }
-        let b = self.painel_inicio();
-        if inside(p, Self::botao_feedback(b, 0.)) {
-            self.pedir_feedback();
-        } else if !inside(p, b) {
-            self.library.configurando = false;
-        } else if p.y >= b.top as f64 + 44. && p.y < b.top as f64 + 86. {
-            self.settings.fechar_direita = !self.settings.fechar_direita;
-            write_settings(&self.library.folder, &self.settings);
-            // Fecha o menu antes de mover o botão de configurações para a outra ponta.
-            self.library.configurando = false;
-        }
-        true
+        self.clique_config(p)
     }
     pub(super) fn desenhar_inicio(&self) {
         let g = &self.graphics;
@@ -105,47 +102,6 @@ impl App {
         if !self.library.configurando {
             return;
         }
-        let r = self.painel_inicio();
-        let row = rect(r.left + 8., r.top + 44., r.right - r.left - 16., 42.);
-        g.panel(r, self.settings.grain);
-        self.desenhar_feedback(Self::botao_feedback(r, 0.), self.cursor);
-        self.theme.text(
-            g,
-            "Configurações",
-            rect(r.left + 16., r.top + 6., 220., 34.),
-            1,
-            0xffffff,
-        );
-        g.fill(
-            rect(r.left + 12., r.top + 41., r.right - r.left - 24., 1.),
-            rgb(g.ui(0x303030)),
-        );
-        if inside(self.cursor, row) {
-            g.hover_round(row);
-        }
-        self.theme.text(
-            g,
-            "Inverter botão de fechar o Nexo",
-            rect(r.left + 16., row.top, r.right - r.left - 76., 42.),
-            0,
-            0xe5e5e5,
-        );
-        let on = self.settings.fechar_direita;
-        g.round(
-            rect(r.right - 54., row.top + 12., 36., 18.),
-            9.,
-            if on { 0xeeeeee } else { 0x353535 },
-            0,
-        );
-        g.dot(
-            r.right - 45. + if on { 18. } else { 0. },
-            row.top + 21.,
-            6.,
-            if on || self.settings.claro {
-                g.ui(0x111111)
-            } else {
-                0xcccccc
-            },
-        );
+        self.desenhar_configuracoes();
     }
 }

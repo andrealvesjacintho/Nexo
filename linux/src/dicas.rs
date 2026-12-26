@@ -78,8 +78,11 @@ fn exemplo(i: usize, escala_dica: Option<f64>) -> gtk::Box {
     } else {
         dica.set_max_width_chars(56);
     }
-    if animar(&figura, i).is_ok() {
+    if item.animado() && animar(&figura, i).is_ok() {
         boxe.append(&figura)
+    } else {
+        boxe.set_vexpand(true);
+        boxe.set_valign(gtk::Align::Center);
     }
     boxe.append(&titulo);
     boxe.append(&dica);
@@ -154,7 +157,7 @@ impl Ui {
         }
         let escala = cfg.zoom_ui;
         let ex = &EXEMPLOS[i];
-        if !cfg.animadas {
+        if !cfg.animadas || !ex.animado() {
             let dica = linha(8);
             dica.append(&legenda(ex.titulo));
             if !ex.tecla.is_empty() {

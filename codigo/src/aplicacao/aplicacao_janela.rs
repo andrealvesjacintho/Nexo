@@ -679,12 +679,12 @@ unsafe extern "system" fn window_proc(
                     if app.busy() || (app.modal() && !app.cropping()) {
                         return;
                     }
-                    if app.home() {
-                        app.scroll(delta as f32);
+                    // A roda sobre as configurações não altera a câmera nem a biblioteca.
+                    if app.roda_configuracoes(logical(Point::new(client.x as f64,client.y as f64)),delta as f32) {
                         return;
                     }
-                    // A roda sobre as configurações não altera a câmera.
-                    if app.roda_configuracoes(logical(Point::new(client.x as f64,client.y as f64)),delta as f32) {
+                    if app.home() {
+                        app.scroll(delta as f32);
                         return;
                     }
                     if app.text_scroll(delta, logical(Point::new(client.x as f64, client.y as f64)))

@@ -279,13 +279,6 @@ impl App {
             let b=self.bounds()?;
             a=Point::new(b.left as _,b.top as _);
             s=Point::new((b.right-b.left) as _,(b.bottom-b.top) as _);
-        } else if let Some(bend) = f.bend {
-            let (start, end) = f.ends(a,s);
-            for q in connections::curve(start,end,bend * self.logical_camera().zoom) {
-                let bottom = (a.y+s.y).max(q.y);
-                a.y = a.y.min(q.y);
-                s.y = bottom-a.y;
-            }
         }
         let v = self.view();
         // O controle único mantém o mesmo centro ao alternar as pontas.

@@ -42,7 +42,7 @@ impl Default for Preferencias {
             animadas: true,
             discord: false,
             nome_discord: false,
-            secoes: [false; 3],
+            secoes: [true; 3],
             canetas: [
                 tinta(0xffffff),
                 tinta(0xffffff),

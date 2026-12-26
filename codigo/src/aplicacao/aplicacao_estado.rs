@@ -471,7 +471,7 @@ impl App {
         }) || self.save_fade.start.is_some()
             || self.text_slide.start.is_some()
             || self.pin_slide.start.is_some()
-            || (self.menu && self.transicoes.iter().any(|(_,s)|s.start.is_some()))
+            || ((self.menu || self.config_inicio()) && self.transicoes.iter().any(|(_,s)|s.start.is_some()))
             || self.active
             || self.tween.is_some()
             || self.hover.borrow().animating
@@ -696,8 +696,8 @@ impl App {
     }
     // Usa a mesma geometria no desenho, no clique e na máscara.
     fn screen_frame(&self, i: &Image) -> Frame {
-        let (a, s) = self.image_bounds(i);
-        Frame::new(a, s, i.angle())
+        let f = i.moldura_selecao();
+        Frame { center: self.screen(f.center), half: f.half * self.logical_camera().zoom, ..f }
     }
     // Identifica o pino atingido pelo ponteiro.
     fn pin_at(&self, p: Point) -> Option<Id> {self.pin_near(p,0.)}
@@ -738,6 +738,7 @@ impl App {
     }
     // O painel conserva a escala de abertura para manter os botões sob o cursor.
     fn menu_factor(&self) -> f64 {
+        if self.config_inicio() {return 1.}
         (self.menu_scale.unwrap_or(self.ui_scale) / self.ui_scale).min((self.view().x / 404.).max(0.1))
     }
     // Retoma da posição atual mesmo em inversões rápidas.
@@ -761,33 +762,66 @@ impl App {
     }
     // Ordem visual compartilhada pela pintura, dicas e áreas de clique.
     const OPCOES:[usize;13]=[3,4,9,13,14,15,16,5,6,7,10,2,11];
-    // As linhas originais conservam seus identificadores ao recolher uma seção.
-    fn linha_menu(&self,n:usize)->Option<usize>{
-        let mut linha=n;
-        for (k,(titulo,total)) in [(1,6),(8,3),(12,3)].into_iter().enumerate(){
-            if !self.settings.categorias[k] && n>titulo {
-                if n<=titulo+total {return None}
-                linha-=total;
+    // A biblioteca reaproveita as opções gerais, sem os controles específicos do quadro.
+    fn config_inicio(&self) -> bool {
+        self.home() && self.library.configurando
+    }
+    fn itens_secao(&self, k: usize) -> &'static [usize] {
+        match k {
+            0 if self.config_inicio() => &[2,4,5],
+            0 => &[2,3,4,5,6,7],
+            1 => &[9,10,11],
+            _ => &[13,14,15],
+        }
+    }
+    fn linha_menu(&self, n: usize) -> Option<usize> {
+        let mut linha = 1;
+        for (k, titulo) in [1,8,12].into_iter().enumerate() {
+            if n == titulo { return Some(linha) }
+            linha += 1;
+            if self.settings.categorias[k] {
+                let ids = self.itens_secao(k);
+                if let Some(i) = ids.iter().position(|&id| id == n) { return Some(linha+i) }
+                linha += ids.len();
             }
         }
-        Some(linha)
+        (n == 16 && !self.config_inicio()).then_some(linha)
     }
-    fn altura_menu(&self)->f64 {48.+36.*self.linha_menu(16).unwrap() as f64}
+    fn altura_base(&self) -> f32 { if self.config_inicio() {156.} else {192.} }
+    fn altura_menu(&self) -> f64 {
+        let linhas: usize = (0..3).filter(|&k| self.settings.categorias[k])
+            .map(|k| self.itens_secao(k).len()).sum();
+        self.altura_base() as f64 + 36. * linhas as f64
+    }
+    fn fim_opcoes(&self, r: BoxF) -> f32 {
+        r.bottom - if self.config_inicio() { 6. } else { 42. }
+    }
+    // As coordenadas internas são as da barra do editor. Na tela inicial,
+    // apenas a origem horizontal se desloca para acompanhar o cabeçalho.
+    fn deslocamento_config(&self) -> f32 {
+        if self.config_inicio() { self.painel_inicio().left - 80. } else { 0. }
+    }
+    fn local_config(&self, p: Point) -> Point {
+        (p - Point::new(self.deslocamento_config() as f64, 0.)) / self.menu_factor()
+    }
     fn opcao_em(&self,p:Point)->Option<usize> {
         let r=self.settings_rect();
         if !inside(p,r) || p.y<r.top as f64+6. {return None}
-        if p.y >= (r.bottom-42.) as f64 {return (p.y < (r.bottom-6.) as f64).then_some(6)}
+        if p.y >= self.fim_opcoes(r) as f64 {return (!self.config_inicio() && p.y < (r.bottom-6.) as f64).then_some(6)}
         let linha=((p.y-r.top as f64-6.+self.menu_scroll as f64)/36.) as usize;
         Self::OPCOES.iter().position(|&n|self.linha_menu(n)==Some(linha))
     }
     // Revela as linhas sem deformar os controles.
     fn alturas_secoes(&self)->[f32;3] {
-        std::array::from_fn(|k| [216.,108.,108.][k]*self.posicao_opcao(12+k,self.settings.categorias[k] as u8 as f32))
+        std::array::from_fn(|k| 36.*self.itens_secao(k).len() as f32*self.posicao_opcao(12+k,self.settings.categorias[k] as u8 as f32))
     }
     fn settings_rect(&self) -> BoxF {
         self.painel_altura(self.altura_menu() as f32)
     }
     fn painel_altura(&self,altura:f32)->BoxF {
+        if self.config_inicio() {
+            return rect(80., 86., 316., altura.min((self.view().y as f32 - 94.).max(48.)));
+        }
         let height = (self.view().y / self.menu_factor()) as f32;
         // Mantém o rodapé na altura do botão e rola apenas o conteúdo.
         // Conserva a âncora de abertura durante cliques consecutivos no zoom.
@@ -798,7 +832,7 @@ impl App {
         rect(80., bottom-h, 316., h)
     }
     pub(crate) fn roda_configuracoes(&mut self,p:Point,delta:f32)->bool {
-        if !self.menu || self.picker.is_some() || !inside(p/self.menu_factor(),self.settings_rect()) {return false}
+        if !(self.menu || self.config_inicio()) || self.picker.is_some() || !inside(self.local_config(p),self.settings_rect()) {return false}
         self.rolar_menu(delta);
         true
     }
@@ -806,6 +840,108 @@ impl App {
         let r=self.settings_rect();
         let max=(self.altura_menu() as f32-(r.bottom-r.top)).max(0.);
         self.menu_scroll=(self.menu_scroll-delta*0.6).clamp(0.,max);
+    }
+    // Biblioteca e quadro compartilham a persistência e os atalhos dos controles.
+    fn clique_config(&mut self, p: Point) -> bool {
+        let inicio = self.config_inicio();
+        let p = self.local_config(p);
+        let r = self.settings_rect();
+        if inside(p, r) {
+            if p.y < self.fim_opcoes(r) as f64 {
+            if inside(p,Self::botao_feedback(r,self.menu_scroll)) {
+                self.pedir_feedback();
+                return true;
+            }
+            for (k,n) in [1,8,12].into_iter().enumerate(){
+                let y=r.top+6.+36.*self.linha_menu(n).unwrap() as f32-self.menu_scroll;
+                if inside(p,rect(r.left,y,316.,36.)){
+                    let anterior=self.settings.categorias[k] as u8 as f32;
+                    self.settings.categorias[k]^=true;
+                    self.animar_opcao(12+k,anterior);
+                    self.rolar_menu(0.);
+                    write_settings(&self.library.folder,&self.settings);
+                    return true;
+                }
+            }
+            for k in 0..=self.settings.grid as usize {
+                if inicio || !self.settings.categorias[0] {break}
+                let b=self.amostra_quadro(k);
+                if inside(p,b) {
+                    let s=self.menu_factor() as f32;
+                    self.open_picker(rect((r.right-32.)*s,b.top*s,32.*s,32.*s),self.cor_quadro(k),picker::Target::Quadro(k));
+                    return true;
+                }
+            }
+            }
+            if let Some(i)=self.opcao_em(p) {
+                if (i==7 || i==9) && p.x < 272. || i==9 && !self.settings.fade || i==4 && !self.settings.discord { return true; }
+                match i as usize {
+                    0 => {
+                        if !(254.0..380.0).contains(&p.x) {return true}
+                        let modo=((p.x-254.)/42.) as usize;
+                        if modo!=self.modo_grade() {self.animar_opcao(0,self.modo_grade() as f32);}
+                        self.settings.grid=modo!=0;
+                        self.settings.linhas=modo==2;
+                    }
+                    11 => {self.animar_opcao(11,self.settings.claro as u8 as f32); self.settings.claro ^= true},
+                    1 => {self.animar_opcao(1,self.settings.grain as u8 as f32); self.settings.grain ^= true},
+                    2 if inicio => {
+                        self.settings.fechar_direita ^= true;
+                        self.library.configurando = false;
+                    }
+                    2 => {self.animar_opcao(2,self.settings.physics as u8 as f32); self.settings.physics ^= true},
+                    3 if (290.0..332.0).contains(&p.x) => {
+                        // O botão + publica novamente sem mudar a privacidade do título.
+                        if !self.settings.discord { self.animar_opcao(3,0.); }
+                        self.settings.discord=true;
+                        self.reenviar_atividade();
+                    }
+                    3 => {self.animar_opcao(3,self.settings.discord as u8 as f32); self.settings.discord ^= true},
+                    4 => {self.animar_opcao(4,self.settings.discord_title as u8 as f32); self.settings.discord_title ^= true},
+                    8 => {self.animar_opcao(8,self.settings.fade as u8 as f32); self.settings.fade ^= true},
+                    9 => {
+                        let a=self.settings.intensity.min(100);
+                        self.settings.intensity=if p.x<302. {a.saturating_sub(5)} else if p.x<350. {75} else {(a+5).min(100)};
+                    }
+                    10 => {self.animar_opcao(10,self.settings.tips as u8 as f32); self.settings.tips ^= true;self.tip.motion(false)},
+                    12 if self.settings.tips => {self.animar_opcao(15,self.settings.dicas_animadas as u8 as f32);self.settings.dicas_animadas^=true},
+                    7 => {
+                        let current = (self.ui_scale * 100.).round() as u32;
+                        let next = if p.x < 302. {
+                            (current - 10).max(80)
+                        } else if p.x < 350. {
+                            100
+                        } else {
+                            (current + 10).min(self.ui_limit())
+                        };
+                        if next != current {
+                            self.settings.ui_percent = next;
+                            self.apply_ui_zoom();
+                            if !inicio { self.menu_scale.get_or_insert(current as f64 / 100.); }
+                            self.rolar_menu(0.);
+                            write_settings(&self.library.folder, &self.settings);
+                        }
+                        return true;
+                    }
+                    6 => {
+                        self.show_png();
+                        return true;
+                    }
+                    5 => {
+                        if let Err(e)=self.pedir_associacao(){ self.error(e); }
+                        return true;
+                    }
+                    _ => return true,
+                }
+            }
+        } else {
+            self.menu = false;
+            self.library.configurando = false;
+            return true;
+        }
+        if !inicio { self.sync_ropes(); }
+        write_settings(&self.library.folder, &self.settings);
+        return true;
     }
     // Encaminha o clique aos controles e informa se foi consumido.
     fn controls(&mut self, p: Point) -> bool {
@@ -860,99 +996,7 @@ impl App {
                 return true;
             }
         }
-        if self.menu {
-            let p = p / self.menu_factor();
-            let r = self.settings_rect();
-            if inside(p, r) {
-                if p.y < (r.bottom-42.) as f64 {
-                if inside(p,Self::botao_feedback(r,self.menu_scroll)) {
-                    self.pedir_feedback();
-                    return true;
-                }
-                for (k,n) in [1,8,12].into_iter().enumerate(){
-                    let y=r.top+6.+36.*self.linha_menu(n).unwrap() as f32-self.menu_scroll;
-                    if inside(p,rect(r.left,y,316.,36.)){
-                        let anterior=self.settings.categorias[k] as u8 as f32;
-                        self.settings.categorias[k]^=true;
-                        self.animar_opcao(12+k,anterior);
-                        self.rolar_menu(0.);
-                        write_settings(&self.library.folder,&self.settings);
-                        return true;
-                    }
-                }
-                for k in 0..=self.settings.grid as usize {
-                    if !self.settings.categorias[0] {break}
-                    let b=self.amostra_quadro(k);
-                    if inside(p,b) {
-                        let s=self.menu_factor() as f32;
-                        self.open_picker(rect((r.right-32.)*s,b.top*s,32.*s,32.*s),self.cor_quadro(k),picker::Target::Quadro(k));
-                        return true;
-                    }
-                }
-                }
-                if let Some(i)=self.opcao_em(p) {
-                    if (i==7 || i==9) && p.x < 272. || i==9 && !self.settings.fade || i==4 && !self.settings.discord { return true; }
-                    match i as usize {
-                        0 => {
-                            if !(254.0..380.0).contains(&p.x) {return true}
-                            let modo=((p.x-254.)/42.) as usize;
-                            if modo!=self.modo_grade() {self.animar_opcao(0,self.modo_grade() as f32);}
-                            self.settings.grid=modo!=0;
-                            self.settings.linhas=modo==2;
-                        }
-                        11 => {self.animar_opcao(11,self.settings.claro as u8 as f32); self.settings.claro ^= true},
-                        1 => {self.animar_opcao(1,self.settings.grain as u8 as f32); self.settings.grain ^= true},
-                        2 => {self.animar_opcao(2,self.settings.physics as u8 as f32); self.settings.physics ^= true},
-                        3 if (290.0..332.0).contains(&p.x) => {
-                            // O botão + publica novamente sem mudar a privacidade do título.
-                            if !self.settings.discord { self.animar_opcao(3,0.); }
-                            self.settings.discord=true;
-                            self.reenviar_atividade();
-                        }
-                        3 => {self.animar_opcao(3,self.settings.discord as u8 as f32); self.settings.discord ^= true},
-                        4 => {self.animar_opcao(4,self.settings.discord_title as u8 as f32); self.settings.discord_title ^= true},
-                        8 => {self.animar_opcao(8,self.settings.fade as u8 as f32); self.settings.fade ^= true},
-                        9 => {
-                            let a=self.settings.intensity.min(100);
-                            self.settings.intensity=if p.x<302. {a.saturating_sub(5)} else if p.x<350. {75} else {(a+5).min(100)};
-                        }
-                        10 => {self.animar_opcao(10,self.settings.tips as u8 as f32); self.settings.tips ^= true;self.tip.motion(false)},
-                        12 if self.settings.tips => {self.animar_opcao(15,self.settings.dicas_animadas as u8 as f32);self.settings.dicas_animadas^=true},
-                        7 => {
-                            let current = (self.ui_scale * 100.).round() as u32;
-                            let next = if p.x < 302. {
-                                (current - 10).max(80)
-                            } else if p.x < 350. {
-                                100
-                            } else {
-                                (current + 10).min(self.ui_limit())
-                            };
-                            if next != current {
-                                self.settings.ui_percent = next;
-                                self.apply_ui_zoom();
-                                self.menu_scale.get_or_insert(current as f64 / 100.);
-                                write_settings(&self.library.folder, &self.settings);
-                            }
-                            return true;
-                        }
-                        6 => {
-                            self.show_png();
-                            return true;
-                        }
-                        5 => {
-                            if let Err(e)=self.pedir_associacao(){ self.error(e); }
-                            return true;
-                        }
-                        _ => return true,
-                    }
-                }
-            } else {
-                self.menu = false;
-            }
-            self.sync_ropes();
-            write_settings(&self.library.folder, &self.settings);
-            return true;
-        }
+        if self.menu { return self.clique_config(p); }
         if inside(p, rect(v.x as f32 - 224., v.y as f32 - 62., 205., 44.)) {
             let d = v.x - p.x;
             if d > 174. {
@@ -1829,8 +1873,9 @@ impl App {
                 self.selected = base.clone();
                 if (p - *start).length() > 3. {
                     for i in &self.editor.board.images {
-                        let a = logical_camera.screen(i.position, view);
-                        let frame = Frame::new(a, i.size * (self.camera.zoom / self.ui_scale), i.angle());
+                        let f = i.moldura_selecao();
+                        let frame = Frame { center: logical_camera.screen(f.center, view),
+                            half: f.half * logical_camera.zoom, ..f };
                         if !i.locked
                             && frame.intersects(
                                 Point::new(r.left as _, r.top as _),
@@ -1980,7 +2025,7 @@ impl App {
             }
             Some(Gesture::Connect(id)) => self.concluir_corda(id,p),
             Some(Gesture::Relink { id, from_end }) => {
-                if let Some(target) = self.pin_at(p) {
+                if let Some(target) = self.destino_com_pino(p) {
                     let before = self.board().clone();
                     if self.editor.board.relink(id, from_end, target) {
                         self.commit(before, Assets::new());

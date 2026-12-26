@@ -86,6 +86,7 @@ impl Ui {
         }
         chave!(item(&a, "Tema claro"), claro, |u: &Rc<Ui>| u
             .atualizar_tema());
+        if caminho.is_some() {
         let fundo = item(&a, "Fundo");
         if let Some(caminho) = caminho.clone() {
             let fraco = Rc::downgrade(self);
@@ -133,6 +134,7 @@ impl Ui {
             });
             modos.append(&x);
         }
+        }
         chave!(item(&a, "Granulação"), grain, |u: &Rc<Ui>| u.tema());
         let fraco = Rc::downgrade(self);
         let barra = item(&a, "Zoom da interface");
@@ -143,6 +145,7 @@ impl Ui {
             }
         }));
         barra.append(&legenda("%"));
+        if caminho.is_some() {
         let t = chave!(item(&a, "Transparência ao passar"), fade, |_: &Rc<Ui>| {});
         let it = item(&a, "Intensidade");
         vincular(&t, &it);
@@ -153,9 +156,12 @@ impl Ui {
             }
         }));
         it.append(&legenda("%"));
+        }
         let c = self.categoria(&lista, 1, "Comportamento");
+        if caminho.is_some() {
         chave!(item(&c, "Física do barbante"), fisica, |u: &Rc<Ui>| u
             .animar());
+        }
         let dicas = chave!(item(&c, "Dicas dos controles"), dicas, |u: &Rc<Ui>| u
             .atualizar_tema());
         let extra = item(&c, "Dicas animadas");

@@ -219,6 +219,24 @@ impl Image {
     pub fn angle(&self) -> f64 {
         if self.rotatable() { self.rotation } else { 0. }
     }
+    // A caixa do modelo continua guardando as pontas. Para selecionar, usamos
+    // também os extremos de cada eixo da parábola e a meia espessura do traço.
+    pub fn moldura_selecao(&self) -> Frame {
+        let Some(f) = self.shape else { return self.frame() };
+        let Some(d) = f.bend else { return self.frame() };
+        let (a, b) = f.ends(self.position, self.size);
+        let intervalo = |de: f64, ate: f64, desvio: f64| {
+            let t = if desvio == 0. { 0. } else {
+                (0.5 + (ate - de) / (8. * desvio)).clamp(0., 1.)
+            };
+            let extremo = de + (ate - de) * t + 4. * desvio * t * (1. - t);
+            let raio = f.width as f64 * 0.5;
+            (de.min(ate).min(extremo) - raio, de.max(ate).max(extremo) + raio)
+        };
+        let (x, fim_x) = intervalo(a.x, b.x, d.x);
+        let (y, fim_y) = intervalo(a.y, b.y, d.y);
+        Frame::new(Point::new(x, y), Point::new(fim_x - x, fim_y - y), 0.)
+    }
     // Mantém o centro do elemento como pivô.
     pub fn frame(&self) -> Frame {
         Frame::new(self.position, self.size, self.angle())
@@ -401,6 +419,15 @@ impl Board {
             }
         }
         true
+    }
+    // A ferramenta de corda usa a ponta projetada no elemento, inclusive após
+    // rotação. Sem pinos ativos, mantém o destino que criará o primeiro pino.
+    pub fn pino_proximo(&self, i: &Image, cursor: Point) -> Id {
+        if i.pinos_extras.is_empty() { return i.id }
+        i.pinos()
+            .map(|(id, p)| (id, (self.ancora_pino(i, id, p) - cursor).length()))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or(i.id, |(id, _)| id)
     }
     // Resolve a posição do pino pelo identificador.
     pub fn pin_position(&self, id: Id) -> Option<Point> {
