@@ -1,117 +1,195 @@
 //! A ajuda e as dicas usam o mesmo catálogo offline. Só o GIF visível mantém um temporizador.
 use super::*;
-use std::time::{SystemTime,Instant};
+use catalogo::{EXEMPLOS, GRUPOS};
 use gtk::gdk_pixbuf::PixbufAnimation;
-use catalogo::{EXEMPLOS,GRUPOS};
+use std::time::{Instant, SystemTime};
 
-fn animar(destino:&gtk::Picture,indice:usize)->Result<()>{
-    let bytes=EXEMPLOS[indice].dados().context("A demonstração está indisponível.")?;
-    let dados=glib::Bytes::from_owned(bytes);
-    let fluxo=gio::MemoryInputStream::from_bytes(&dados);
-    let animacao=PixbufAnimation::from_stream(&fluxo,None::<&gio::Cancellable>)?;
-    let inicio=SystemTime::now();
-    let iter=animacao.iter(Some(inicio));
-    let marca=Instant::now();
+fn animar(destino: &gtk::Picture, indice: usize) -> Result<()> {
+    let bytes = EXEMPLOS[indice]
+        .dados()
+        .context("A demonstração está indisponível.")?;
+    let dados = glib::Bytes::from_owned(bytes);
+    let fluxo = gio::MemoryInputStream::from_bytes(&dados);
+    let animacao = PixbufAnimation::from_stream(&fluxo, None::<&gio::Cancellable>)?;
+    let inicio = SystemTime::now();
+    let iter = animacao.iter(Some(inicio));
+    let marca = Instant::now();
     // O iterador só existe enquanto a página está visível.
     destino.set_paintable(Some(&gdk::Texture::for_pixbuf(&iter.pixbuf())));
-    let fraco=destino.downgrade();
-    glib::timeout_add_local(Duration::from_millis(40),move||{
-        let Some(w)=fraco.upgrade()else{return glib::ControlFlow::Break};
-        if !w.is_mapped()&&marca.elapsed()>Duration::from_millis(350){return glib::ControlFlow::Break}
-        if iter.advance(inicio+marca.elapsed()){
+    let fraco = destino.downgrade();
+    glib::timeout_add_local(Duration::from_millis(40), move || {
+        let Some(w) = fraco.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        if !w.is_mapped() && marca.elapsed() > Duration::from_millis(350) {
+            return glib::ControlFlow::Break;
+        }
+        if iter.advance(inicio + marca.elapsed()) {
             w.set_paintable(Some(&gdk::Texture::for_pixbuf(&iter.pixbuf())));
         }
         glib::ControlFlow::Continue
     });
     Ok(())
 }
-fn exemplo(i:usize,curto:bool)->gtk::Box{
-    let item=&EXEMPLOS[i];let boxe=coluna(10);
-    let titulo=linha(5);let t=legenda(item.titulo);t.add_css_class("titulo");
-    titulo.append(&t);titulo.append(&esticar());
-    if !item.tecla.is_empty(){let k=legenda(item.tecla);k.add_css_class("legenda");titulo.append(&k)}
-    let figura=gtk::Picture::builder().can_shrink(true).content_fit(gtk::ContentFit::Contain)
-        .width_request(if curto{288}else{400}).height_request(if curto{162}else{236}).build();
-    let dica=legenda(item.dica);dica.set_max_width_chars(if curto{34}else{56});
-    if animar(&figura,i).is_ok(){boxe.append(&figura)}
-    boxe.append(&titulo);boxe.append(&dica);
+fn exemplo(i: usize, curto: bool) -> gtk::Box {
+    let item = &EXEMPLOS[i];
+    let boxe = coluna(10);
+    let titulo = linha(5);
+    let t = legenda(item.titulo);
+    t.add_css_class("titulo");
+    titulo.append(&t);
+    titulo.append(&esticar());
+    if !item.tecla.is_empty() {
+        let k = legenda(item.tecla);
+        k.add_css_class("legenda");
+        titulo.append(&k)
+    }
+    let figura = gtk::Picture::builder()
+        .can_shrink(true)
+        .content_fit(gtk::ContentFit::Contain)
+        .width_request(if curto { 288 } else { 400 })
+        .height_request(if curto { 162 } else { 236 })
+        .build();
+    let dica = legenda(item.dica);
+    dica.set_max_width_chars(if curto { 34 } else { 56 });
+    if animar(&figura, i).is_ok() {
+        boxe.append(&figura)
+    }
+    boxe.append(&titulo);
+    boxe.append(&dica);
     boxe
 }
-impl Ui{
-    pub fn ajuda(self:&Rc<Self>){
-        let (w,b)=dialogo(&self.win,"Ajuda do Nexo",800);
+impl Ui {
+    pub fn ajuda(self: &Rc<Self>) {
+        let (w, b) = dialogo(&self.win, "Ajuda do Nexo", 800);
         w.set_default_height(548);
-        let topo=linha(10);
-        let tit=legenda("Guia de ferramentas");tit.add_css_class("titulo");
-        topo.append(&tit);topo.append(&esticar());
-        let grupos=gtk::DropDown::from_strings(&GRUPOS.iter().map(|t|t.0).collect::<Vec<_>>());
-        topo.append(&grupos);b.append(&topo);separar(&b);
-        let corpo=linha(16);corpo.set_vexpand(true);
-        let lista=gtk::ListBox::new();let direita=coluna(10);
-        let rolagem=rolar(&lista);rolagem.set_min_content_width(224);rolagem.set_hexpand(false);
-        corpo.append(&rolagem);separar(&corpo);corpo.append(&rolar(&direita));b.append(&corpo);
-        let atual=Rc::new(Cell::new(0usize));
-        let parte=atual.clone();
-        lista.connect_row_selected(move |_,item|{
-            if let Some(row)=item{
+        let topo = linha(10);
+        let tit = legenda("Guia de ferramentas");
+        tit.add_css_class("titulo");
+        topo.append(&self.desenho(35, 23, false));
+        topo.append(&tit);
+        topo.append(&esticar());
+        let grupos = gtk::DropDown::from_strings(&GRUPOS.iter().map(|t| t.0).collect::<Vec<_>>());
+        topo.append(&grupos);
+        b.append(&topo);
+        separar(&b);
+        let corpo = linha(16);
+        corpo.set_vexpand(true);
+        let lista = gtk::ListBox::new();
+        let direita = coluna(10);
+        let rolagem = rolar(&lista);
+        rolagem.set_min_content_width(224);
+        rolagem.set_hexpand(false);
+        corpo.append(&rolagem);
+        separar(&corpo);
+        corpo.append(&rolar(&direita));
+        b.append(&corpo);
+        let atual = Rc::new(Cell::new(0usize));
+        let parte = atual.clone();
+        lista.connect_row_selected(move |_, item| {
+            if let Some(row) = item {
                 limpar(&direita);
-                let painel=exemplo(GRUPOS[parte.get()].1+row.index()as usize,false);
-                espaco(&painel,8);direita.append(&painel);
+                let painel = exemplo(GRUPOS[parte.get()].1 + row.index() as usize, false);
+                espaco(&painel, 8);
+                direita.append(&painel);
             }
         });
-        let preencher=move |grupo:usize|{
-            while let Some(w)=lista.first_child(){lista.remove(&w);}
+        let preencher = move |grupo: usize| {
+            while let Some(w) = lista.first_child() {
+                lista.remove(&w);
+            }
             atual.set(grupo);
-            let (_,a,n)=GRUPOS[grupo];
-            for x in &EXEMPLOS[a..a+n]{
-                let t=legenda(x.titulo);t.set_max_width_chars(22);espaco(&t,8);lista.append(&t)
+            let (_, a, n) = GRUPOS[grupo];
+            for x in &EXEMPLOS[a..a + n] {
+                let t = legenda(x.titulo);
+                t.set_max_width_chars(22);
+                espaco(&t, 8);
+                lista.append(&t)
             }
             lista.select_row(lista.row_at_index(0).as_ref());
             rolagem.vadjustment().set_value(0.);
         };
         preencher(0);
-        grupos.connect_selected_notify(move|x|preencher(x.selected()as usize));
-        let rodape=linha(8);let versao=legenda(concat!("Nexo ",env!("CARGO_PKG_VERSION"),"  ·  Linux"));
-        versao.add_css_class("legenda");rodape.append(&versao);rodape.append(&esticar());rodape.append(&fechar(&w,"Fechar"));b.append(&rodape);
+        grupos.connect_selected_notify(move |x| preencher(x.selected() as usize));
+        let rodape = linha(8);
+        let versao = legenda(concat!("Nexo ", env!("CARGO_PKG_VERSION"), "  ·  Linux"));
+        versao.set_wrap(false);
+        versao.add_css_class("legenda");
+        rodape.append(&versao);
+        rodape.append(&esticar());
+        rodape.append(&fechar(&w, "Fechar"));
+        b.append(&rodape);
         w.present()
     }
-    pub fn dica(self:&Rc<Self>,b:&gtk::Button,i:usize){
-        let cfg=self.pref.borrow();
-        if !cfg.dicas{return}
-        let ex=&EXEMPLOS[i];
-        if !cfg.animadas{b.set_tooltip_text(Some(&format!("{}   {}",ex.titulo,ex.tecla)));return}
-        let eventos=gtk::EventControllerMotion::new();
-        let versao=Rc::new(Cell::new(0usize));
-        let cancelar=versao.clone();
-        let fraco=Rc::downgrade(self);let bt=b.downgrade();
-        let pop:Rc<RefCell<Option<gtk::Popover>>>=Default::default();
-        let ativo=pop.clone();
-        eventos.connect_enter(move|_,_,_|{
-            let Some(u)=fraco.upgrade()else{return};
-            let curto=u.ultimo.get().is_some_and(|t|t.elapsed().as_millis()<600);
-            let turno=versao.get()+1;versao.set(turno);
-            let b=bt.clone();let vez=versao.clone();let pop=ativo.clone();
-            glib::timeout_add_local_once(Duration::from_millis(if curto{20}else{500}),move||{
-                if turno!=vez.get()||pop.borrow().is_some(){return}
-                if let Some(b)=b.upgrade().filter(|w|w.is_mapped()){
-                    let p=gtk::Popover::builder().position(gtk::PositionType::Right).has_arrow(false)
-                        .autohide(false).can_target(false).focusable(false).build();
-                    p.set_parent(&b);p.set_offset(10,0);let exemplo=exemplo(i,true);espaco(&exemplo,6);p.set_child(Some(&exemplo));
-                    pop.replace(Some(p.clone()));p.popup();
-                }
-            });
+    pub fn dica(self: &Rc<Self>, b: &gtk::Button, i: usize) {
+        let cfg = self.pref.borrow();
+        if !cfg.dicas {
+            return;
+        }
+        let ex = &EXEMPLOS[i];
+        if !cfg.animadas {
+            b.set_tooltip_text(Some(&format!("{}   {}", ex.titulo, ex.tecla)));
+            return;
+        }
+        let eventos = gtk::EventControllerMotion::new();
+        let versao = Rc::new(Cell::new(0usize));
+        let cancelar = versao.clone();
+        let fraco = Rc::downgrade(self);
+        let bt = b.downgrade();
+        let pop: Rc<RefCell<Option<gtk::Popover>>> = Default::default();
+        let ativo = pop.clone();
+        eventos.connect_enter(move |_, _, _| {
+            let Some(u) = fraco.upgrade() else { return };
+            let curto = u
+                .ultimo
+                .get()
+                .is_some_and(|t| t.elapsed().as_millis() < 600);
+            let turno = versao.get() + 1;
+            versao.set(turno);
+            let b = bt.clone();
+            let vez = versao.clone();
+            let pop = ativo.clone();
+            glib::timeout_add_local_once(
+                Duration::from_millis(if curto { 20 } else { 500 }),
+                move || {
+                    if turno != vez.get() || pop.borrow().is_some() {
+                        return;
+                    }
+                    if let Some(b) = b.upgrade().filter(|w| w.is_mapped()) {
+                        let p = gtk::Popover::builder()
+                            .position(gtk::PositionType::Right)
+                            .has_arrow(false)
+                            .autohide(false)
+                            .can_target(false)
+                            .focusable(false)
+                            .build();
+                        p.set_parent(&b);
+                        p.set_offset(10, 0);
+                        let exemplo = exemplo(i, true);
+                        espaco(&exemplo, 6);
+                        p.set_child(Some(&exemplo));
+                        pop.replace(Some(p.clone()));
+                        p.popup();
+                    }
+                },
+            );
         });
-        let fraco=Rc::downgrade(self);
-        let ocultar=Rc::new(move||{
-            cancelar.set(cancelar.get()+1);
-            if let Some(p)=pop.take(){
-                p.popdown();p.unparent();
-                if let Some(u)=fraco.upgrade(){u.ultimo.set(Some(Instant::now()))}
+        let fraco = Rc::downgrade(self);
+        let ocultar = Rc::new(move || {
+            cancelar.set(cancelar.get() + 1);
+            if let Some(p) = pop.take() {
+                p.popdown();
+                p.unparent();
+                if let Some(u) = fraco.upgrade() {
+                    u.ultimo.set(Some(Instant::now()))
+                }
             }
         });
-        let sair=ocultar.clone();eventos.connect_leave(move|_|sair());
-        let sair=ocultar.clone();b.connect_clicked(move|_|sair());
-        b.connect_unrealize(move|_|ocultar());
+        let sair = ocultar.clone();
+        eventos.connect_leave(move |_| sair());
+        let sair = ocultar.clone();
+        b.connect_clicked(move |_| sair());
+        b.connect_unrealize(move |_| ocultar());
         b.add_controller(eventos);
     }
 }

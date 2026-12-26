@@ -68,9 +68,27 @@ arrastar(){
   for i in 1 2 3 4 5 6; do xdotool mousemove --sync "$(($1+($3-$1)*i/6))" "$(($2+($4-$2)*i/6))"; sleep 0.03; done
   xdotool mouseup 1; sleep 0.18
 }
+# Mede somente o processo do aplicativo. O Flatpak pode ter um PID intermediário.
+registrar_consumo(){
+  local p t nome
+  for p in /proc/[0-9]*/comm; do
+    nome=$(cat "$p" 2>/dev/null || true)
+    if [[ $nome == nexo ]]; then
+      t=${p%/comm}
+      if [[ -r $t/status ]]; then
+        printf '%s ' "$1"
+        awk '/^VmHWM:|^VmRSS:/ {printf "%s %s kB ",$1,$2}' "$t/status"
+        awk '{ print "CPU_tiques=" $14+$15 }' "$t/stat"
+      fi
+    fi
+  done
+}
 abrir(){
+  local inicio
+  inicio=$(date +%s%3N)
   "${app[@]}" >> "$log" 2>&1 & pid=$!
   esperar '^Nexo$'
+  echo "Abertura $modo até janela ativa, em ms sem a pausa de estabilização: $(($(date +%s%3N)-inicio-450))"
 }
 fechar(){ tecla alt+F4; for i in $(seq 1 50); do if ! kill -0 "$pid" 2>/dev/null;then wait "$pid";return;fi;sleep .15;done;echo 'Janela não fechou';return 1; }
 passo=biblioteca
@@ -87,6 +105,43 @@ tecla Escape; esperar '^Nexo$'
 passo=criacao
 tecla ctrl+n; esperar '^Novo quadro'
 tecla Return; esperar '^Quadro .*Nexo$'
+# Só há um quadro em branco, sem cursores nem janelas de outras aplicações.
+# Compara pixels da área da demonstração. As animações do botão ficam fora do recorte.
+foto_dica(){ import -window root -crop 450x718+86+74 "$1"; }
+diferenca(){
+  local n rc=0
+  n=$(compare -metric AE "$1" "$2" null: 2>&1) || rc=$?
+  if [[ $rc -gt 1 || ! $n =~ ^[0-9]+$ ]]; then echo "Erro ao comparar: $n" >&2; return 1; fi
+  echo "$n"
+}
+passo=dicas
+xdotool mousemove 670 391
+sleep .6
+fotos=$(mktemp -d)
+foto_dica "$fotos/vazio.png"
+registrar_consumo vazio
+sleep 2
+registrar_consumo repouso
+for k in {0..11}; do
+  y=$((214+(k*354+5)/10))
+  xdotool mousemove 43 "$y"
+  sleep .8
+  foto_dica "$fotos/a.png"
+  sleep .6
+  foto_dica "$fotos/b.png"
+  visivel=$(diferenca "$fotos/vazio.png" "$fotos/a.png")
+  animando=$(diferenca "$fotos/a.png" "$fotos/b.png")
+  echo "Toolbar $k, pixels exibidos $visivel, pixels em movimento $animando"
+  if (( visivel < 10000 || animando < 15 )); then capturar "dica-$k";exit 1; fi
+  if [[ $k = 3 ]]; then capturar dica; fi
+done
+xdotool mousemove 670 391
+sleep .5
+foto_dica "$fotos/fim.png"
+oculto=$(diferenca "$fotos/vazio.png" "$fotos/fim.png")
+registrar_consumo sair_das_dicas
+echo "Ao sair da barra, pixels diferentes $oculto"
+test "$oculto" -lt 50
 passo=nota
 tecla n; clique 250 228; esperar '^Editar texto'
 xdotool type --delay 45 'Nota do Nexo'; tecla Return
@@ -125,11 +180,44 @@ test "$(sqlite3 "$db" "SELECT instr(cast(json as text),'Olá, ação')>0 FROM do
 passo=reabrir
 fechar; abrir; sleep .6; clique 188 183; esperar '^Quadro .*Nexo$'
 capturar reaberto
+registrar_consumo reaberto
+xdotool mousemove 688 402
+for i in {1..12};do xdotool click --repeat 3 --delay 20 4;xdotool click --repeat 3 --delay 20 5;done
+tecla ctrl+1; sleep .4
+registrar_consumo depois_zoom
 tecla ctrl+3; tecla ctrl+1; tecla ctrl+a; tecla Page_Up; tecla ctrl+z; tecla ctrl+s; sleep 0.5
 fechar; test "$(consulta)" = "$antes"
+# Somente nas preferências do usuário sintético do runner descartável.
+passo=claro
+preferencias="$dados/.preferencias.json"
+test -s "$preferencias"
+python3 - "$preferencias" <<'PY'
+import json,sys
+p=sys.argv[1]
+with open(p,encoding="utf8") as f:
+    dados=json.load(f)
+dados.update(claro=True,animadas=False)
+with open(p,'w',encoding='utf8') as f:
+    json.dump(dados,f)
+PY
+abrir; sleep .6; capturar claro
+clique 188 183; esperar '^Quadro .*Nexo$'
+xdotool mousemove 43 214
+sleep 1;foto_dica "$fotos/desativado.png"
+sleep .6;foto_dica "$fotos/desativado-fim.png"
+test "$(diferenca "$fotos/desativado.png" "$fotos/desativado-fim.png")" -lt 100
+xdotool mousemove 670 391;tecla F1;esperar '^Ajuda do Nexo'
+sleep .5; capturar claro-ajuda
+tecla Escape; esperar '^Quadro .*Nexo$'
+fechar; test "$(consulta)" = "$antes"
+echo 'Tema claro reaberto, dicas automáticas desativadas e guia manual acessível.'
 test ! -e "$HOME/quadros"
 test ! -e "$HOME/.config/nexo"
 if [[ $modo == flatpak ]]; then test ! -e "$HOME/.local/share/nexo"; fi
-if grep -Ei 'panic|CRITICAL|ERROR|fatal|not found' "$log"; then exit 1;fi
+# O servidor X virtual sem GPU usa Cairo. O aviso exato do Mesa fica no log;
+# qualquer outra mensagem de erro, inclusive de renderização, reprova a distribuição.
+aviso_xvfb="MESA-EGL: warning: DRI3 error: Could not get DRI3 device"
+if grep -Fqx "$aviso_xvfb" "$log";then echo "$aviso_xvfb (Xvfb com Cairo)";fi
+if grep -Fvx "$aviso_xvfb" "$log" | grep -Ei 'panic|CRITICAL|ERROR|fatal|not found|Theme parser|CSS parser'; then exit 1;fi
 cp "$db" "$dest/amostra-$modo.nexo"
 echo "Nexo $v, $modo, janela, GIFs, edição, colagem, quadro misto e reabertura OK."
