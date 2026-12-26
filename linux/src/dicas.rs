@@ -1,6 +1,6 @@
 //! A ajuda e as dicas usam o mesmo catálogo offline. Só o GIF visível mantém um temporizador.
 use super::*;
-use catalogo::{EXEMPLOS, GRUPOS};
+use catalogo::{EXEMPLOS, GRUPOS, PASSO_DEMO_MS};
 use gtk::gdk_pixbuf::PixbufAnimation;
 use std::time::{Instant, SystemTime};
 
@@ -17,14 +17,14 @@ fn animar(destino: &gtk::Picture, indice: usize) -> Result<()> {
     // O iterador só existe enquanto a página está visível.
     destino.set_paintable(Some(&gdk::Texture::for_pixbuf(&iter.pixbuf())));
     let fraco = destino.downgrade();
-    glib::timeout_add_local(Duration::from_millis(40), move || {
+    glib::timeout_add_local(Duration::from_millis(PASSO_DEMO_MS), move || {
         let Some(w) = fraco.upgrade() else {
             return glib::ControlFlow::Break;
         };
         if !w.is_mapped() && marca.elapsed() > Duration::from_millis(350) {
             return glib::ControlFlow::Break;
         }
-        if iter.advance(inicio + marca.elapsed()) {
+        if iter.advance(inicio + marca.elapsed().mul_f64(40. / PASSO_DEMO_MS as f64)) {
             w.set_paintable(Some(&gdk::Texture::for_pixbuf(&iter.pixbuf())));
         }
         glib::ControlFlow::Continue
@@ -53,15 +53,11 @@ fn exemplo(i: usize, escala_dica: Option<f64>) -> gtk::Box {
     titulo.append(&esticar());
     if !item.tecla.is_empty() {
         let k = legenda(item.tecla);
-        if curto {
-            k.add_css_class("tecla-dica");
-            k.set_wrap(false);
-            k.set_xalign(0.5);
-            k.set_valign(gtk::Align::Center);
-            k.set_height_request(px(24.));
-        } else {
-            k.add_css_class("legenda");
-        }
+        k.add_css_class("tecla-dica");
+        k.set_wrap(false);
+        k.set_xalign(0.5);
+        k.set_valign(gtk::Align::Center);
+        k.set_height_request(px(22.));
         titulo.append(&k)
     }
     let figura = gtk::Picture::builder()
@@ -82,8 +78,11 @@ fn exemplo(i: usize, escala_dica: Option<f64>) -> gtk::Box {
     } else {
         dica.set_max_width_chars(56);
     }
-    if animar(&figura, i).is_ok() {
+    if item.animado() && animar(&figura, i).is_ok() {
         boxe.append(&figura)
+    } else {
+        boxe.set_vexpand(true);
+        boxe.set_valign(gtk::Align::Center);
     }
     boxe.append(&titulo);
     boxe.append(&dica);
@@ -96,7 +95,7 @@ impl Ui {
         let topo = linha(10);
         let tit = legenda("Guia de ferramentas");
         tit.add_css_class("titulo");
-        topo.append(&self.desenho(35, 23, false));
+        topo.append(&self.desenho(34, 23, false));
         topo.append(&tit);
         topo.append(&esticar());
         let grupos = gtk::DropDown::from_strings(&GRUPOS.iter().map(|t| t.0).collect::<Vec<_>>());
@@ -158,8 +157,20 @@ impl Ui {
         }
         let escala = cfg.zoom_ui;
         let ex = &EXEMPLOS[i];
-        if !cfg.animadas {
-            b.set_tooltip_text(Some(&format!("{}   {}", ex.titulo, ex.tecla)));
+        if !cfg.animadas || !ex.animado() {
+            let dica = linha(8);
+            dica.append(&legenda(ex.titulo));
+            if !ex.tecla.is_empty() {
+                let k = legenda(ex.tecla);
+                k.add_css_class("tecla-dica");
+                k.set_xalign(0.5);
+                dica.append(&k);
+            }
+            b.set_has_tooltip(true);
+            b.connect_query_tooltip(move |_, _, _, _, t| {
+                t.set_custom(Some(&dica));
+                true
+            });
             return;
         }
         let eventos = gtk::EventControllerMotion::new();

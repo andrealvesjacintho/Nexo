@@ -86,6 +86,7 @@ impl Ui {
         }
         chave!(item(&a, "Tema claro"), claro, |u: &Rc<Ui>| u
             .atualizar_tema());
+        if caminho.is_some() {
         let fundo = item(&a, "Fundo");
         if let Some(caminho) = caminho.clone() {
             let fraco = Rc::downgrade(self);
@@ -133,6 +134,7 @@ impl Ui {
             });
             modos.append(&x);
         }
+        }
         chave!(item(&a, "Granulação"), grain, |u: &Rc<Ui>| u.tema());
         let fraco = Rc::downgrade(self);
         let barra = item(&a, "Zoom da interface");
@@ -143,6 +145,7 @@ impl Ui {
             }
         }));
         barra.append(&legenda("%"));
+        if caminho.is_some() {
         let t = chave!(item(&a, "Transparência ao passar"), fade, |_: &Rc<Ui>| {});
         let it = item(&a, "Intensidade");
         vincular(&t, &it);
@@ -153,16 +156,19 @@ impl Ui {
             }
         }));
         it.append(&legenda("%"));
+        }
         let c = self.categoria(&lista, 1, "Comportamento");
+        if caminho.is_some() {
         chave!(item(&c, "Física do barbante"), fisica, |u: &Rc<Ui>| u
             .animar());
+        }
         let dicas = chave!(item(&c, "Dicas dos controles"), dicas, |u: &Rc<Ui>| u
             .atualizar_tema());
         let extra = item(&c, "Dicas animadas");
         vincular(&dicas, &extra);
         chave!(extra, animadas, |u: &Rc<Ui>| u.atualizar_tema());
         if caminho.is_none() {
-            chave!(item(&c, "Fechar pela direita"), direita, |u: &Rc<Ui>| u
+            chave!(item(&c, "Inverter botão de fechar o Nexo"), direita, |u: &Rc<Ui>| u
                 .inicio());
         }
         let i = self.categoria(&lista, 2, "Integrações e arquivos");
@@ -197,7 +203,7 @@ impl Ui {
         let d = w.downgrade();
         item(&i,"Enviar feedback").append(&self.icone(33,"Relatar um problema",agir!(self,|u|{
             if let Some(d)=d.upgrade(){
-                confirmar(&d,"Enviar feedback","A issue do GitHub pode ser pública. Revise o texto e evite informações pessoais. O Nexo não envia dados automaticamente.","Abrir GitHub",agir!(&u,|u|u.site("https://github.com/andrealvesjacintho/Nexo/issues/new")));
+                confirmar_dialogo(&d,"Enviar feedback","A issue do GitHub pode ser pública. Revise o texto e evite informações pessoais. O Nexo não envia dados automaticamente.","Abrir GitHub",Some(&u),agir!(&u,|u|u.site("https://github.com/andrealvesjacintho/Nexo/issues/new")));
             }
         })));
         let rodape = linha(8);
@@ -243,13 +249,13 @@ impl Ui {
                 #[cfg(unix)]
                 match gio::DesktopAppInfo::new(&format!("{ID_APP}.desktop")) {
                     Some(app) => match app.set_as_default_for_type(TIPO) {
-                        Ok(()) => u.avisar(17, "Associação atualizada."),
+                        Ok(()) => u.avisar(36, "Associação atualizada."),
                         Err(e) => u.erro(e.into()),
                     },
                     None => u.avisar(16, "A entrada do aplicativo não está instalada."),
                 }
                 #[cfg(not(unix))]
-                u.avisar(16, "Use as configurações do sistema.");
+                u.avisar(36, "Use as configurações do sistema.");
             }),
         );
     }

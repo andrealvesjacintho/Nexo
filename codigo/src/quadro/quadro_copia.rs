@@ -10,6 +10,7 @@ use std::{
     sync::Arc,
 };
 
+const V15_MAGIC: &[u8] = b"NEXO\0SEL\x0b";
 const V13_MAGIC: &[u8] = b"NEXO\0SEL\x0a";
 const V12_MAGIC: &[u8] = b"NEXO\0SEL\x09";
 const V10_MAGIC: &[u8] = b"NEXO\0SEL\x08";
@@ -47,6 +48,7 @@ fn read_chunk<'a>(bytes: &mut &'a [u8]) -> Result<&'a [u8]> {
 impl Fragment {
     // Recorta a seleção e as cordas internas para transferência.
     pub fn capture(board: &Board, ids: &BTreeSet<Id>, media: &Assets) -> Result<Self> {
+        let pontas = board.pontas(ids);
         let mut snapshot = Board {
             next_id: board.next_id,
             images: board
@@ -55,11 +57,11 @@ impl Fragment {
                 .filter(|i| ids.contains(&i.id))
                 .cloned()
                 .collect(),
-            dormant: board.dormant.iter().filter(|c| ids.contains(&c.from) && ids.contains(&c.to)).cloned().collect(),
+            dormant: board.dormant.iter().filter(|c| pontas.contains(&c.from) && pontas.contains(&c.to)).cloned().collect(),
             cords: board
                 .cords
                 .iter()
-                .filter(|c| ids.contains(&c.from) && ids.contains(&c.to))
+                .filter(|c| pontas.contains(&c.from) && pontas.contains(&c.to))
                 .cloned()
                 .collect(),
             ..Board::default()
@@ -97,7 +99,9 @@ impl Fragment {
     // Os comprimentos distinguem dados binários do preenchimento HGLOBAL.
     // Serializa elementos e mídias com comprimentos explícitos.
     pub fn encode(&self) -> Result<Vec<u8>> {
-        let mut bytes = if self.board.images.iter().any(|i|i.polaroid() || i.legenda_oculta.is_some()){V13_MAGIC} else if !self.board.dormant.is_empty() || self.board.images.iter().any(|i|i.inactive_pin.is_some()) {
+        let mut bytes = if self.board.images.iter().any(|i| !i.pinos_extras.is_empty()) {
+            V15_MAGIC
+        } else if self.board.images.iter().any(|i|i.polaroid() || i.legenda_oculta.is_some()){V13_MAGIC} else if !self.board.dormant.is_empty() || self.board.images.iter().any(|i|i.inactive_pin.is_some()) {
             V12_MAGIC
         } else if self.board.images.iter().any(|i|
             i.shape.is_some_and(|f| f.linked() || f.bend.is_some()) ||
@@ -151,7 +155,8 @@ impl Fragment {
     // Reconstrói os dados a partir dos bytes recebidos.
     pub fn decode(raw: &[u8]) -> Result<Self> {
         let mut src = raw
-            .strip_prefix(MAGIC).or_else(||raw.strip_prefix(V13_MAGIC))
+            .strip_prefix(MAGIC).or_else(||raw.strip_prefix(V15_MAGIC))
+            .or_else(||raw.strip_prefix(V13_MAGIC))
             .or_else(|| raw.strip_prefix(V12_MAGIC))
             .or_else(|| raw.strip_prefix(V10_MAGIC))
             .or_else(|| raw.strip_prefix(V9_MAGIC))
@@ -183,7 +188,7 @@ impl Fragment {
         let old: BTreeSet<_> = b
             .images
             .iter()
-            .map(|i| i.id)
+            .flat_map(|i| i.ids_pinos())
             .chain(b.images.iter().map(|i| i.group))
             .chain(b.images.iter().flat_map(|i| i.inner.iter().map(|g| g.0)))
             .chain(b.cords.iter().chain(&b.dormant).map(|c| c.id))
@@ -209,6 +214,11 @@ impl Fragment {
             let id = alloc()?;
             objects.insert(image.id, id);
             image.id = id;
+            for (pino, _) in &mut image.pinos_extras {
+                let novo = alloc()?;
+                objects.insert(*pino, novo);
+                *pino = novo;
+            }
             // O grupo nunca conserva uma referência ao quadro de origem.
             if image.group != 0 {
                 if let std::collections::hash_map::Entry::Vacant(e) = groups.entry(image.group) {

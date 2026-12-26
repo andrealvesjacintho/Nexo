@@ -75,16 +75,23 @@ pub fn alvo(b: &Board, q: Point, z: f64) -> Option<Id> {
         .map(|i| i.id)
 }
 fn no(b: &Board, id: Id) -> Option<Point> {
-    b.knot(b.image(id)?)
+    b.no_pino(id)
 }
 fn pin_at(b: &Board, q: Point, z: f64) -> Option<Id> {
-    b.images.iter().rev().find_map(|i| {
-        let a = b.anchor(i)?;
-        let pin = i.pin.as_ref()?;
+    b.ancoras().rev().find_map(|(id, _, pin, a)| {
         let centro = a + (Pin::HEAD - Pin::TIP) * (pin.size / Pin::WIDTH);
         ((a - q).length().min((centro - q).length()) <= (pin.size * 0.25).max(7. / z))
-            .then_some(i.id)
+            .then_some(id)
     })
+}
+// A prévia e o clique apontam para a mesma extremidade.
+fn alvo_corda(b: &Board, q: Point, z: f64) -> Option<Id> {
+    // Mesmo com os alvos de clique sobrepostos, a ponta mais perto ganha.
+    if let Some(i) = pin_at(b, q, z).and_then(|id| b.dono_pino(id)) {
+        return Some(b.pino_proximo(i, q));
+    }
+    let i = b.image(alvo(b, q, z)?)?;
+    i.shape.is_none().then(|| b.pino_proximo(i, q))
 }
 fn cabo(b: &Board, q: Point, z: f64) -> Option<Id> {
     b.cords
@@ -190,15 +197,16 @@ fn transformar(b: &mut Board, ids: &BTreeSet<Id>, origem: Point, fator: f64, gra
                     r.style.size = (r.style.size as f64 * fator).round().clamp(1., 2048.) as u16;
                 }
             }
-            if let Some(ref mut pin) = i.pin {
+            for (_, pin) in i.pinos_mut() {
                 pin.size = (pin.size * fator).clamp(4., 256.)
             }
         }
     }
+    let pontas = b.pontas(ids);
     for l in b
         .cords
         .iter_mut()
-        .filter(|c| ids.contains(&c.from) && ids.contains(&c.to))
+        .filter(|c| pontas.contains(&c.from) && pontas.contains(&c.to))
     {
         l.bend = eixo.turn(l.bend) * fator;
         l.width = (l.width * fator).clamp(1., 80.);
@@ -403,17 +411,25 @@ impl Sessao {
         let pin = pin_at(self.b(), q, z);
         let item = alvo(self.b(), q, z);
         if self.ferramenta == 3 {
-            if let Some(id) = pin.or(item) {
+            if let Some(id) = alvo_corda(self.b(), q, z) {
                 self.ligar(id, pref.barbante)?
             } else {
-                self.origens.clear()
+                // Com a corda, arrastar no fundo seleciona as origens da próxima ligação.
+                self.pausa = None;
+                self.ids.clear();
+                if shift {
+                    self.ids.extend(self.origens.iter().copied());
+                }
+                self.origens.clear();
+                self.iniciar(Tipo::Caixa, shift);
             }
             return Ok(Nenhum);
         }
         if self.ferramenta == 2 || self.ferramenta == 0 {
             if let Some(id) = pin.filter(|_| self.recorte.is_none() && self.corda.is_none()) {
-                self.selecionar(id, shift);
-                if self.ids.contains(&id) {
+                let Some(dono) = self.b().dono_pino(id).map(|i| i.id) else { return Ok(Nenhum) };
+                self.selecionar(dono, shift);
+                if self.ids.contains(&dono) {
                     self.pino_ativo = Some(id);
                     if self.livre() {
                         self.iniciar(Tipo::Pino(id), shift)
@@ -434,13 +450,19 @@ impl Sessao {
                         return Ok(Nenhum);
                     }
                     if self.b().pin_position(id).is_none() {
-                        self.m().toggle_pin(id)
+                        self.m().toggle_pin(id);
+                        id
+                    } else {
+                        let offset = self.b().image(id).unwrap().pin_uv(q);
+                        let pin = Pin { offset, ..Pin::default() };
+                        let Some(novo) = self.m().adicionar_pino(id, pin) else { return Ok(Nenhum) };
+                        novo
                     }
-                    id
                 } else {
                     self.m().add_pin(q)
                 };
-                self.selecionar(id, false);
+                let dono = self.b().dono_pino(id).unwrap().id;
+                self.selecionar(dono, false);
                 self.pino_ativo = Some(id);
                 self.terminar(antes)?;
             }
@@ -564,7 +586,8 @@ impl Sessao {
             Tipo::Mover => {}
             Tipo::Pino(id) => {
                 if (delta.length() > 2. || g.desenho.len() > 1)
-                    && let Some(i) = self.m().image_mut(id)
+                    && let Some(dono) = self.b().dono_pino(id).map(|i| i.id)
+                    && let Some(i) = self.m().image_mut(dono)
                 {
                     if g.desenho.len() == 1 {
                         g.desenho.push(q)
@@ -576,7 +599,7 @@ impl Sessao {
                         if shift {
                             uv = p((uv.x * 2.).round(), (uv.y * 2.).round()) / 2.
                         }
-                        if let Some(pin) = &mut i.pin {
+                        if let Some((_,pin)) = i.pinos_mut().find(|(n,_)| *n == id) {
                             pin.auto = false;
                             pin.offset = uv
                         }
@@ -687,7 +710,7 @@ impl Sessao {
                 if pixels > 3. {
                     let mut grupos = BTreeSet::new();
                     for i in &self.editor.board.images {
-                        if i.frame().intersects(a, b) {
+                        if i.moldura_selecao().intersects(a, b) {
                             self.ids.insert(i.id);
                             if i.group != 0 {
                                 grupos.insert(i.group);
@@ -702,6 +725,12 @@ impl Sessao {
                             .filter(|i| grupos.contains(&i.group))
                             .map(|i| i.id),
                     )
+                }
+                if self.ferramenta == 3 {
+                    self.origens = self.escolhidas()
+                        .filter(|i| i.shape.is_none() && !i.locked)
+                        .map(|i| i.id).collect();
+                    self.ids.clear();
                 }
                 return Ok(Nenhum);
             }
@@ -766,8 +795,8 @@ impl Sessao {
                     .iter()
                     .enumerate()
                     .map(|(k, pt)| {
-                        let v = if j == 2 && k > 0 && k + 1 < g.desenho.len() {
-                            (g.desenho[k - 1] + *pt * 2. + g.desenho[k + 1]) / 4.
+                        let v = if j == 2 {
+                            Drawing::ponto_caneta(&g.desenho, k)
                         } else {
                             *pt
                         };
@@ -789,7 +818,7 @@ impl Sessao {
             }
             Tipo::PontaCorda(id, origem) => {
                 if pixels >= 4.
-                    && let Some(ate) = pin_at(self.b(), q, z)
+                    && let Some(ate) = alvo_corda(self.b(), q, z)
                 {
                     self.m().relink(id, origem, ate);
                 }
@@ -922,6 +951,7 @@ impl Sessao {
         }
         if let Some(i) = self.unica() {
             if let Some(f) = i.shape {
+                if f.bend.is_some() { contorno(i.moldura_selecao()); }
                 let (u, v) = f.ends(i.position, i.size);
                 bola(u);
                 bola(v);
@@ -935,7 +965,7 @@ impl Sessao {
                 bola(bola_raio(i, z))
             }
             if self.altar
-                && let Some(pin) = &i.pin
+                && let Some(pin) = i.pino(self.pino_ativo.unwrap_or(i.id))
                 && !i.loose()
             {
                 for n in 0..9 {
@@ -965,12 +995,15 @@ impl Sessao {
             }
         }
         let q = self.mundo(self.cursor);
+        let destino = if self.origens.is_empty() { None } else {
+            alvo_corda(self.b(), q, z).and_then(|n| no(self.b(), n))
+        };
         for &id in &self.origens {
-            if let Some(i) = self.b().image(id) {
+            if let Some(i) = self.b().dono_pino(id) {
                 contorno(i.frame());
                 poligono(
                     c,
-                    &[no(self.b(), id).unwrap_or(i.frame().center), q],
+                    &[no(self.b(), id).unwrap_or(i.frame().center), destino.unwrap_or(q)],
                     0xfa4a48,
                     0.88,
                     2. * a,
@@ -999,7 +1032,17 @@ impl Sessao {
                 Tipo::Desenhar => {
                     let j = self.ferramenta - 6;
                     let ink = pref.canetas[j];
-                    poligono(c, &g.desenho, ink.rgb, ink.alpha as f64, pref.espessuras[j]);
+                    // O marca-texto conserva o percurso original.
+                    let filtrado: Vec<_>;
+                    let pontos = if j == 2 {
+                        filtrado = (0..g.desenho.len())
+                            .map(|k| Drawing::ponto_caneta(&g.desenho, k))
+                            .collect();
+                        &filtrado
+                    } else {
+                        &g.desenho
+                    };
+                    poligono(c, pontos, ink.rgb, ink.alpha as f64, pref.espessuras[j]);
                 }
                 _ => {}
             }

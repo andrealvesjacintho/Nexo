@@ -182,7 +182,7 @@ pub fn trilha(i: &Image, d: &Drawing) -> Vec<Point> {
     d.points.iter().map(|t| f.edge_point(t.position)).collect()
 }
 pub fn fio(b: &Board, l: &Cord) -> Option<Vec<Point>> {
-    let (a, z) = (b.knot(b.image(l.from)?)?, b.knot(b.image(l.to)?)?);
+    let (a, z) = (b.no_pino(l.from)?, b.no_pino(l.to)?);
     Some(if l.rope {
         rope::rest(a, z, 48)
     } else {
@@ -219,14 +219,16 @@ pub fn limites(b: &Board, ids: Option<&BTreeSet<Id>>) -> Option<(Point, Point)> 
             incluir(x, 0.);
             incluir(y, 0.);
         }
-        if let (Some(q), Some(pin)) = (b.anchor(i), &i.pin) {
+        for (id,pin) in i.pinos() {
+            let q = b.ancora_pino(i,id,pin);
             let pos = q - Pin::TIP * (pin.size / Pin::WIDTH);
             incluir(pos, 0.);
             incluir(pos + p(pin.size, pin.size * Pin::HEIGHT / Pin::WIDTH), 0.);
         }
     }
+    let pontas = ids.map(|s| b.pontas(s));
     for l in &b.cords {
-        if ids.is_some_and(|s| !s.contains(&l.from) || !s.contains(&l.to)) {
+        if pontas.as_ref().is_some_and(|s| !s.contains(&l.from) || !s.contains(&l.to)) {
             continue;
         }
         if let Some(v) = fio(b, l) {
@@ -783,7 +785,8 @@ pub fn pintar(
         }
     }
     for i in &b.images {
-        if let (Some(pin), Some(ancora)) = (&i.pin, b.anchor(i)) {
+        for (id, pin) in i.pinos() {
+            let ancora = b.ancora_pino(i,id,pin);
             let s = pin.size;
             if ancora.x + s < a.x
                 || ancora.y + s < a.y

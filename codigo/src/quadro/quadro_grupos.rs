@@ -57,6 +57,9 @@ pub(super) fn escala_pino(i:&mut Image, old:&Image, escala:f64) {
     if let (Some(pin),Some(base))=(&mut i.pin,&old.pin) {
         pin.size=(base.size*escala).clamp(4.,256.);
     }
+    for ((_, pin), (_, base)) in i.pinos_extras.iter_mut().zip(&old.pinos_extras) {
+        pin.size = (base.size * escala).clamp(4., 256.);
+    }
     if i.loose() && let Some(pin)=&i.pin {
         let lado=Point::new(pin.size,pin.size);
         i.position=i.position+(i.size-lado)/2.;
@@ -108,8 +111,9 @@ fn apply(out: &mut Board, b: &Board, ids: &BTreeSet<Id>, pivot: Point, scale: f6
             }
         }
     }
+    let pontas = b.pontas(ids);
     for (c, old) in out.cords.iter_mut().zip(&b.cords) {
-        if ids.contains(&c.from) && ids.contains(&c.to) {
+        if pontas.contains(&c.from) && pontas.contains(&c.to) {
             c.bend = axis.turn(old.bend) * scale;
             if angle == 0. { c.width=(old.width*scale).clamp(1.,80.); }
         }

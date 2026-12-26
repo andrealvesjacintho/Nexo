@@ -151,16 +151,19 @@ impl App {
                 // Prévia não destrutiva dos canais que o usuário efetivamente alterou.
                 let (rgb,alpha)=q.pin_changes;
                 let mut saved=Vec::new();
+                let alvo = self.pino_individual();
                 for (index,i) in self.editor.board.images.iter_mut().enumerate() {
-                    if self.selected.contains(&i.id) && !i.locked && let Some(pin)=&mut i.pin {
-                        saved.push((index,pin.color,pin.opacity));
+                    if !self.selected.contains(&i.id) || i.locked { continue; }
+                    for (id, pin) in i.pinos_mut() {
+                        if alvo.is_some_and(|n| n != id) { continue; }
+                        saved.push((index,id,pin.color,pin.opacity));
                         if rgb {pin.color=c.rgb}
                         if alpha {pin.opacity=c.alpha}
                     }
                 }
                 self.draw();
-                for (index,rgb,alpha) in saved {
-                    if let Some(pin)=&mut self.editor.board.images[index].pin {
+                for (index,id,rgb,alpha) in saved {
+                    if let Some((_,pin)) = self.editor.board.images[index].pinos_mut().find(|(n, _)| *n == id) {
                         pin.color=rgb;
                         pin.opacity=alpha;
                     }

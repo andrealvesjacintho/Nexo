@@ -34,7 +34,13 @@ impl App {
     fn draw_hint_panel(&self, label: &str, anchor: BoxF, top: f32, grain: bool) {
         if !self.settings.tips {return}
         let view = self.view();
-        let width = self.theme.hint_width(label).unwrap_or(304.)
+        // Nas dicas curtas, a mesma tecla em relevo separa o comando do atalho.
+        let (texto, tecla) = label.rsplit_once(" · ")
+            .filter(|(_, k)| k.len() == 1 || k.starts_with("Ctrl+") || k.starts_with("Shift+")
+                || matches!(*k, "Delete" | "Esc" | "F11" | "Backspace"))
+            .unwrap_or((label, ""));
+        let k = if tecla.is_empty() { 0. } else { self.theme.hint_width(tecla).unwrap_or(40.) };
+        let width = (self.theme.hint_width(texto).unwrap_or(304.) + k)
             .min((view.x as f32 - 16.).max(1.));
         let left = if anchor.right == anchor.left {
             anchor.left
@@ -47,10 +53,131 @@ impl App {
         let scale = self.graphics.scale;
         let bounds = rect((x * scale).round() / scale, (y.max(8.) * scale).round() / scale, width, 32.);
         self.graphics.panel(bounds, grain);
-        self.theme.text(&self.graphics, label, bounds, 6, 0xffffff);
+        if k > 0. && k + 20. < width {
+            self.tecla_dica(rect(bounds.right - k - 6., bounds.top + 4., k, 24.), tecla);
+            self.theme.text(&self.graphics, texto, BoxF { right: bounds.right - k - 3., ..bounds }, 6, 0xffffff);
+        } else {
+            self.theme.text(&self.graphics, label, bounds, 6, 0xffffff);
+        }
     }
 
     // Desenha o quadro ou a biblioteca e apresenta a cena.
+    // A tela inicial e o quadro usam as mesmas cores, chaves e transições.
+    pub(super) fn desenhar_configuracoes(&self) {
+        let g = &self.graphics;
+        let grain = self.settings.grain;
+        let alturas=self.alturas_secoes();
+        let r=self.painel_altura(self.altura_base()+alturas.iter().sum::<f32>());
+        let k = self.menu_factor() as f32;
+        let mut old = Matrix3x2::default();
+        unsafe {
+            g.context.GetTransform(&mut old);
+            g.context.SetTransform(&Matrix3x2 { M11: k, M22: k, M31: self.deslocamento_config(), ..Default::default() });
+        }
+        g.panel(r, grain);
+        let hover=self.local_config(self.cursor);
+        // O botão de exportação fica fora do recorte rolável.
+        unsafe {g.context.PushAxisAlignedClip(&rect(r.left,r.top+6.,316.,self.fim_opcoes(r)-r.top-6.),windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED);}
+        let y=|linha:usize|r.top+24.+36.*linha as f32-self.menu_scroll;
+        let t=&self.theme;
+        t.text(g,"Configurações",rect(98.,y(0)-18.,240.,36.),1,0xffffff);
+        self.desenhar_feedback(Self::botao_feedback(r,self.menu_scroll),hover);
+        let s=&self.settings;
+        let alvo=self.opcao_em(hover);
+        let mut topo=y(1);
+        for (k,(_,nome)) in [(1,"Aparência"),(8,"Comportamento"),(12,"Integrações e arquivos")].into_iter().enumerate() {
+            let centro=topo;
+            topo+=36.+alturas[k];
+            // Gira no espaço do painel, preservando a escala congelada durante o zoom.
+            let mut painel=Matrix3x2::default();
+            unsafe {
+                g.context.GetTransform(&mut painel);
+                if self.settings.categorias[k] {
+                    g.context.SetTransform(&Matrix3x2{M11:-painel.M11,M22:-painel.M22,
+                        M31:painel.M31+720.*painel.M11,M32:2.*centro*painel.M22,..Default::default()});
+                }
+            }
+            g.chalk_scaled(360.,centro,31,0xbdbdbd,0.9,0.85);
+            unsafe {g.context.SetTransform(&painel);}
+            g.fill(rect(96.,centro-16.,284.,1.),rgb(g.ui(0x262626)));
+            t.text(g,nome,rect(98.,centro-15.,280.,34.),4,0xbdbdbd);
+            if alturas[k]<=0. {continue}
+            // Limita o desenho da seção até a próxima divisória.
+            unsafe {g.context.PushAxisAlignedClip(&rect(r.left,centro+18.,316.,alturas[k]),windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED);}
+            let linha=|i:usize|{
+                let id=Self::OPCOES[i];
+                self.itens_secao(k).iter().position(|&item| item==id).map(|j|centro+36.*(j+1) as f32)
+            };
+        for (i,nome,on) in [
+            (11,"Tema claro",s.claro),(1,"Granulação",s.grain),
+            (8,"Transparência ao passar",s.fade),(2,"Física do barbante",s.physics),
+            (10,"Dicas dos controles",s.tips),(12,"Dicas animadas",s.dicas_animadas),(3,"Discord Rich Presence",s.discord),
+            (4,"Mostrar nome no Discord",s.discord_title),(5,"Associar arquivos .nexo",self.associated)
+        ] {
+            let Some(cy)=linha(i) else {continue};
+            let (nome,on) = if i==2 && self.config_inicio() {
+                ("Inverter botão de fechar o Nexo",s.fechar_direita)
+            } else { (nome,on) };
+            let ativo=(i!=4 || s.discord) && (i!=12 || s.tips);
+            if i==3 { g.icon(311.,cy,7,0xffffff); }
+            if ativo && alvo==Some(i) {g.hover_round(rect(88.,cy-16.,300.,32.));}
+            let pos=self.posicao_opcao(if i==12{15}else{i},on as u8 as f32);
+            t.text(g,nome,rect(98.,cy-18.,218.,36.),0,if ativo{0xe5e5e5}else{0x787878});
+            g.round_raw(rect(342.,cy-9.,36.,18.),9.,if !ativo {0x353535} else if s.claro {0xc2c2c2-(pos*160.).round() as u32*0x010101} else {(53.+187.*pos).round() as u32*0x010101},0);
+            g.dot(351.+18.*pos,cy,6.,if !ativo {0x787878} else if s.claro {0xffffff} else if pos<0.35 {0xbdbdbd} else {0x161616});
+        }
+        for (i,nome,valor) in [(7,"Zoom da interface",(self.ui_scale*100.).round() as u32),(9,"Intensidade",s.intensity as u32)] {
+            let Some(cy)=linha(i) else {continue};
+            let ativo=i!=9 || s.fade;
+            let cor=if ativo {0xe5e5e5}else{0x787878};
+            t.text(g,nome,rect(98.,cy-18.,170.,36.),0,cor);
+            for (x,icone) in [(287.,8),(365.,7)] {
+                g.icon(x,cy,icone,if ativo {0xffffff}else{0x676767});
+            }
+            t.text(g,&format!("{valor}%"),rect(302.,cy-18.,48.,36.),6,cor);
+        }
+        if let Some(cy)=linha(0) {
+        t.text(g,"Fundo",rect(98.,cy-18.,74.,36.),0,0xe5e5e5);
+        for n in 0..2 {
+            let b=rect(174.+34.*n as f32,cy-16.,32.,32.);
+            let ativo=n==0 || s.grid;
+            let alpha=if ativo{1.}else{0.22};
+            let ponto=|raio:f32,c:u32|{
+                let mut tinta=rgb(c);
+                tinta.a=alpha;
+                g.dot_alpha(b.left+16.,cy,raio,tinta);
+            };
+            ponto(10.,if ativo && inside(hover,b){0x999999}else{0x777777});
+            ponto(9.,self.cor_quadro(n).rgb);
+        }
+        // Três amostras sobre uma única trilha, com seleção deslizante.
+        let pos=self.posicao_opcao(0,self.modo_grade() as f32);
+        g.round(rect(254.,cy-17.,126.,34.),17.,0x242424,0);
+        g.dot(271.+46.*pos,cy,15.,if s.claro {0xffffff}else{0x525252});
+        for n in 0..3 {
+            let x=271.+46.*n as f32;
+            let cor=rgb(g.ui(if n==self.modo_grade() || (alvo==Some(0) && ((hover.x-254.)/42.) as usize==n && (254.0..380.0).contains(&hover.x)) {0xffffff}else{0xbdbdbd}));
+            let p=|a:f32,b:f32| Point::new((x+a) as _,(cy+b) as _);
+            match n {
+                0=>for d in [-5.,5.] {g.line(p(-5.,d),p(5.,-d),cor,1.6);},
+                1=>for a in [-5.,0.,5.] {for b in [-5.,0.,5.] {g.fill(rect(x+a-1.,cy+b-1.,2.,2.),cor);}},
+                _=>for d in [-3.,3.] {g.line(p(d,-7.),p(d,7.),cor,1.3);g.line(p(-7.,d),p(7.,d),cor,1.3);}
+            }
+        }
+        }
+        unsafe {g.context.PopAxisAlignedClip();}
+        }
+        unsafe {g.context.PopAxisAlignedClip();}
+        if !self.config_inicio() {
+        let cy=r.bottom-24.;
+        g.fill(rect(96.,cy-18.,284.,1.),rgb(g.ui(0x262626)));
+        let cor=if self.board().images.is_empty(){0x676767}else{0xffffff};
+        if alvo==Some(6) {g.hover_round(rect(88.,cy-16.,300.,32.));}
+        t.text(g,"Exportar imagem",rect(98.,cy-18.,208.,36.),0,cor);
+        g.icon(360.,cy,16,cor);
+        }
+        unsafe { g.context.SetTransform(&old); }
+    }
     pub fn draw(&self) {
         let g = &self.graphics;
         let v = self.view();
@@ -129,10 +256,15 @@ impl App {
                     if image.polaroid(){self.draw_text_box(image,bounds);}
                 }
                 if self.selected.contains(&image.id)
-                    && self.selected_line().is_none()
+                    && (self.selected_line().is_none() || image.shape.is_some_and(|f| f.bend.is_some()))
                     && group_frame.is_none()
                 {
-                    g.outline(bounds, rgb(0xa8c7ed), 1.);
+                    // A moldura envolve a curva sem alterar o espaço das alças.
+                    let caixa = if image.shape.is_some_and(|f| f.bend.is_some()) {
+                        let curva = self.screen_frame(image);
+                        area(curva.center - curva.half, curva.center + curva.half)
+                    } else { bounds };
+                    g.outline(caixa, rgb(0xa8c7ed), 1.);
                 }
             });
         }
@@ -229,8 +361,8 @@ impl App {
         }
         let hovered = self.hover_pin();
         for image in &self.board().images {
-            if let Some(pin) = &image.pin {
-                let anchor = anchors[&image.id];
+            for (id, pin) in image.pinos() {
+                let anchor = anchors[&id];
                 let size = pin.size * (self.camera.zoom / self.ui_scale);
                 if !hit(anchor, -size, -size, v.x + size * 2.0, v.y + size * 2.0) {
                     continue;
@@ -239,7 +371,7 @@ impl App {
                 let origin = anchor - Pin::NECK * scale;
                 let tip = origin + Pin::TIP * scale;
                 let opacity = pin.opacity
-                    * if hovered == Some(image.id) {
+                    * if hovered == Some(id) {
                         1.-self.settings.intensity.min(100) as f32/100.
                     } else {
                         self.hover.borrow().pin_alpha(image.id, tip)
@@ -322,7 +454,7 @@ impl App {
                     );
                 }
                 if hover && self.tip.visible && self.settings.tips && self.exemplo.is_none() && !self.menu && !self.cord_menu && self.popup==0 && !self.modal() {
-                    let key = ["Selecionar · V", "Mover quadro · H", "Pino · P · botão direito para configurar", "Conectar pinos · C", "Texto · T", "Nota · N", "Linha · L", "Seta · A", "Caneta · B", "Marca-texto · Shift+B", "Borracha · E", "Configurações"][i];
+                    let key = ["Selecionar · V", "Mover quadro · H", "Pino · P", "Conectar pinos · C", "Texto · T", "Nota · N", "Linha · L", "Seta · A", "Caneta · B", "Marca-texto · Shift+B", "Borracha · E", "Configurações"][i];
                     // A dica de atalho acompanha o acabamento da barra lateral.
                     self.draw_hint_panel(key, rect(79., top, 0., 40.), top + 4., self.settings.grain);
                 }
@@ -344,114 +476,7 @@ impl App {
         }
         let y = self.sidebar();
         let grain = self.settings.grain;
-        if self.menu {
-            let alturas=self.alturas_secoes();
-            let r=self.painel_altura(192.+alturas.iter().sum::<f32>());
-            let k = self.menu_factor() as f32;
-            let mut old = Matrix3x2::default();
-            unsafe {
-                g.context.GetTransform(&mut old);
-                g.context.SetTransform(&Matrix3x2 { M11: k, M22: k, ..Default::default() });
-            }
-            g.panel(r, grain);
-            let hover=self.cursor/self.menu_factor();
-            // O botão de exportação fica fora do recorte rolável.
-            unsafe {g.context.PushAxisAlignedClip(&rect(r.left,r.top+6.,316.,r.bottom-r.top-48.),windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED);}
-            let y=|linha:usize|r.top+24.+36.*linha as f32-self.menu_scroll;
-            let t=&self.theme;
-            t.text(g,"Configurações",rect(98.,y(0)-18.,240.,36.),1,0xffffff);
-            self.desenhar_feedback(Self::botao_feedback(r,self.menu_scroll),hover);
-            let s=&self.settings;
-            let alvo=self.opcao_em(hover);
-            let mut topo=y(1);
-            for (k,(n,nome)) in [(1,"Aparência"),(8,"Comportamento"),(12,"Integrações e arquivos")].into_iter().enumerate() {
-                let centro=topo;
-                topo+=36.+alturas[k];
-                // Gira no espaço do painel, preservando a escala congelada durante o zoom.
-                let mut painel=Matrix3x2::default();
-                unsafe {
-                    g.context.GetTransform(&mut painel);
-                    if self.settings.categorias[k] {
-                        g.context.SetTransform(&Matrix3x2{M11:-painel.M11,M22:-painel.M22,
-                            M31:720.*painel.M11,M32:2.*centro*painel.M22,..Default::default()});
-                    }
-                }
-                g.chalk_scaled(360.,centro,31,0xbdbdbd,0.9,0.85);
-                unsafe {g.context.SetTransform(&painel);}
-                g.fill(rect(96.,centro-16.,284.,1.),rgb(g.ui(0x262626)));
-                t.text(g,nome,rect(98.,centro-15.,280.,34.),4,0xbdbdbd);
-                if alturas[k]<=0. {continue}
-                // Limita o desenho da seção até a próxima divisória.
-                unsafe {g.context.PushAxisAlignedClip(&rect(r.left,centro+18.,316.,alturas[k]),windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED);}
-                let linha=|i:usize|{
-                    let id=Self::OPCOES[i];
-                    (id>n && id<=[7,11,15][k]).then(||centro+36.*(id-n) as f32)
-                };
-            for (i,nome,on) in [
-                (11,"Tema claro",s.claro),(1,"Granulação",s.grain),
-                (8,"Transparência ao passar",s.fade),(2,"Física do barbante",s.physics),
-                (10,"Dicas dos controles",s.tips),(12,"Dicas animadas",s.dicas_animadas),(3,"Discord Rich Presence",s.discord),
-                (4,"Mostrar nome no Discord",s.discord_title),(5,"Associar arquivos .nexo",self.associated)
-            ] {
-                let Some(cy)=linha(i) else {continue};
-                let ativo=(i!=4 || s.discord) && (i!=12 || s.tips);
-                if i==3 { g.icon(311.,cy,7,0xffffff); }
-                if ativo && alvo==Some(i) {g.hover_round(rect(88.,cy-16.,300.,32.));}
-                let pos=self.posicao_opcao(if i==12{15}else{i},on as u8 as f32);
-                t.text(g,nome,rect(98.,cy-18.,218.,36.),0,if ativo{0xe5e5e5}else{0x787878});
-                g.round_raw(rect(342.,cy-9.,36.,18.),9.,if !ativo {0x353535} else if s.claro {0xc2c2c2-(pos*160.).round() as u32*0x010101} else {(53.+187.*pos).round() as u32*0x010101},0);
-                g.dot(351.+18.*pos,cy,6.,if !ativo {0x787878} else if s.claro {0xffffff} else if pos<0.35 {0xbdbdbd} else {0x161616});
-            }
-            for (i,nome,valor) in [(7,"Zoom da interface",(self.ui_scale*100.).round() as u32),(9,"Intensidade",s.intensity as u32)] {
-                let Some(cy)=linha(i) else {continue};
-                let ativo=i!=9 || s.fade;
-                let cor=if ativo {0xe5e5e5}else{0x787878};
-                t.text(g,nome,rect(98.,cy-18.,170.,36.),0,cor);
-                for (x,icone) in [(287.,8),(365.,7)] {
-                    g.icon(x,cy,icone,if ativo {0xffffff}else{0x676767});
-                }
-                t.text(g,&format!("{valor}%"),rect(302.,cy-18.,48.,36.),6,cor);
-            }
-            if let Some(cy)=linha(0) {
-            t.text(g,"Fundo",rect(98.,cy-18.,74.,36.),0,0xe5e5e5);
-            for n in 0..2 {
-                let b=rect(174.+34.*n as f32,cy-16.,32.,32.);
-                let ativo=n==0 || s.grid;
-                let alpha=if ativo{1.}else{0.22};
-                let ponto=|raio:f32,c:u32|{
-                    let mut tinta=rgb(c);
-                    tinta.a=alpha;
-                    g.dot_alpha(b.left+16.,cy,raio,tinta);
-                };
-                ponto(10.,if ativo && inside(hover,b){0x999999}else{0x777777});
-                ponto(9.,self.cor_quadro(n).rgb);
-            }
-            // Três amostras sobre uma única trilha, com seleção deslizante.
-            let pos=self.posicao_opcao(0,self.modo_grade() as f32);
-            g.round(rect(254.,cy-17.,126.,34.),17.,0x242424,0);
-            g.dot(271.+46.*pos,cy,15.,if s.claro {0xffffff}else{0x525252});
-            for n in 0..3 {
-                let x=271.+46.*n as f32;
-                let cor=rgb(g.ui(if n==self.modo_grade() || (alvo==Some(0) && ((hover.x-254.)/42.) as usize==n && (254.0..380.0).contains(&hover.x)) {0xffffff}else{0xbdbdbd}));
-                let p=|a:f32,b:f32| Point::new((x+a) as _,(cy+b) as _);
-                match n {
-                    0=>for d in [-5.,5.] {g.line(p(-5.,d),p(5.,-d),cor,1.6);},
-                    1=>for a in [-5.,0.,5.] {for b in [-5.,0.,5.] {g.fill(rect(x+a-1.,cy+b-1.,2.,2.),cor);}},
-                    _=>for d in [-3.,3.] {g.line(p(d,-7.),p(d,7.),cor,1.3);g.line(p(-7.,d),p(7.,d),cor,1.3);}
-                }
-            }
-            }
-            unsafe {g.context.PopAxisAlignedClip();}
-            }
-            unsafe {g.context.PopAxisAlignedClip();}
-            let cy=r.bottom-24.;
-            g.fill(rect(96.,cy-18.,284.,1.),rgb(g.ui(0x262626)));
-            let cor=if self.board().images.is_empty(){0x676767}else{0xffffff};
-            if alvo==Some(6) {g.hover_round(rect(88.,cy-16.,300.,32.));}
-            t.text(g,"Exportar imagem",rect(98.,cy-18.,208.,36.),0,cor);
-            g.icon(360.,cy,16,cor);
-            unsafe { g.context.SetTransform(&old); }
-        }
+        if self.menu { self.desenhar_configuracoes(); }
 
         if self.cord_menu {
             // Alterna o tipo de corda.

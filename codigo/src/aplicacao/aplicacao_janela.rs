@@ -679,12 +679,12 @@ unsafe extern "system" fn window_proc(
                     if app.busy() || (app.modal() && !app.cropping()) {
                         return;
                     }
-                    if app.home() {
-                        app.scroll(delta as f32);
+                    // A roda sobre as configurações não altera a câmera nem a biblioteca.
+                    if app.roda_configuracoes(logical(Point::new(client.x as f64,client.y as f64)),delta as f32) {
                         return;
                     }
-                    // A roda sobre as configurações não altera a câmera.
-                    if app.roda_configuracoes(logical(Point::new(client.x as f64,client.y as f64)),delta as f32) {
+                    if app.home() {
+                        app.scroll(delta as f32);
                         return;
                     }
                     if app.text_scroll(delta, logical(Point::new(client.x as f64, client.y as f64)))
@@ -1074,7 +1074,7 @@ unsafe extern "system" fn window_proc(
                     (false, 9) if !shift && lparam.0 & (1 << 30) == 0 => {
                         change(hwnd, |a| a.navigation(9))
                     }
-                    (false, k) if k == VK_DELETE.0 as u32 || k == VK_BACK.0 as u32 => change(hwnd, |app| app.delete()),
+                    (false, k) if k == VK_DELETE.0 as u32 || k == VK_BACK.0 as u32 => change(hwnd, |app| app.excluir_com_foco()),
                     (false, k) if k == VK_ESCAPE.0 as u32 => {
                         change(hwnd, |app| app.escape());
                         let _ = ReleaseCapture();

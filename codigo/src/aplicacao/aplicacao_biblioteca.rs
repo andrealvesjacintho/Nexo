@@ -111,8 +111,9 @@ impl Miniature {
                 let (a,b) = shape.ends(i.position, i.size);
                 for point in connections::curve(a,b,bend) { art.include(point); }
             }
-            if let (Some(p), Some(pin)) = (board.knot(i), &i.pin) {
-                anchors.insert(i.id, p);
+            for (id,pin) in i.pinos() {
+                let p = board.ancora_pino(i, id, pin) + pin.neck_offset();
+                anchors.insert(id, p);
                 art.include(p);
                 // Inclui a extensão real do pino na área da miniatura.
                 let escala = pin.size / Pin::WIDTH;
@@ -730,7 +731,7 @@ impl App {
                             "Nenhum quadro importado. Arquivos locais preservados.".into()
                         } else {
                             format!("Importação concluída · Importados: {feitos} · Ignorados: {pulados}")
-                        },17);
+                        },36);
                     }
                 }
                 Ok(Done::Opened(path, db, state, a, p)) => match self.upload_all(p) {
@@ -1303,13 +1304,13 @@ impl App {
             };
             t.text(g, title, rect(x + 24., y + 12., 390., 38.), 5, 0xffffff);
             if matches!(dialog,Dialog::Feedback) {
-                t.text(g,"As issues do Nexo são públicas. Evite incluir dados pessoais ou capturas com informações privadas. Você decide o que enviar no GitHub.",rect(x+24.,y+44.,382.,66.),7,0xe5e5e5);
+                t.text(g,"Seu relato no GitHub pode ficar público. Evite dados pessoais e capturas privadas. Você decide o que enviar.",rect(x+24.,y+44.,382.,66.),7,0xe5e5e5);
                 let cancelar=rect(x+180.,y+122.,105.,38.);
                 let abrir=rect(x+294.,y+122.,112.,38.);
                 g.round(cancelar,8.,if inside(self.cursor,cancelar){0x343434}else{0x222222},0);
-                t.text(g,"Cancelar",cancelar,6,0xffffff);
+                g.icon(x + 233., y + 141., 20, 0xffffff);
                 g.round(abrir,8.,if inside(self.cursor,abrir){0xd0d0d0}else{0xf5f5f5},0);
-                t.text(g,"Abrir GitHub",abrir,6,0x111111);
+                g.icon(x + 350., y + 141., 22, 0x111111);
                 return;
             }
             let del = matches!(dialog, Dialog::Delete(_));
@@ -1326,7 +1327,6 @@ impl App {
             if matches!(dialog,Dialog::Associar(_)) {
                 let registrado=String::from_utf16_lossy(&self.library.input);
                 t.text(g,&format!("Instalação atual · {registrado}"),rect(x+32.,y+52.,366.,50.),7,0xffffff);
-                t.text(g,"Confirmar para usar esta cópia do Nexo.",rect(x+24.,y+100.,382.,20.),4,0xcccccc);
             } else if self.naming() {self.draw_name()} else {t.text(
                 g,
                 &String::from_utf16_lossy(&self.library.input),
@@ -1582,8 +1582,10 @@ impl App {
         if !self.home() {return None}
         if inside(p,self.botao_inicio(0)) && !self.modal(){return Some((self.botao_inicio(0),"Configurações"))}
         if self.library.configurando {
-            let bug=Self::botao_feedback(self.painel_inicio(),0.);
-            return inside(p,bug).then_some((bug,"Enviar feedback"));
+            let dx=self.deslocamento_config();
+            return self.dica_config(p-Point::new(dx as f64,0.)).map(|(mut b,txt)| {
+                b.left+=dx; b.right+=dx; (b,txt)
+            });
         }
         if let Some(i)=self.library.menu {
             let r=self.menu_box(i);

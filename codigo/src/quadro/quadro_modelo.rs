@@ -45,6 +45,10 @@ pub struct Image {
     pub position: Point,
     pub size: Point,
     pub pin: Option<Pin>,
+    // O primeiro pino conserva o ID do elemento nos quadros antigos. Os demais
+    // têm IDs próprios para que uma corda nunca troque de ponta ao mover outro pino.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pinos_extras: Vec<(Id, Pin)>,
     #[serde(default, skip_serializing_if="Option::is_none")]
     pub inactive_pin: Option<Pin>,
     #[serde(default = "opaque")]
@@ -215,12 +219,51 @@ impl Image {
     pub fn angle(&self) -> f64 {
         if self.rotatable() { self.rotation } else { 0. }
     }
+    // A caixa do modelo continua guardando as pontas. Para selecionar, usamos
+    // também os extremos de cada eixo da parábola e a meia espessura do traço.
+    pub fn moldura_selecao(&self) -> Frame {
+        let Some(f) = self.shape else { return self.frame() };
+        let Some(d) = f.bend else { return self.frame() };
+        let (a, b) = f.ends(self.position, self.size);
+        let intervalo = |de: f64, ate: f64, desvio: f64| {
+            let t = if desvio == 0. { 0. } else {
+                (0.5 + (ate - de) / (8. * desvio)).clamp(0., 1.)
+            };
+            let extremo = de + (ate - de) * t + 4. * desvio * t * (1. - t);
+            let raio = f.width as f64 * 0.5;
+            (de.min(ate).min(extremo) - raio, de.max(ate).max(extremo) + raio)
+        };
+        let (x, fim_x) = intervalo(a.x, b.x, d.x);
+        let (y, fim_y) = intervalo(a.y, b.y, d.y);
+        Frame::new(Point::new(x, y), Point::new(fim_x - x, fim_y - y), 0.)
+    }
     // Mantém o centro do elemento como pivô.
     pub fn frame(&self) -> Frame {
         Frame::new(self.position, self.size, self.angle())
     }
 }
 impl Image {
+    // O interruptor do elemento suspende todos os seus pinos juntos.
+    pub fn pinos(&self) -> impl DoubleEndedIterator<Item = (Id, &Pin)> {
+        self.pin.iter().map(|p| (self.id, p)).chain(
+            self.pinos_extras.iter().filter(|_| self.pin.is_some()).map(|(id, p)| (*id, p))
+        )
+    }
+    pub fn pinos_mut(&mut self) -> impl Iterator<Item = (Id, &mut Pin)> {
+        let ativo = self.pin.is_some();
+        let id = self.id;
+        self.pin.iter_mut().map(move |p| (id, p)).chain(
+            self.pinos_extras.iter_mut().filter(move |_| ativo).map(|(id, p)| (*id, p))
+        )
+    }
+    pub fn pino(&self, id: Id) -> Option<&Pin> {
+        self.pinos().find(|(n, _)| *n == id).map(|(_, p)| p)
+    }
+    // Inclui os pinos suspensos para duplicação, exclusão e remapeamento das cordas.
+    pub fn ids_pinos(&self) -> impl Iterator<Item = Id> {
+        std::iter::once(self.id).chain(self.pinos_extras.iter().map(|p| p.0))
+    }
+
     // Distingue o pino avulso de imagem e texto.
     pub fn loose(&self) -> bool {
         self.asset == 0 && self.drawing.is_none() && self.text.is_none() && self.shape.is_none()
@@ -242,6 +285,7 @@ impl Board {
             bail!("Identificador inválido.");
         }
         let mut seen = std::collections::HashSet::new();
+        let mut pinos = std::collections::HashMap::new();
         for image in &self.images {
             if !image.group_angle.is_finite()
                 || image
@@ -281,6 +325,21 @@ impl Board {
             {
                 bail!("Elemento inválido no quadro.");
             }
+            let ativo = image.pin.is_some();
+            if ativo || image.inactive_pin.is_some() {
+                pinos.insert(image.id, ativo);
+            }
+            for (id, p) in &image.pinos_extras {
+                if image.loose() || image.shape.is_some() || (!ativo && image.inactive_pin.is_none())
+                    || !(1..self.next_id).contains(id) || !seen.insert(*id)
+                    || !p.size.is_finite() || p.size <= 0. || p.color > 0xffffff
+                    || !(0.0..=1.).contains(&p.opacity) || !(0.0..=1.).contains(&p.offset.x)
+                    || !(0.0..=1.).contains(&p.offset.y)
+                {
+                    bail!("Pino adicional inválido.");
+                }
+                pinos.insert(*id, ativo);
+            }
         }
         // Impede vínculos órfãos, autorreferência e cadeias de linhas.
         if self.images.iter().any(|i| i.shape.is_some_and(|s| s.linked())) {
@@ -298,8 +357,8 @@ impl Board {
                 || cord.width <= 0.0
                 || cord.id >= self.next_id
                 || !seen.insert(cord.id)
-                || [cord.from,cord.to].iter().any(|&id| !self.image(id).is_some_and(|i| i.pin.is_some() || (asleep && i.inactive_pin.is_some())))
-                || (asleep && self.pin_position(cord.from).is_some() && self.pin_position(cord.to).is_some())
+                || !pinos.contains_key(&cord.from) || !pinos.contains_key(&cord.to)
+                || (asleep == (pinos[&cord.from] && pinos[&cord.to]))
             {
                 bail!("Conexão inválida no quadro.");
             }
@@ -315,19 +374,88 @@ impl Board {
     pub fn image_mut(&mut self, id: Id) -> Option<&mut Image> {
         self.images.iter_mut().find(|i| i.id == id)
     }
+    pub fn dono_pino(&self, id: Id) -> Option<&Image> {
+        self.image(id).or_else(|| self.images.iter()
+            .find(|i| i.pinos_extras.iter().any(|p| p.0 == id)))
+    }
+    pub fn pontas(&self, ids: &std::collections::BTreeSet<Id>) -> std::collections::BTreeSet<Id> {
+        self.images.iter().filter(|i| ids.contains(&i.id)).flat_map(Image::ids_pinos).collect()
+    }
+    pub fn adicionar_pino(&mut self, dono: Id, pino: Pin) -> Option<Id> {
+        let i = self.image(dono)?;
+        if i.locked || i.loose() || i.shape.is_some() || i.pin.is_none() {
+            return None;
+        }
+        let id = self.allocate();
+        self.image_mut(dono)?.pinos_extras.push((id, pino));
+        Some(id)
+    }
+    // Excluir um pino selecionado preserva o elemento e os outros pinos.
+    // Se o principal sair, o primeiro adicional assume seu ID e leva suas ligações.
+    pub fn remover_pino(&mut self, id: Id) -> bool {
+        let Some(i) = self.dono_pino(id) else { return false };
+        if i.locked || i.loose() || i.pino(id).is_none() { return false }
+        let dono = i.id;
+        let i = self.image_mut(dono).unwrap();
+        let anterior = if id == dono {
+            if i.pinos_extras.is_empty() {
+                self.toggle_pin(dono);
+                return true;
+            }
+            let (antigo, p) = i.pinos_extras.remove(0);
+            i.pin = Some(p);
+            Some(antigo)
+        } else {
+            i.pinos_extras.retain(|p| p.0 != id);
+            None
+        };
+        for conjunto in [&mut self.cords, &mut self.dormant] {
+            conjunto.retain(|c| c.from != id && c.to != id);
+            if let Some(antigo) = anterior {
+                for c in conjunto {
+                    if c.from == antigo { c.from = dono; }
+                    if c.to == antigo { c.to = dono; }
+                }
+            }
+        }
+        true
+    }
+    // A ferramenta de corda usa a ponta projetada no elemento, inclusive após
+    // rotação. Sem pinos ativos, mantém o destino que criará o primeiro pino.
+    pub fn pino_proximo(&self, i: &Image, cursor: Point) -> Id {
+        if i.pinos_extras.is_empty() { return i.id }
+        i.pinos()
+            .map(|(id, p)| (id, (self.ancora_pino(i, id, p) - cursor).length()))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map_or(i.id, |(id, _)| id)
+    }
     // Resolve a posição do pino pelo identificador.
     pub fn pin_position(&self, id: Id) -> Option<Point> {
-        let image = self.image(id)?;
-        self.anchor(image)
+        let i = self.dono_pino(id)?;
+        Some(self.ancora_pino(i, id, i.pino(id)?))
     }
     /// A posição do quadro independe do tamanho do PNG.
     // Localiza o pescoço do pino onde a corda se prende.
     pub fn knot(&self, image: &Image) -> Option<Point> {
         Some(self.anchor(image)? + image.pin.as_ref()?.neck_offset())
     }
-    // Calcula a posição da ponta do pino no elemento.
+    pub fn no_pino(&self, id: Id) -> Option<Point> {
+        let i = self.dono_pino(id)?;
+        if i.id == id { return self.knot(i); }
+        let p = i.pino(id)?;
+        Some(self.ancora_pino(i, id, p) + p.neck_offset())
+    }
+    // Percorre todos os pontos em uma só passagem para a renderização.
+    pub fn ancoras(&self) -> impl DoubleEndedIterator<Item = (Id, &Image, &Pin, Point)> {
+        self.images.iter().flat_map(move |i| i.pinos().map(move |(id, p)| {
+            (id, i, p, self.ancora_pino(i, id, p))
+        }))
+    }
     pub fn anchor(&self, image: &Image) -> Option<Point> {
-        let pin = image.pin.as_ref()?;
+        Some(self.ancora_pino(image, image.id, image.pin.as_ref()?))
+    }
+    // Calcula a posição da ponta do pino no elemento.
+    pub fn ancora_pino(&self, image: &Image, id: Id, pin: &Pin) -> Point {
         let frame = image.frame();
         let mut uv = pin.offset;
         if pin.auto
@@ -335,21 +463,21 @@ impl Board {
                 .cords
                 .iter()
                 .find_map(|c| {
-                    if c.from == image.id {
+                    if c.from == id {
                         Some(c.to)
-                    } else if c.to == image.id {
+                    } else if c.to == id {
                         Some(c.from)
                     } else {
                         None
                     }
                 })
-                .and_then(|id| self.image(id))
+                .and_then(|id| self.dono_pino(id))
         {
             let d = frame.undo((other.position - image.position) + (other.size - image.size) / 2.);
             let t = Point::new(d.x / image.size.x, d.y / image.size.y);
             uv = Point::new(0.5, 0.5) + t * (0.5 / t.x.abs().max(t.y.abs()).max(1e-12));
         }
-        Some(frame.project(image.position + Point::new(uv.x * image.size.x, uv.y * image.size.y)))
+        frame.project(image.position + Point::new(uv.x * image.size.x, uv.y * image.size.y))
     }
     // Cria um pino avulso no ponto indicado.
     pub fn add_pin(&mut self, p: Point) -> Id {
@@ -389,6 +517,7 @@ impl Board {
             size,
             pin: None,
             inactive_pin: None,
+            pinos_extras: Vec::new(),
             opacity: 1.,
             rotation: 0.,
         });
@@ -400,13 +529,14 @@ impl Board {
         if i.loose() {return}
         if i.pin.is_some() {
             i.inactive_pin = i.pin.take();
-            let (off,on) = self.cords.drain(..).partition::<Vec<_>,_>(|c| c.from==id || c.to==id);
+            let ids: std::collections::HashSet<_> = i.ids_pinos().collect();
+            let (off,on) = self.cords.drain(..).partition::<Vec<_>,_>(|c| ids.contains(&c.from) || ids.contains(&c.to));
             self.dormant.extend(off);
             self.cords = on;
         } else if i.inactive_pin.is_some() || !i.shape.is_some_and(|s| s.kind == Kind::Line) {
             i.pin = Some(i.inactive_pin.take().unwrap_or_default());
             if self.dormant.is_empty() {return}
-            let active: std::collections::HashSet<_> = self.images.iter().filter(|i| i.pin.is_some()).map(|i| i.id).collect();
+            let active: std::collections::HashSet<_> = self.images.iter().filter(|i| i.pin.is_some()).flat_map(Image::ids_pinos).collect();
             let (on,off) = self.dormant.drain(..).partition::<Vec<_>,_>(|c| active.contains(&c.from) && active.contains(&c.to));
             self.dormant = off;
             self.cords.extend(on);
@@ -550,11 +680,13 @@ impl Board {
     }
     // Remove o elemento e as ligações dependentes.
     pub fn delete_image(&mut self, id: Id) {
+        let Some(i) = self.image(id) else { return };
+        let ids: std::collections::HashSet<_> = i.ids_pinos().collect();
         self.images.retain(|i| i.id != id);
         self.follow_corners();
         self.clean_groups();
-        self.dormant.retain(|c| c.from != id && c.to != id);
-        self.cords.retain(|c| c.from != id && c.to != id);
+        self.dormant.retain(|c| !ids.contains(&c.from) && !ids.contains(&c.to));
+        self.cords.retain(|c| !ids.contains(&c.from) && !ids.contains(&c.to));
     }
     // Desfaz a ligação identificada.
     pub fn delete_cord(&mut self, id: Id) {
@@ -777,6 +909,24 @@ pub struct Drawing {
     pub ink: Ink,
 }
 impl Drawing {
+    // Duas médias locais sem deslocar as extremidades. A prévia e o traço salvo usam
+    // os mesmos pontos no Windows e no Linux, sem filtrar novamente ao reabrir.
+    pub fn ponto_caneta(pontos: &[Point], k: usize) -> Point {
+        let meio = |i: usize| {
+            let p = pontos[i];
+            if i == 0 || i + 1 == pontos.len() {
+                p
+            } else {
+                p + ((pontos[i - 1] - p) + (pontos[i + 1] - p)) * 0.25
+            }
+        };
+        let p = meio(k);
+        if pontos.len() < 5 || k == 0 || k + 1 == pontos.len() {
+            return p;
+        }
+        p + ((meio(k - 1) - p) + (meio(k + 1) - p)) * 0.25
+    }
+
     fn valid(&self) -> bool {
         !self.points.is_empty()
             && self.width > 0.

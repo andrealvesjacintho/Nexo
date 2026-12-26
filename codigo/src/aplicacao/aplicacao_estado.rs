@@ -471,7 +471,7 @@ impl App {
         }) || self.save_fade.start.is_some()
             || self.text_slide.start.is_some()
             || self.pin_slide.start.is_some()
-            || (self.menu && self.transicoes.iter().any(|(_,s)|s.start.is_some()))
+            || ((self.menu || self.config_inicio()) && self.transicoes.iter().any(|(_,s)|s.start.is_some()))
             || self.active
             || self.tween.is_some()
             || self.hover.borrow().animating
@@ -522,6 +522,7 @@ impl App {
     }
     // A origem fixa evita deriva quando a barra muda de lugar durante o gesto.
     fn ajustar_numero(&mut self,p:Point){
+        let alvo = self.pino_individual();
         let a=self.numero.as_mut().unwrap();
         let n=((p.x-a.x)/5.) as i32;
         if n==a.passos{return}
@@ -543,10 +544,11 @@ impl App {
                 if i.locked || !self.selected.contains(&i.id){continue}
                 if matches!(campo,Medida::Estilo) && !matches!(self.selection,Some(Selection::Image(id)) if id==i.id){continue}
                 let solto=i.loose();
-                if let Some(pin)=&mut i.pin {
-                    pin.size=tamanho;
-                    if solto {let s=Point::new(tamanho,tamanho);i.position=i.position+(i.size-s)/2.;i.size=s;}
+                let unico = if matches!(campo, Medida::Estilo) { Some(i.id) } else { alvo };
+                for (id, pin) in i.pinos_mut() {
+                    if unico.is_none_or(|n| n == id) { pin.size = tamanho; }
                 }
+                if solto {let s=Point::new(tamanho,tamanho);i.position=i.position+(i.size-s)/2.;i.size=s;}
             }
         }
     }
@@ -694,8 +696,8 @@ impl App {
     }
     // Usa a mesma geometria no desenho, no clique e na máscara.
     fn screen_frame(&self, i: &Image) -> Frame {
-        let (a, s) = self.image_bounds(i);
-        Frame::new(a, s, i.angle())
+        let f = i.moldura_selecao();
+        Frame { center: self.screen(f.center), half: f.half * self.logical_camera().zoom, ..f }
     }
     // Identifica o pino atingido pelo ponteiro.
     fn pin_at(&self, p: Point) -> Option<Id> {self.pin_near(p,0.)}
@@ -704,9 +706,8 @@ impl App {
         self.pin_near(self.cursor,9.)
     }
     fn pin_near(&self,p:Point,extra:f64)->Option<Id> {
-        self.board().images.iter().rev().find_map(|image| {
-            let pin = image.pin.as_ref()?;
-            let anchor = self.screen(self.board().anchor(image)?);
+        self.board().ancoras().rev().find_map(|(id, _, pin, ponta)| {
+            let anchor = self.screen(ponta);
             let scale = pin.size * (self.camera.zoom / self.ui_scale) / Pin::WIDTH;
             let head = anchor + (Pin::HEAD - Pin::TIP) * scale;
             let neck = anchor + pin.neck_offset() * (self.camera.zoom / self.ui_scale);
@@ -715,15 +716,15 @@ impl App {
                 || segment_distance(p, anchor, neck) <= (132. * scale).max(5.)+extra
                 || (p - (anchor + (Point::new(890., 445.) - Pin::TIP) * scale)).length()
                     <= 294. * scale+extra)
-                .then_some(image.id)
+                .then_some(id)
         })
     }
     // Localiza as duas extremidades da conexão.
     fn endpoints(&self, id: Id) -> Option<(Point, Point)> {
         let cord = self.board().cords.iter().find(|c| c.id == id)?;
         Some((
-            self.screen(self.board().knot(self.board().image(cord.from)?)?),
-            self.screen(self.board().knot(self.board().image(cord.to)?)?),
+            self.screen(self.board().no_pino(cord.from)?),
+            self.screen(self.board().no_pino(cord.to)?),
         ))
     }
 
@@ -737,6 +738,7 @@ impl App {
     }
     // O painel conserva a escala de abertura para manter os botões sob o cursor.
     fn menu_factor(&self) -> f64 {
+        if self.config_inicio() {return 1.}
         (self.menu_scale.unwrap_or(self.ui_scale) / self.ui_scale).min((self.view().x / 404.).max(0.1))
     }
     // Retoma da posição atual mesmo em inversões rápidas.
@@ -760,33 +762,66 @@ impl App {
     }
     // Ordem visual compartilhada pela pintura, dicas e áreas de clique.
     const OPCOES:[usize;13]=[3,4,9,13,14,15,16,5,6,7,10,2,11];
-    // As linhas originais conservam seus identificadores ao recolher uma seção.
-    fn linha_menu(&self,n:usize)->Option<usize>{
-        let mut linha=n;
-        for (k,(titulo,total)) in [(1,6),(8,3),(12,3)].into_iter().enumerate(){
-            if !self.settings.categorias[k] && n>titulo {
-                if n<=titulo+total {return None}
-                linha-=total;
+    // A biblioteca reaproveita as opções gerais, sem os controles específicos do quadro.
+    fn config_inicio(&self) -> bool {
+        self.home() && self.library.configurando
+    }
+    fn itens_secao(&self, k: usize) -> &'static [usize] {
+        match k {
+            0 if self.config_inicio() => &[2,4,5],
+            0 => &[2,3,4,5,6,7],
+            1 => &[9,10,11],
+            _ => &[13,14,15],
+        }
+    }
+    fn linha_menu(&self, n: usize) -> Option<usize> {
+        let mut linha = 1;
+        for (k, titulo) in [1,8,12].into_iter().enumerate() {
+            if n == titulo { return Some(linha) }
+            linha += 1;
+            if self.settings.categorias[k] {
+                let ids = self.itens_secao(k);
+                if let Some(i) = ids.iter().position(|&id| id == n) { return Some(linha+i) }
+                linha += ids.len();
             }
         }
-        Some(linha)
+        (n == 16 && !self.config_inicio()).then_some(linha)
     }
-    fn altura_menu(&self)->f64 {48.+36.*self.linha_menu(16).unwrap() as f64}
+    fn altura_base(&self) -> f32 { if self.config_inicio() {156.} else {192.} }
+    fn altura_menu(&self) -> f64 {
+        let linhas: usize = (0..3).filter(|&k| self.settings.categorias[k])
+            .map(|k| self.itens_secao(k).len()).sum();
+        self.altura_base() as f64 + 36. * linhas as f64
+    }
+    fn fim_opcoes(&self, r: BoxF) -> f32 {
+        r.bottom - if self.config_inicio() { 6. } else { 42. }
+    }
+    // As coordenadas internas são as da barra do editor. Na tela inicial,
+    // apenas a origem horizontal se desloca para acompanhar o cabeçalho.
+    fn deslocamento_config(&self) -> f32 {
+        if self.config_inicio() { self.painel_inicio().left - 80. } else { 0. }
+    }
+    fn local_config(&self, p: Point) -> Point {
+        (p - Point::new(self.deslocamento_config() as f64, 0.)) / self.menu_factor()
+    }
     fn opcao_em(&self,p:Point)->Option<usize> {
         let r=self.settings_rect();
         if !inside(p,r) || p.y<r.top as f64+6. {return None}
-        if p.y >= (r.bottom-42.) as f64 {return (p.y < (r.bottom-6.) as f64).then_some(6)}
+        if p.y >= self.fim_opcoes(r) as f64 {return (!self.config_inicio() && p.y < (r.bottom-6.) as f64).then_some(6)}
         let linha=((p.y-r.top as f64-6.+self.menu_scroll as f64)/36.) as usize;
         Self::OPCOES.iter().position(|&n|self.linha_menu(n)==Some(linha))
     }
     // Revela as linhas sem deformar os controles.
     fn alturas_secoes(&self)->[f32;3] {
-        std::array::from_fn(|k| [216.,108.,108.][k]*self.posicao_opcao(12+k,self.settings.categorias[k] as u8 as f32))
+        std::array::from_fn(|k| 36.*self.itens_secao(k).len() as f32*self.posicao_opcao(12+k,self.settings.categorias[k] as u8 as f32))
     }
     fn settings_rect(&self) -> BoxF {
         self.painel_altura(self.altura_menu() as f32)
     }
     fn painel_altura(&self,altura:f32)->BoxF {
+        if self.config_inicio() {
+            return rect(80., 86., 316., altura.min((self.view().y as f32 - 94.).max(48.)));
+        }
         let height = (self.view().y / self.menu_factor()) as f32;
         // Mantém o rodapé na altura do botão e rola apenas o conteúdo.
         // Conserva a âncora de abertura durante cliques consecutivos no zoom.
@@ -797,7 +832,7 @@ impl App {
         rect(80., bottom-h, 316., h)
     }
     pub(crate) fn roda_configuracoes(&mut self,p:Point,delta:f32)->bool {
-        if !self.menu || self.picker.is_some() || !inside(p/self.menu_factor(),self.settings_rect()) {return false}
+        if !(self.menu || self.config_inicio()) || self.picker.is_some() || !inside(self.local_config(p),self.settings_rect()) {return false}
         self.rolar_menu(delta);
         true
     }
@@ -805,6 +840,108 @@ impl App {
         let r=self.settings_rect();
         let max=(self.altura_menu() as f32-(r.bottom-r.top)).max(0.);
         self.menu_scroll=(self.menu_scroll-delta*0.6).clamp(0.,max);
+    }
+    // Biblioteca e quadro compartilham a persistência e os atalhos dos controles.
+    fn clique_config(&mut self, p: Point) -> bool {
+        let inicio = self.config_inicio();
+        let p = self.local_config(p);
+        let r = self.settings_rect();
+        if inside(p, r) {
+            if p.y < self.fim_opcoes(r) as f64 {
+            if inside(p,Self::botao_feedback(r,self.menu_scroll)) {
+                self.pedir_feedback();
+                return true;
+            }
+            for (k,n) in [1,8,12].into_iter().enumerate(){
+                let y=r.top+6.+36.*self.linha_menu(n).unwrap() as f32-self.menu_scroll;
+                if inside(p,rect(r.left,y,316.,36.)){
+                    let anterior=self.settings.categorias[k] as u8 as f32;
+                    self.settings.categorias[k]^=true;
+                    self.animar_opcao(12+k,anterior);
+                    self.rolar_menu(0.);
+                    write_settings(&self.library.folder,&self.settings);
+                    return true;
+                }
+            }
+            for k in 0..=self.settings.grid as usize {
+                if inicio || !self.settings.categorias[0] {break}
+                let b=self.amostra_quadro(k);
+                if inside(p,b) {
+                    let s=self.menu_factor() as f32;
+                    self.open_picker(rect((r.right-32.)*s,b.top*s,32.*s,32.*s),self.cor_quadro(k),picker::Target::Quadro(k));
+                    return true;
+                }
+            }
+            }
+            if let Some(i)=self.opcao_em(p) {
+                if (i==7 || i==9) && p.x < 272. || i==9 && !self.settings.fade || i==4 && !self.settings.discord { return true; }
+                match i as usize {
+                    0 => {
+                        if !(254.0..380.0).contains(&p.x) {return true}
+                        let modo=((p.x-254.)/42.) as usize;
+                        if modo!=self.modo_grade() {self.animar_opcao(0,self.modo_grade() as f32);}
+                        self.settings.grid=modo!=0;
+                        self.settings.linhas=modo==2;
+                    }
+                    11 => {self.animar_opcao(11,self.settings.claro as u8 as f32); self.settings.claro ^= true},
+                    1 => {self.animar_opcao(1,self.settings.grain as u8 as f32); self.settings.grain ^= true},
+                    2 if inicio => {
+                        self.settings.fechar_direita ^= true;
+                        self.library.configurando = false;
+                    }
+                    2 => {self.animar_opcao(2,self.settings.physics as u8 as f32); self.settings.physics ^= true},
+                    3 if (290.0..332.0).contains(&p.x) => {
+                        // O botão + publica novamente sem mudar a privacidade do título.
+                        if !self.settings.discord { self.animar_opcao(3,0.); }
+                        self.settings.discord=true;
+                        self.reenviar_atividade();
+                    }
+                    3 => {self.animar_opcao(3,self.settings.discord as u8 as f32); self.settings.discord ^= true},
+                    4 => {self.animar_opcao(4,self.settings.discord_title as u8 as f32); self.settings.discord_title ^= true},
+                    8 => {self.animar_opcao(8,self.settings.fade as u8 as f32); self.settings.fade ^= true},
+                    9 => {
+                        let a=self.settings.intensity.min(100);
+                        self.settings.intensity=if p.x<302. {a.saturating_sub(5)} else if p.x<350. {75} else {(a+5).min(100)};
+                    }
+                    10 => {self.animar_opcao(10,self.settings.tips as u8 as f32); self.settings.tips ^= true;self.tip.motion(false)},
+                    12 if self.settings.tips => {self.animar_opcao(15,self.settings.dicas_animadas as u8 as f32);self.settings.dicas_animadas^=true},
+                    7 => {
+                        let current = (self.ui_scale * 100.).round() as u32;
+                        let next = if p.x < 302. {
+                            (current - 10).max(80)
+                        } else if p.x < 350. {
+                            100
+                        } else {
+                            (current + 10).min(self.ui_limit())
+                        };
+                        if next != current {
+                            self.settings.ui_percent = next;
+                            self.apply_ui_zoom();
+                            if !inicio { self.menu_scale.get_or_insert(current as f64 / 100.); }
+                            self.rolar_menu(0.);
+                            write_settings(&self.library.folder, &self.settings);
+                        }
+                        return true;
+                    }
+                    6 => {
+                        self.show_png();
+                        return true;
+                    }
+                    5 => {
+                        if let Err(e)=self.pedir_associacao(){ self.error(e); }
+                        return true;
+                    }
+                    _ => return true,
+                }
+            }
+        } else {
+            self.menu = false;
+            self.library.configurando = false;
+            return true;
+        }
+        if !inicio { self.sync_ropes(); }
+        write_settings(&self.library.folder, &self.settings);
+        return true;
     }
     // Encaminha o clique aos controles e informa se foi consumido.
     fn controls(&mut self, p: Point) -> bool {
@@ -859,99 +996,7 @@ impl App {
                 return true;
             }
         }
-        if self.menu {
-            let p = p / self.menu_factor();
-            let r = self.settings_rect();
-            if inside(p, r) {
-                if p.y < (r.bottom-42.) as f64 {
-                if inside(p,Self::botao_feedback(r,self.menu_scroll)) {
-                    self.pedir_feedback();
-                    return true;
-                }
-                for (k,n) in [1,8,12].into_iter().enumerate(){
-                    let y=r.top+6.+36.*self.linha_menu(n).unwrap() as f32-self.menu_scroll;
-                    if inside(p,rect(r.left,y,316.,36.)){
-                        let anterior=self.settings.categorias[k] as u8 as f32;
-                        self.settings.categorias[k]^=true;
-                        self.animar_opcao(12+k,anterior);
-                        self.rolar_menu(0.);
-                        write_settings(&self.library.folder,&self.settings);
-                        return true;
-                    }
-                }
-                for k in 0..=self.settings.grid as usize {
-                    if !self.settings.categorias[0] {break}
-                    let b=self.amostra_quadro(k);
-                    if inside(p,b) {
-                        let s=self.menu_factor() as f32;
-                        self.open_picker(rect((r.right-32.)*s,b.top*s,32.*s,32.*s),self.cor_quadro(k),picker::Target::Quadro(k));
-                        return true;
-                    }
-                }
-                }
-                if let Some(i)=self.opcao_em(p) {
-                    if (i==7 || i==9) && p.x < 272. || i==9 && !self.settings.fade || i==4 && !self.settings.discord { return true; }
-                    match i as usize {
-                        0 => {
-                            if !(254.0..380.0).contains(&p.x) {return true}
-                            let modo=((p.x-254.)/42.) as usize;
-                            if modo!=self.modo_grade() {self.animar_opcao(0,self.modo_grade() as f32);}
-                            self.settings.grid=modo!=0;
-                            self.settings.linhas=modo==2;
-                        }
-                        11 => {self.animar_opcao(11,self.settings.claro as u8 as f32); self.settings.claro ^= true},
-                        1 => {self.animar_opcao(1,self.settings.grain as u8 as f32); self.settings.grain ^= true},
-                        2 => {self.animar_opcao(2,self.settings.physics as u8 as f32); self.settings.physics ^= true},
-                        3 if (290.0..332.0).contains(&p.x) => {
-                            // O botão + publica novamente sem mudar a privacidade do título.
-                            if !self.settings.discord { self.animar_opcao(3,0.); }
-                            self.settings.discord=true;
-                            self.reenviar_atividade();
-                        }
-                        3 => {self.animar_opcao(3,self.settings.discord as u8 as f32); self.settings.discord ^= true},
-                        4 => {self.animar_opcao(4,self.settings.discord_title as u8 as f32); self.settings.discord_title ^= true},
-                        8 => {self.animar_opcao(8,self.settings.fade as u8 as f32); self.settings.fade ^= true},
-                        9 => {
-                            let a=self.settings.intensity.min(100);
-                            self.settings.intensity=if p.x<302. {a.saturating_sub(5)} else if p.x<350. {75} else {(a+5).min(100)};
-                        }
-                        10 => {self.animar_opcao(10,self.settings.tips as u8 as f32); self.settings.tips ^= true;self.tip.motion(false)},
-                        12 if self.settings.tips => {self.animar_opcao(15,self.settings.dicas_animadas as u8 as f32);self.settings.dicas_animadas^=true},
-                        7 => {
-                            let current = (self.ui_scale * 100.).round() as u32;
-                            let next = if p.x < 302. {
-                                (current - 10).max(80)
-                            } else if p.x < 350. {
-                                100
-                            } else {
-                                (current + 10).min(self.ui_limit())
-                            };
-                            if next != current {
-                                self.settings.ui_percent = next;
-                                self.apply_ui_zoom();
-                                self.menu_scale.get_or_insert(current as f64 / 100.);
-                                write_settings(&self.library.folder, &self.settings);
-                            }
-                            return true;
-                        }
-                        6 => {
-                            self.show_png();
-                            return true;
-                        }
-                        5 => {
-                            if let Err(e)=self.pedir_associacao(){ self.error(e); }
-                            return true;
-                        }
-                        _ => return true,
-                    }
-                }
-            } else {
-                self.menu = false;
-            }
-            self.sync_ropes();
-            write_settings(&self.library.folder, &self.settings);
-            return true;
-        }
+        if self.menu { return self.clique_config(p); }
         if inside(p, rect(v.x as f32 - 224., v.y as f32 - 62., 205., 44.)) {
             let d = v.x - p.x;
             if d > 174. {
@@ -995,9 +1040,9 @@ impl App {
         let gap = self
             .board()
             .image(id)?
-            .pin
-            .as_ref()
-            .map_or(34., |p| (p.size * (self.camera.zoom / self.ui_scale) * 0.78 + 12.).max(34.));
+            .pinos()
+            .map(|(_, p)| p.size * self.logical_camera().zoom * 0.78 + 12.)
+            .fold(34., f64::max);
         Some((id, top, top + f.turn(Point::new(0., -gap))))
     }
     // Caixa original para desenhar a moldura e localizar as alças no referencial local.
@@ -1142,7 +1187,7 @@ impl App {
         )?;
         // Só a duplicação local pode apontar para vizinhos fora da seleção.
         let ids: HashMap<_,_> = self.board().images.iter().filter(|i| self.selected.contains(&i.id))
-            .zip(&copy.board.images).map(|(a,b)|(a.id,b.id)).collect();
+            .zip(&copy.board.images).flat_map(|(a,b)|a.ids_pinos().zip(b.ids_pinos())).collect();
         for (cords, asleep) in [(&self.board().cords,false),(&self.board().dormant,true)] {
             for c in cords {
                 if ids.contains_key(&c.from) == ids.contains_key(&c.to) { continue }
@@ -1264,7 +1309,7 @@ impl App {
             return true;
         }
         if alt && self.tool == Tool::Select {
-            let target = self.pin_at(p).or_else(|| {
+            let target = self.pin_at(p).and_then(|id| self.board().dono_pino(id)).map(|i| i.id).or_else(|| {
                 self.board().images.iter().rev().find_map(|i| {
                     let (a, s) = self.image_bounds(i);
                     self.vector_hit(i, p, a, s).then_some(i.id)
@@ -1335,11 +1380,21 @@ impl App {
         if self.tool==Tool::Cord {
             self.destino_corda=None;
             let Some(alvo)=self.alvo_corda(p) else {
-                self.origem_corda=None;
-                return false;
+                // Uma caixa começada no fundo prepara as origens sem criar pinos.
+                self.origem_corda = None;
+                if !shift {
+                    self.selected.clear();
+                    self.selection = None;
+                }
+                self.gesture = Some(Gesture::Marquee { start: p, base: self.selected.clone() });
+                return true;
             };
             let id=self.origem_corda.unwrap_or(alvo);
-            if self.selected.len()<2 {self.select_only(id);}
+            if self.selected.len() < 2 {
+                if let Some(dono) = self.board().dono_pino(id) {
+                    self.select_only(dono.id);
+                }
+            }
             self.gesture=Some(Gesture::Connect(id));
             return true;
         }
@@ -1375,7 +1430,9 @@ impl App {
             }
         }
         if let Some(id) = self.pin_at(p) {
-            if self.tool == Tool::Select && self.board().image(id).unwrap().loose() {
+            let Some(i) = self.board().dono_pino(id) else { return false };
+            let dono = i.id;
+            if self.tool == Tool::Select && i.loose() {
                 self.pick_unit(id, shift);
                 if !self.selected.contains(&id) || self.protected() {
                     return false;
@@ -1389,13 +1446,9 @@ impl App {
             }
 
             let combinar=shift && self.tool==Tool::Select;
-            if !combinar {self.select_only(id)}
+            if !combinar {self.select_only(dono)}
             if matches!(self.tool, Tool::Pin | Tool::Select) {
-                if self
-                    .board()
-                    .image(id)
-                    .is_some_and(|i| i.locked)
-                {
+                if self.board().image(dono).is_some_and(|i| i.locked) {
                     return false;
                 }
                 self.gesture = Some(Gesture::Adjust {
@@ -1410,7 +1463,7 @@ impl App {
             }
             return true;
         }
-        if let Some(id) = self.cord_at(p) {
+        if self.tool != Tool::Pin && let Some(id) = self.cord_at(p) {
             self.selection = Some(Selection::Cord(id));
             self.selected.clear();
             return false;
@@ -1430,20 +1483,14 @@ impl App {
                 if i.locked || i.shape.is_some_and(|s| s.kind == crate::model::Kind::Line) {
                     return false;
                 }
-                // Com a ferramenta Nexo, um clique reposiciona a ponta e o arraste refina.
-                if i.pin.is_some() {
-                    self.select_only(i.id);
-                    self.gesture = Some(Gesture::Adjust {
-                        before: self.board().clone(),
-                        id: i.id,
-                        pin: true,
-                        grab: Point::default(),
-                    });
-                    self.drag(p, false);
-                    return true;
-                }
                 let before = self.board().clone();
-                self.switch_pin(i.id);
+                if i.pin.is_some() {
+                    // Clicar no corpo com P não arrasta nem desloca um pino anterior.
+                    let pin = Pin { offset: i.pin_uv(self.world(p)), auto: false, ..self.settings.pin.clone() };
+                    self.editor.board.adicionar_pino(i.id, pin);
+                } else {
+                    self.switch_pin(i.id);
+                }
                 self.select_only(i.id);
                 self.commit(before, Assets::new());
                 return false;
@@ -1559,7 +1606,7 @@ impl App {
         if let Some((id,inicio,combinar))=self.clique_pino {
             if (p-inicio).length()<3. {return}
             self.clique_pino=None;
-            if combinar {self.select_only(id)}
+            if combinar && let Some(i) = self.board().dono_pino(id) { self.select_only(i.id); }
         }
         let shift = free_resize;
         // Texto puro escala uniformemente. A nota conserva a caixa de dimensões livres.
@@ -1616,7 +1663,8 @@ impl App {
         if let Some(Gesture::Adjust { id, pin, grab, .. }) = self.gesture {
             if pin {
                 let world = world - grab;
-                if let Some(i) = self.editor.board.image_mut(id) {
+                if let Some(dono) = self.board().dono_pino(id).map(|i| i.id)
+                    && let Some(i) = self.editor.board.image_mut(dono) {
                     let mut uv = i.pin_uv(world);
                     // Shift restringe a posição aos três níveis de cada eixo local.
                     if !i.loose(){
@@ -1626,7 +1674,7 @@ impl App {
                     }
                     if i.loose() {
                         i.position = world - i.size / 2.;
-                    } else if let Some(pin) = &mut i.pin {
+                    } else if let Some((_,pin)) = i.pinos_mut().find(|(n,_)| *n == id) {
                         pin.auto = false;
                         pin.offset = uv;
                     }
@@ -1773,8 +1821,9 @@ impl App {
                     // A média geométrica mantém os pinos circulares na escala livre.
                     let escala=(x*y).sqrt();
                     if self.selected.len()>1 {
+                        let pontas = before.pontas(&self.selected);
                         for (c,base) in self.editor.board.cords.iter_mut().zip(&before.cords) {
-                            if self.selected.contains(&c.from) && self.selected.contains(&c.to) {
+                            if pontas.contains(&c.from) && pontas.contains(&c.to) {
                                 c.width=(base.width*escala).clamp(1.,80.);
                                 c.bend=Point::new(base.bend.x*x,base.bend.y*y);
                             }
@@ -1824,8 +1873,9 @@ impl App {
                 self.selected = base.clone();
                 if (p - *start).length() > 3. {
                     for i in &self.editor.board.images {
-                        let a = logical_camera.screen(i.position, view);
-                        let frame = Frame::new(a, i.size * (self.camera.zoom / self.ui_scale), i.angle());
+                        let f = i.moldura_selecao();
+                        let frame = Frame { center: logical_camera.screen(f.center, view),
+                            half: f.half * logical_camera.zoom, ..f };
                         if !i.locked
                             && frame.intersects(
                                 Point::new(r.left as _, r.top as _),
@@ -1860,6 +1910,13 @@ impl App {
                         self.selected.insert(i.id);
                     }
                 }
+                if self.tool == Tool::Cord {
+                    for i in &self.editor.board.images {
+                        if i.shape.is_some() || i.locked {
+                            self.selected.remove(&i.id);
+                        }
+                    }
+                }
                 self.selection = self.selected.first().copied().map(Selection::Image);
             }
             _ => {}
@@ -1873,7 +1930,9 @@ impl App {
     pub fn finish_gesture(&mut self, p: Point) {
         if let Some((id,_,combinar))=self.clique_pino.take(){
             self.gesture=None;
-            if combinar {self.pick_unit(id,true)} else {
+            if combinar {
+                if let Some(i) = self.board().dono_pino(id) { self.pick_unit(i.id,true); }
+            } else {
                 // Só abre ao soltar, sem confundir um arraste com um clique.
                 self.open_pins(p,false);
                 self.pin_context_id=Some(id);
@@ -1961,9 +2020,12 @@ impl App {
                 }
                 self.commit(before, Assets::new())
             }
+            Some(Gesture::Marquee { .. }) if self.tool == Tool::Cord => {
+                self.origem_corda = self.selected.first().copied();
+            }
             Some(Gesture::Connect(id)) => self.concluir_corda(id,p),
             Some(Gesture::Relink { id, from_end }) => {
-                if let Some(target) = self.pin_at(p) {
+                if let Some(target) = self.destino_com_pino(p) {
                     let before = self.board().clone();
                     if self.editor.board.relink(id, from_end, target) {
                         self.commit(before, Assets::new());
@@ -2110,6 +2172,22 @@ impl App {
             self.check_fonts();
             self.save_view();
         }
+    }
+    // Delete no painel de um pino remove só esse pino. Recortar continua
+    // atuando sobre os elementos que foram copiados, inclusive seus pinos.
+    pub fn excluir_com_foco(&mut self) {
+        if let Some(id) = self.pino_individual()
+            && let Some(i) = self.board().dono_pino(id)
+            && !i.loose()
+        {
+            if self.protected() { return; }
+            let antes = self.board().clone();
+            self.popup = 0;
+            self.pin_context_id = None;
+            if self.editor.board.remover_pino(id) { self.commit(antes, Assets::new()); }
+            return;
+        }
+        self.delete();
     }
     // Exclui a seleção como uma ação reversível.
     pub fn delete(&mut self) {
@@ -2302,21 +2380,22 @@ fn content_bounds(
         let pad = i.shape.map_or(0., |f| f.width as f64 / 2.);
         include(p - Point::new(pad, pad));
         include(p + s + Point::new(pad, pad));
-        if let Some(pin) = &i.pin {
+        for (id, pin) in i.pinos() {
             let scale = pin.size / Pin::WIDTH;
-            let origin = b.anchor(i)? - Pin::TIP * scale;
+            let origin = b.ancora_pino(i, id, pin) - Pin::TIP * scale;
             include(origin);
             include(origin + Point::new(Pin::WIDTH, Pin::HEIGHT) * scale);
         }
     }
+    let pontas = ids.map(|s| b.pontas(s));
     for c in &b.cords {
-        if ids.is_some_and(|set| !(set.contains(&c.from) && set.contains(&c.to)))
+        if pontas.as_ref().is_some_and(|set| !(set.contains(&c.from) && set.contains(&c.to)))
             && selection != Some(Selection::Cord(c.id))
         {
             continue;
         }
-        let a = b.knot(b.image(c.from)?)?;
-        let end = b.knot(b.image(c.to)?)?;
+        let a = b.no_pino(c.from)?;
+        let end = b.no_pino(c.to)?;
         let points = if c.rope {
             crate::rope::rest(a, end, 20)
         } else {

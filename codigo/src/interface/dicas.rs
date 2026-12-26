@@ -24,6 +24,40 @@ fn row(p: Point, b: BoxF, buttons: &[(f32, &'static str)]) -> Hint {
     None
 }
 impl App {
+    pub(super) fn dica_config(&self, p:Point) -> Hint {
+        let k=self.menu_factor() as f32;
+        let local=p/self.menu_factor();
+        let r=self.settings_rect();
+        let b=Self::botao_feedback(r,self.menu_scroll);
+        if inside(local,r) && inside(local,b) {
+            return Some((rect(b.left*k,b.top*k,38.*k,36.*k),"Enviar feedback"));
+        }
+        for (indice,n) in [1,8,12].into_iter().enumerate(){
+            if !inside(local,r) || local.y >= self.fim_opcoes(r) as f64 {break}
+            let y=r.top+6.+36.*self.linha_menu(n)? as f32-self.menu_scroll;
+            if inside(local,rect(r.left,y,316.,36.)){return Some((rect(r.left*k,y*k,316.*k,36.*k),if self.settings.categorias[indice]{"Recolher"}else{"Expandir"}))}
+        }
+        let i=self.opcao_em(local)?;
+        let y=if i==6 {r.bottom-42.} else {r.top+6.+self.linha_menu(Self::OPCOES[i])? as f32*36.-self.menu_scroll};
+        if i==0 {
+            for n in 0..=self.settings.grid as usize {
+                let a=self.amostra_quadro(n);
+                if inside(local,a) {return Some((rect(a.left*k,a.top*k,32.*k,32.*k),if n==0 {"Cor do fundo"}else{"Cor da grade"}))}
+            }
+            return row(p,rect(254.*k,y*k,126.*k,36.*k),&[(42.*k,"Desligado"),(84.*k,"Pontilhado"),(126.*k,"Grade")]);
+        }
+        if i==3 && (290.0..332.0).contains(&local.x) {
+            return Some((rect(290.*k,y*k,42.*k,36.*k),"Adicionar ou reenviar atividade no Discord"));
+        }
+        if i==9 && !self.settings.fade || i==4 && !self.settings.discord || i==12 && !self.settings.tips {return None}
+        if i==7 || i==9 {
+            return row(p,rect(272.*k,y*k,108.*k,36.*k),&[(30.*k,"Diminuir"),(78.*k,"Restaurar padrão"),(108.*k,"Aumentar")]);
+        }
+        if i==2 && self.config_inicio() {
+            return Some((rect(88.*k,y*k,300.*k,36.*k),"Trocar o lado do botão de fechar"));
+        }
+        return Some((rect(88.*k,y*k,300.*k,36.*k),["","Textura dos painéis","Animar os barbantes","Compartilhar atividade no Discord","Exibir o nome do quadro","Abrir arquivos .nexo neste aplicativo","Exportar o quadro em PNG","","Esmaecer pinos e cordas sob o cursor","","Mostrar dicas ao passar o mouse","Alternar tema claro e escuro","Mostrar demonstrações nas ferramentas"][i]));
+    }
     pub fn hint_at(&self, p: Point) -> Hint {
         if self.busy() || self.dragging() {
             return None;
@@ -85,37 +119,7 @@ impl App {
                 ],
             );
         }
-        if self.menu {
-            let k=self.menu_factor() as f32;
-            let local=p/self.menu_factor();
-            let r=self.settings_rect();
-            let b=Self::botao_feedback(r,self.menu_scroll);
-            if inside(local,r) && inside(local,b) {
-                return Some((rect(b.left*k,b.top*k,38.*k,36.*k),"Enviar feedback"));
-            }
-            for (indice,n) in [1,8,12].into_iter().enumerate(){
-                if !inside(local,r) || local.y >= (r.bottom-42.) as f64 {break}
-                let y=r.top+6.+36.*self.linha_menu(n)? as f32-self.menu_scroll;
-                if inside(local,rect(r.left,y,316.,36.)){return Some((rect(r.left*k,y*k,316.*k,36.*k),if self.settings.categorias[indice]{"Recolher"}else{"Expandir"}))}
-            }
-            let i=self.opcao_em(local)?;
-            let y=if i==6 {r.bottom-42.} else {r.top+6.+self.linha_menu(Self::OPCOES[i])? as f32*36.-self.menu_scroll};
-            if i==0 {
-                for n in 0..=self.settings.grid as usize {
-                    let a=self.amostra_quadro(n);
-                    if inside(local,a) {return Some((rect(a.left*k,a.top*k,32.*k,32.*k),if n==0 {"Cor do fundo"}else{"Cor da grade"}))}
-                }
-                return row(p,rect(254.*k,y*k,126.*k,36.*k),&[(42.*k,"Desligado"),(84.*k,"Pontilhado"),(126.*k,"Grade")]);
-            }
-            if i==3 && (290.0..332.0).contains(&local.x) {
-                return Some((rect(290.*k,y*k,42.*k,36.*k),"Adicionar ou reenviar atividade no Discord"));
-            }
-            if i==9 && !self.settings.fade || i==4 && !self.settings.discord || i==12 && !self.settings.tips {return None}
-            if i==7 || i==9 {
-                return row(p,rect(272.*k,y*k,108.*k,36.*k),&[(30.*k,"Diminuir"),(78.*k,"Restaurar padrão"),(108.*k,"Aumentar")]);
-            }
-            return Some((rect(88.*k,y*k,300.*k,36.*k),["","Textura dos painéis","Animar os barbantes","Compartilhar atividade no Discord","Exibir o nome do quadro","Abrir arquivos .nexo neste aplicativo","Exportar o quadro em PNG","","Esmaecer pinos e cordas sob o cursor","","Mostrar dicas ao passar o mouse","Alternar tema claro e escuro","Mostrar demonstrações nas ferramentas"][i]));
-        }
+        if self.menu { return self.dica_config(p); }
         if self.cord_menu {
             let b = rect(80., self.sidebar() + 108., 195., 92.);
             if inside(p, b) {

@@ -17,7 +17,7 @@ use std::{
     time::Duration,
 };
 
-const VERSION: i64 = 14;
+const VERSION: i64 = 15;
 const CHUNK_SIZE: usize = 1024 * 1024;
 pub type Asset = Arc<Vec<u8>>;
 pub type Assets = HashMap<Id, Asset>;
@@ -133,7 +133,9 @@ impl Database {
             .pragma_query_value(None, "user_version", |r| r.get(0))?;
         // Só promover quando a hierarquia ou os eixos precisam ser persistidos.
         // Leitores antigos descartariam os vínculos suspensos ao salvar.
-        let required = if state.board.images.iter().any(|i|
+        let required = if state.board.images.iter().any(|i| !i.pinos_extras.is_empty()) {
+            15
+        } else if state.board.images.iter().any(|i|
             i.camada!=3 || i.text.iter().chain(i.legenda_oculta.iter()).any(|t| !t.alinhamentos.is_empty())
         ) { 14 } else if state.board.images.iter().any(|i|i.polaroid() || i.legenda_oculta.is_some()){13} else if !state.board.dormant.is_empty() || state.board.images.iter().any(|i| i.inactive_pin.is_some()) {
             12

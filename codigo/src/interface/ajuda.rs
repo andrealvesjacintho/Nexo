@@ -137,7 +137,7 @@ impl App {
             });
         }
         g.panel_radius(rect(0., 0., L, H), self.settings.grain, 15.);
-        g.chalk(34., 32., 35, 0xf2f2f2);
+        g.chalk(34., 32., 34, 0xf2f2f2);
         t.text(g, "Ajuda do Nexo", rect(57., 8., 400., 46.), 5, 0xffffff);
         t.text(
             g,
@@ -204,18 +204,20 @@ impl App {
             && cena.id == a.indice
         {
             g.bitmap(&cena.imagem, tela, 1.);
-        } else {
+        } else if e.animado() {
             g.round(tela, 8., 0x181818, 0);
             t.text(g, "Demonstração indisponível", tela, 6, 0xcccccc);
         }
-        t.text(g, e.titulo, rect(280., 368., 302., 31.), 1, 0xffffff);
+        // As instruções breves ocupam o meio do espaço, sem moldura de vídeo vazia.
+        let y = if e.animado() { 368. } else { 235. };
+        let w = if e.tecla.is_empty() { 449. } else { 302. };
+        t.text(g, e.titulo, rect(280., y, w, 31.), 1, 0xffffff);
         if !e.tecla.is_empty() {
             let w = t.hint_width(e.tecla).unwrap_or(126.).min(144.);
-            let b = rect(728. - w, 371., w, 24.);
-            g.round(b, 6., 0x242424, 0);
-            t.text(g, e.tecla, b, 6, 0xffffff);
+            let b = rect(728. - w, y + 3., w, 24.);
+            self.tecla_dica(b, e.tecla);
         }
-        t.text(g, e.dica, rect(280., 396., 449., 47.), 7, 0xdddddd);
+        t.text(g, e.dica, rect(280., y + 29., 449., if e.animado() { 47. } else { 93. }), 7, 0xdddddd);
         t.text(
             g,
             &format!("{}  /  {}", a.indice + 1, EXEMPLOS.len()),

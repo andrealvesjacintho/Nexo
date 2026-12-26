@@ -9,7 +9,7 @@ include!("catalogo.rs");
 
 // Os GIFs são internos, sem áudio, com quadros completos a 25 fps.
 // Só o quadro exibido fica em uma textura do Direct2D.
-const PASSO: u64 = 40;
+const PASSO: u64 = PASSO_DEMO_MS;
 pub(super) struct Reproducao {
     pub id: usize,
     pub inicio: Instant,
@@ -90,9 +90,18 @@ impl Reproducao {
     }
 }
 impl App {
+    // A face elevada e o filete inferior distinguem uma tecla de um texto informativo.
+    pub(super) fn tecla_dica(&self, b: BoxF, rotulo: &str) {
+        let g = &self.graphics;
+        let face = BoxF { bottom: b.bottom - 2., ..b };
+        g.round_raw(b, 6., if g.claro.get() { 0xa8a8a8 } else { 0x505055 }, 0);
+        g.round(face, 6., 0x242424, 0x404040);
+        self.theme.text(g, rotulo, face, 6, 0xf2f2f2);
+    }
+
     fn alvo_exemplo(&self) -> Option<usize> {
         if let Some(guia) = self.ajuda {
-            return Some(guia.indice);
+            return EXEMPLOS[guia.indice].animado().then_some(guia.indice);
         }
         if self.offscreen
             || self.home()
@@ -111,7 +120,7 @@ impl App {
         }
         let y = self.sidebar() + 6.;
         (0..12).find(|&k| {
-            inside(
+            EXEMPLOS[k].animado() && inside(
                 self.cursor,
                 rect(
                     23.,
@@ -159,8 +168,7 @@ impl App {
         if !e.tecla.is_empty() {
             let k = self.theme.hint_width(e.tecla).unwrap_or(50.);
             let tecla = rect(x + w - k, base + 2., k, 24.);
-            g.round(tecla, 6., 0x242424, 0x363636);
-            self.theme.text(g, e.tecla, tecla, 6, 0xf2f2f2);
+            self.tecla_dica(tecla, e.tecla);
         }
         self.theme.text(
             g,
