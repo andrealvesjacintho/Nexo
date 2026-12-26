@@ -189,7 +189,8 @@ impl Ui{
             K::Page_Up|K::Page_Down=>self.fazer(|s|s.nivel(k==K::Page_Up)),
             K::Left|K::Right|K::Up|K::Down=>{
                 let d=match k{K::Left=>p(-1.,0.),K::Right=>p(1.,0.),K::Down=>p(0.,1.),_=>p(0.,-1.)};
-                self.fazer(|s|s.seta(d,shift))
+                let linhas=self.pref.borrow().grade==2;
+                self.fazer(|s|s.seta(d,shift,linhas))
             }
             _=>{
                 let n=if shift&&letra=='b'{9}else if let Some(n)="vhpctnlab_e".find(letra){n}else{return false};

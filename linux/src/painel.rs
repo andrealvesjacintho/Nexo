@@ -40,9 +40,15 @@ impl Ui{
         self.titulo.set_max_width_chars(22);self.titulo.set_ellipsize(gtk::pango::EllipsizeMode::End);
         nome.set_child(Some(&self.titulo));topo.append(&nome);separar(&topo);
         for k in 0..2{
-            topo.append(&self.icone(5+k,if k==0{"Desfazer  ·  Ctrl + Z"}else{"Refazer  ·  Ctrl + Y"},agir!(self,|u|u.fazer(|s|s.historico(k==1)))));
+            let b=&self.historico[k];
+            let dica=if k==0{"Desfazer  ·  Ctrl + Z"}else{"Refazer  ·  Ctrl + Y"};
+            b.set_child(Some(&self.desenho(5+k,23,false)));
+            b.set_focus_on_click(false);
+            b.set_tooltip_text(self.pref.borrow().dicas.then_some(dica));
+            b.update_property(&[gtk::accessible::Property::Label(dica)]);
+            topo.append(b);
         }
-        topo.append(&self.icone(34,"Ajuda  ·  F1",agir!(self,|u|u.ajuda())));
+        topo.append(&self.icone(35,"Ajuda  ·  F1",agir!(self,|u|u.ajuda())));
         overlay.add_overlay(&topo);
         let ferramentas=coluna(2);ferramentas.add_css_class("flutua");
         for (i,&id) in BARRA.iter().enumerate(){
@@ -59,7 +65,7 @@ impl Ui{
         self.contexto.add_css_class("flutua");
         let controles=faixa(&self.contexto,false);controles.set_halign(Align::Center);controles.set_hexpand(true);baixo.append(&controles);
         let zoom=linha(4);zoom.add_css_class("flutua");
-        zoom.append(&self.icone(9,"Centralizar  ·  Ctrl + 0",agir!(self,|u|u.fazer(|s|s.desenquadrar(false,true)))));
+        zoom.append(&self.icone(9,"Centralizar  ·  Ctrl + 0",agir!(self,|u|u.fazer(|s|s.desenquadrar(false,false)))));
         separar(&zoom);
         zoom.append(&self.icone(8,"Diminuir zoom",agir!(self,|u|u.ampliar(1./1.2,false))));
         self.zoom.set_width_chars(6);zoom.append(&self.zoom);
@@ -73,13 +79,19 @@ impl Ui{
             let mut estado=self.sessao.borrow_mut();let Some(s)=estado.as_mut()else{return};
             if s.gesto.is_some(){return}
             s.camera.zoom_at(f,if cursor{s.cursor}else{s.vista/2.},s.vista);
-            self.zoom.set_text(&format!("{}%",(s.camera.zoom*100.).round()));s.salvar()
+            let (desfazer,refazer)=s.editor.history_available();
+        self.historico[0].set_sensitive(desfazer);
+        self.historico[1].set_sensitive(refazer);
+        self.zoom.set_text(&format!("{}%",(s.camera.zoom*100.).round()));s.salvar()
         };
         self.resultado(res);self.area.queue_draw();
     }
     pub fn atualiza(self:&Rc<Self>){
         let estado=self.sessao.borrow();let Some(s)=estado.as_ref()else{return};
         let t=nome(&s.caminho);self.titulo.set_text(&t);self.win.set_title(Some(&format!("{t} — Nexo")));
+        let (desfazer,refazer)=s.editor.history_available();
+        self.historico[0].set_sensitive(desfazer);
+        self.historico[1].set_sensitive(refazer);
         self.zoom.set_text(&format!("{}%",(s.camera.zoom*100.).round()));
         let mut w=self.area.parent().and_then(|w|w.downcast::<gtk::Overlay>().ok()).and_then(|o|o.first_child());
         while let Some(widget)=w{if widget!=self.area{widget.set_visible(!s.foco)}w=widget.next_sibling();}

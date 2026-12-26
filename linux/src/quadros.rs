@@ -66,12 +66,11 @@ impl Ui{
         let topo=linha(10);topo.add_css_class("topo");
         let direita=self.pref.borrow().direita;
         if !direita{topo.append(&self.marca())}
-        topo.append(&esticar());topo.append(&self.icone(34,"Ajuda  ·  F1",agir!(self,|u|u.ajuda())));
+        topo.append(&esticar());topo.append(&self.icone(35,"Ajuda  ·  F1",agir!(self,|u|u.ajuda())));
         topo.append(&self.icone(11,"Backup local",agir!(self,|u|u.backup())));
         let novo=self.icone(7,"Novo quadro  ·  Ctrl + N",agir!(self,|u|u.novo()));
         novo.set_child(Some(&self.desenho(7,24,true)));novo.add_css_class("principal");topo.append(&novo);
-        separar(&topo);let ajustes=botao("⚙",agir!(self,|u|u.configurar()));ajustes.add_css_class("titulo");
-        if self.pref.borrow().dicas{ajustes.set_tooltip_text(Some("Configurações"))}
+        separar(&topo);let ajustes=self.icone(10,"Configurações",agir!(self,|u|u.configurar()));
         topo.append(&ajustes);if direita{separar(&topo);topo.append(&self.marca())}
         self.painel.append(&topo);
         let grade=gtk::FlowBox::builder().selection_mode(gtk::SelectionMode::None).min_children_per_line(1)

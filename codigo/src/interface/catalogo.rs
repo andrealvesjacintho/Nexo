@@ -57,7 +57,7 @@ pub static EXEMPLOS: &[Exemplo] = &[
     cena!("exportar_quadro", "Exportar quadro", "", "Escolha o destino do arquivo .nexo. A cópia inclui as imagens e a cor de fundo."),
     cena!("excluir_quadro", "Excluir quadro", "", "Confira o nome antes de confirmar. A exclusão é permanente. Esc cancela."),
     cena!("ajuda", "Ajuda", "", "Abra o guia pelo ponto de interrogação. Use as abas, a roda e as setas para percorrer os exemplos."),
-    cena!("inicio", "Configurações iniciais", "", "Na engrenagem à direita de +, escolha o lado do botão de fechar ou abra o feedback."),
+    cena!("inicio", "Configurações iniciais", "", "Nos três pontos à direita de +, escolha o lado do botão de fechar ou abra o feedback."),
     cena!("inverter", "Fechar à direita", "", "A chave troca a posição da marca e dos controles da biblioteca. A escolha fica salva."),
     cena!("sair", "Fechar o Nexo", "Alt + F4", "Passe o mouse sobre o isqueiro ao lado da marca e clique para fechar o aplicativo."),
     // Quadro

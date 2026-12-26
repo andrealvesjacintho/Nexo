@@ -402,11 +402,11 @@ impl Sessao{
         self.terminar(g.antes)?;
         Ok(Nenhum)
     }
-    pub fn seta(&mut self,dir:Point,shift:bool)->Result<()>{
-        if self.ids.is_empty(){self.camera.pan(dir*(-if shift{200.}else{50.}));return self.salvar()}
+    pub fn seta(&mut self,dir:Point,shift:bool,linhas:bool)->Result<()>{
+        if self.ids.is_empty(){self.camera.pan(dir*(-if shift{192.}else{48.}));return self.salvar()}
         if !self.livre(){return Ok(())}
-        let Some(base)=self.escolhidas().next().map(|i|i.position)else{return Ok(())};
-        let passo=32.;
+        let Some((base,_))=crate::arte::limites(self.b(),Some(&self.ids))else{return Ok(())};
+        let passo=crate::arte::passo_grade(self.camera.zoom,linhas);
         let eixo=|d:f64,a:f64|if d==0.{0.}else{((d*a/passo+1e-8).floor()+1.)*passo*d-a};
         let v=p(eixo(dir.x,base.x),eixo(dir.y,base.y));
         let ids=self.ids.clone();

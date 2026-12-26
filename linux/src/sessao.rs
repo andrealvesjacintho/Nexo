@@ -75,7 +75,7 @@ impl Sessao {
     pub fn consolidar(&mut self, fechar:bool)->Result<()> {
         self.cancelar();
         self.salvar()?;
-        self.banco.flush(fechar)
+        if fechar {self.banco.flush(true)}else{self.banco.request_checkpoint()}
     }
     pub fn terminar(&mut self, antes:Board)->Result<()> {
         self.m().follow_corners();
@@ -232,7 +232,8 @@ impl Sessao {
     pub fn desenquadrar(&mut self,selecionados:bool,zoom:bool)->Result<()>{
         let Some((a,b))=crate::arte::limites(self.b(),if selecionados{Some(&self.ids)}else{None})else{if !selecionados{self.camera.recenter();return self.salvar()}return Ok(())};
         self.camera.center=(a+b)/2.;
-        if zoom{self.camera.zoom=((self.vista.x-165.).max(1.)/(b.x-a.x).max(1.)).min((self.vista.y-195.).max(1.)/(b.y-a.y).max(1.)).clamp(0.01,4.);}
+        let escala=((self.vista.x-165.).max(1.)/(b.x-a.x).max(1.)).min((self.vista.y-195.).max(1.)/(b.y-a.y).max(1.)).clamp(0.01,4.);
+        self.camera.zoom=if zoom {escala} else {self.camera.zoom.min(escala)};
         self.salvar()
     }
 }

@@ -52,14 +52,17 @@ passo=inicio
 trap falhou EXIT
 esperar(){
   for i in $(seq 1 100); do
-    if xdotool search --onlyvisible --name "$1" >/dev/null; then sleep 0.45; return 0; fi
+    # WM_NAME perde o travessão e os acentos em algumas combinações de GTK e X11.
+    local titulo
+    titulo=$(xdotool getactivewindow getwindowname 2>/dev/null || true)
+    if [[ $titulo =~ $1 ]]; then sleep 0.45; return 0; fi
     kill -0 "$pid" || return 1
     sleep 0.15
   done
   echo "Janela não encontrada ($1)"; xdotool getactivewindow getwindowname || true; return 1
 }
 tecla(){ xdotool key --clearmodifiers "$@"; sleep 0.20; }
-clique(){ xdotool mousemove --sync "$1" "$2"; xdotool click 1; sleep 0.18; }
+clique(){ xdotool mousemove "$1" "$2"; xdotool click 1; sleep 0.18; }
 arrastar(){
   xdotool mousemove "$1" "$2" mousedown 1
   for i in 1 2 3 4 5 6; do xdotool mousemove --sync "$(($1+($3-$1)*i/6))" "$(($2+($4-$2)*i/6))"; sleep 0.03; done

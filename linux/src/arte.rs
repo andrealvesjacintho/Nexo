@@ -336,10 +336,16 @@ pub fn barbante(c:&C,v:&[Point],l:&Cord,alfa:f64,z:f64){
     poligono(c,v,0x211719,0.31*alfa,l.width*0.86);
     let _=c.restore();
 }
+// A grade e o encaixe das setas usam o mesmo passo em unidades do quadro.
+pub fn passo_grade(z:f64,linhas:bool)->f64 {
+    let mut passo=28.;
+    while passo*z<16. {passo*=2.;}
+    while passo*z>42. {passo*=0.5;}
+    passo*if linhas {1.75} else {1.}
+}
 fn grade(c:&C,camera:Camera,v:Point,cfg:&Preferencias){
     if cfg.grade==0{return}
-    let mut passo=if cfg.grade==1{24.}else{64.}*camera.zoom;
-    while passo<14.{passo*=2.;}
+    let passo=passo_grade(camera.zoom,cfg.grade==2)*camera.zoom;
     let origem=camera.screen(Point::default(),v);
     let mut x=origem.x.rem_euclid(passo);
     let y0=origem.y.rem_euclid(passo);

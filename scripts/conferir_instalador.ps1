@@ -23,7 +23,24 @@ public static class JanelaNexo {
     }
     public static IntPtr Pasta(IntPtr pai) {
         IntPtr campo=IntPtr.Zero;
-        EnumChildWindows(pai,(h,x)=>{if(GetDlgCtrlID(h)==1019||Classe(h)=="Edit"){campo=h;return false;}return true;},IntPtr.Zero);return campo;
+        EnumChildWindows(pai,(h,x)=>{if(Classe(h)=="Edit" && GetDlgCtrlID(h)==1019){campo=h;return false;}return true;},IntPtr.Zero);return campo;
+    }
+    [DllImport("user32.dll",EntryPoint="SendMessageW",CharSet=CharSet.Unicode)] static extern IntPtr TextoWin(IntPtr h,int msg,IntPtr n,StringBuilder b);
+    public static string Texto(IntPtr h){
+        var b=new StringBuilder(512);TextoWin(h,13,(IntPtr)b.Capacity,b);return b.ToString();
+    }
+    [DllImport("user32.dll")] public static extern bool IsWindowEnabled(IntPtr h);
+    public static string Diagnostico(int pid){
+        var s=new StringBuilder();
+        EnumWindows((h,x)=>{ int p;GetWindowThreadProcessId(h,out p);
+          if(p==pid&&Classe(h)=="#32770"){
+            s.AppendLine(Texto(h));
+            EnumChildWindows(h,(c,y)=>{
+              var tipo=Classe(c);
+              if(tipo=="Button"||tipo=="Edit"||tipo=="Static")
+                s.AppendLine(GetDlgCtrlID(c)+" "+tipo+" "+IsWindowEnabled(c)+" "+Texto(c));
+              return true;},IntPtr.Zero);
+          }return true;},IntPtr.Zero);return s.ToString();
     }
     [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr win, int id);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr win,IntPtr after,string classe,string nome);
@@ -50,15 +67,17 @@ function Iniciar-InstalacaoVisual {
         $entrada=[JanelaNexo]::Pasta($h)
         if([intptr]$entrada -ne [intptr]::Zero){break}
     }
-    if([intptr]$entrada -eq [intptr]::Zero){throw 'Página de escolha do diretório não apareceu'}
-    [void][JanelaNexo]::SendMessage($entrada,12,0,$dir)
-    Start-Sleep -Milliseconds 350
+    if([intptr]$entrada -eq [intptr]::Zero){[JanelaNexo]::Diagnostico($p.Id);throw 'Página de escolha do diretório não apareceu'}
+    if([JanelaNexo]::SendMessage($entrada,12,0,$dir) -eq [intptr]::Zero){throw 'Não foi possível preencher o destino'}
+    Start-Sleep -Milliseconds 650
+    if([JanelaNexo]::Texto($entrada) -ne $dir -or ![JanelaNexo]::IsWindowEnabled([JanelaNexo]::GetDlgItem($h,1))){[JanelaNexo]::Diagnostico($p.Id);throw 'Destino não aceito pelo assistente'}
     [void][JanelaNexo]::PostMessage($h,0x0111,1,[JanelaNexo]::GetDlgItem($h,1))
     for($n=0;$n -lt 150;$n++){
         Start-Sleep -Milliseconds 250
         if(Test-Path -LiteralPath $chave){break}
+        if($p.HasExited){throw "O assistente saiu, código $($p.ExitCode)"}
     }
-    if(!(Test-Path -LiteralPath $chave)){throw 'O assistente não instalou no destino informado'}
+    if(!(Test-Path -LiteralPath $chave)){[JanelaNexo]::Diagnostico($p.Id);throw 'O assistente não instalou no destino informado'}
     Start-Sleep -Seconds 1
     [void][JanelaNexo]::PostMessage($h,0x0111,1,[JanelaNexo]::GetDlgItem($h,1))
     if(!$p.WaitForExit(18000) -or $p.ExitCode -ne 0){throw 'O assistente não concluiu'}

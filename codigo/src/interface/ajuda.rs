@@ -137,7 +137,7 @@ impl App {
             });
         }
         g.panel_radius(rect(0., 0., L, H), self.settings.grain, 15.);
-        g.chalk(34., 32., 34, 0xf2f2f2);
+        g.chalk(34., 32., 35, 0xf2f2f2);
         t.text(g, "Ajuda do Nexo", rect(57., 8., 400., 46.), 5, 0xffffff);
         t.text(
             g,

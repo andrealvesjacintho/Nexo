@@ -69,7 +69,7 @@ impl App {
         } else if p.y >= b.top as f64 + 44. && p.y < b.top as f64 + 86. {
             self.settings.fechar_direita = !self.settings.fechar_direita;
             write_settings(&self.library.folder, &self.settings);
-            // Fecha o menu antes de mover a engrenagem para a outra ponta.
+            // Fecha o menu antes de mover o botão de configurações para a outra ponta.
             self.library.configurando = false;
         }
         true
@@ -81,7 +81,7 @@ impl App {
         let guia = self.botao_inicio(3);
         let sobre = inside(self.cursor, guia) && !self.modal();
         g.round(guia, 9., if sobre { 0x343434 } else { 0x181818 }, 0x363636);
-        g.chalk(guia.left + 22., 56., if sobre { 35 } else { 34 }, 0xf2f2f2);
+        g.chalk(guia.left + 22., 56., 35, 0xf2f2f2);
         g.round(
             mais,
             9.,
@@ -100,18 +100,8 @@ impl App {
             0x181818
         };
         g.round(b, 9., fundo, 0x363636);
-        // Contorno vetorial da engrenagem no mesmo peso dos ícones da barra.
-        let x = b.left + 22.;
-        let tinta = rgb(g.ui(0xf2f2f2));
-        for k in 0..8 {
-            let a = k as f64 * std::f64::consts::FRAC_PI_4;
-            let ponta = |r: f64| Point::new(x as f64 + r * a.cos(), 56. + r * a.sin());
-            g.line(ponta(7.), ponta(10.5), tinta, 3.5);
-        }
-        g.dot(x, 56., 8., g.ui(0xf2f2f2));
-        g.dot(x, 56., 6.3, g.ui(fundo));
-        g.dot(x, 56., 3.5, g.ui(0xf2f2f2));
-        g.dot(x, 56., 2., g.ui(fundo));
+        // A biblioteca usa os mesmos três pontos da barra lateral, inclusive no tema claro.
+        g.chalk(b.left + 22., 56., 10, 0xf2f2f2);
         if !self.library.configurando {
             return;
         }

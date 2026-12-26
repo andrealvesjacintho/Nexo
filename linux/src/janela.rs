@@ -112,7 +112,7 @@ pub fn perguntar(pai:&impl IsA<gtk::Window>,titulo:&str,valor:&str,acao:&str,f:i
 pub struct Ui{
     pub win:gtk::ApplicationWindow,pub painel:gtk::Box,pub area:gtk::DrawingArea,
     pub contexto:gtk::Box,pub zoom:gtk::Label,pub titulo:gtk::Label,
-    pub ferramentas:RefCell<Vec<gtk::Button>>,
+    pub ferramentas:RefCell<Vec<gtk::Button>>,pub historico:[gtk::Button;2],
     pub sessao:RefCell<Option<Sessao>>,pub pref:RefCell<Preferencias>,
     pub espaco:Cell<bool>,pub ctrl:Cell<bool>,pub arrastando:Cell<u32>,
     pub css:gtk::CssProvider,pub icones:RefCell<HashMap<(usize,bool,i32),Pixbuf>>,
@@ -135,7 +135,7 @@ impl Ui {
         let area=gtk::DrawingArea::builder().focusable(true).vexpand(true).hexpand(true).build();
         let u=Rc::new(Self{
             win,painel,area,contexto:linha(5),zoom:gtk::Label::new(None),titulo:gtk::Label::new(None),
-            ferramentas:Default::default(),sessao:Default::default(),pref:RefCell::new(Preferencias::ler()),
+            ferramentas:Default::default(),historico:std::array::from_fn(|_|gtk::Button::new()),sessao:Default::default(),pref:RefCell::new(Preferencias::ler()),
             espaco:Cell::new(false),ctrl:Cell::new(false),arrastando:Cell::new(0),css:gtk::CssProvider::new(),
             icones:Default::default(),aviso,mensagem,simbolo,seq:Cell::new(0),
             ultimo:Default::default(),animando:Cell::new(false),miniaturas:Cell::new(0),fila:Default::default(),
@@ -143,6 +143,10 @@ impl Ui {
         });
         gtk::style_context_add_provider_for_display(&WidgetExt::display(&u.win),&u.css,gtk::STYLE_PROVIDER_PRIORITY_APPLICATION);
         u.tema();u.eventos();
+        for (indice,b) in u.historico.iter().enumerate(){
+            let fraco=Rc::downgrade(&u);
+            b.connect_clicked(move |_|if let Some(u)=fraco.upgrade(){u.fazer(|s|s.historico(indice==1))});
+        }
         let fraco=Rc::downgrade(&u);
         u.win.connect_close_request(move |_|{
             if let Some(u)=fraco.upgrade(){
