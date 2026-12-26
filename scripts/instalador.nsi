@@ -26,6 +26,10 @@ VIAddVersionKey "LegalCopyright" "André"
 !define MUI_FINISHPAGE_RUN_TEXT "Abrir o Nexo"
 !define MUI_UNCONFIRMPAGE_TEXT_TOP "O aplicativo e o atalho desta versão serão removidos. Os quadros e as preferências pessoais serão preservados."
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Escolha uma pasta vazia e com permissão de escrita para o Nexo ${VERSAO}. O programa, os quadros e as preferências ficam juntos nela."
+!define MUI_DIRECTORYPAGE_TEXT_DESTINATION "Pasta do Nexo"
+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE ConferirPasta
+!insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -37,8 +41,48 @@ Function .onInit
     MessageBox MB_ICONSTOP "Esta versão exige Windows de 64 bits." /SD IDOK
     Abort
   ${EndIf}
-  ; Evita que um diretório personalizado misture bibliotecas de versões diferentes.
-  StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Nexo\${VERSAO}"
+  ; A instalação silenciosa respeita /D e usa as mesmas proteções da tela de destino.
+  IfSilent 0 +2
+  Call ConferirPasta
+FunctionEnd
+
+Function ConferirPasta
+  GetFullPathName $INSTDIR "$INSTDIR"
+  ReadRegStr $0 HKCU "${CHAVE}" "InstallLocation"
+  ${If} $0 != ""
+  ${AndIf} $0 != "$INSTDIR"
+    MessageBox MB_ICONSTOP "O Nexo ${VERSAO} está em $0. Escolha essa pasta para reinstalar ou desinstale essa versão antes de mudar o destino." /SD IDOK
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+  ${If} $0 == ""
+    ; Não misture arquivos de outra instalação com uma cópia nova.
+    FindFirst $1 $2 "$INSTDIR\*"
+    loop_arquivos:
+      StrCmp $2 "" fim_arquivos
+      StrCmp $2 "." proximo_arquivo
+      StrCmp $2 ".." proximo_arquivo
+      FindClose $1
+      MessageBox MB_ICONSTOP "Escolha uma pasta vazia ou nova para manter suas versões separadas." /SD IDOK
+      SetErrorLevel 3
+      Abort
+    proximo_arquivo:
+      FindNext $1 $2
+      Goto loop_arquivos
+    fim_arquivos:
+    FindClose $1
+  ${EndIf}
+  ClearErrors
+  CreateDirectory "$INSTDIR"
+  IfErrors sem_permissao
+  GetTempFileName $1 "$INSTDIR"
+  IfErrors sem_permissao
+  Delete "$1"
+  Return
+  sem_permissao:
+    MessageBox MB_ICONSTOP "O Nexo precisa de uma pasta com permissão de escrita. Escolha outra pasta." /SD IDOK
+    SetErrorLevel 4
+    Abort
 FunctionEnd
 
 Section "Nexo"
@@ -50,8 +94,7 @@ Section "Nexo"
   SetOverwrite on
   CreateDirectory "$INSTDIR\quadros"
   WriteUninstaller "$INSTDIR\Desinstalar.exe"
-  CreateDirectory "$SMPROGRAMS\Nexo"
-  CreateShortcut "$SMPROGRAMS\Nexo\${PROGRAMA}.lnk" "$INSTDIR\Nexo.exe"
+  CreateShortcut "$SMPROGRAMS\${PROGRAMA}.lnk" "$INSTDIR\Nexo.exe"
   WriteRegStr HKCU "${CHAVE}" "DisplayName" "${PROGRAMA}"
   WriteRegStr HKCU "${CHAVE}" "DisplayVersion" "${VERSAO}"
   WriteRegStr HKCU "${CHAVE}" "Publisher" "André"
@@ -65,7 +108,8 @@ SectionEnd
 
 Function un.onInit
   ; O desinstalador só pode tocar sua própria pasta de instalação.
-  StrCmp $INSTDIR "$LOCALAPPDATA\Programs\Nexo\${VERSAO}" +2 0
+  ReadRegStr $0 HKCU "${CHAVE}" "InstallLocation"
+  StrCmp $INSTDIR "$0" +2 0
   Abort
 FunctionEnd
 
@@ -82,8 +126,7 @@ Section "Uninstall"
     DeleteRegKey HKCU "Software\Classes\Nexo.Quadro"
     System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   ${EndIf}
-  Delete "$SMPROGRAMS\Nexo\${PROGRAMA}.lnk"
-  RMDir "$SMPROGRAMS\Nexo"
+  Delete "$SMPROGRAMS\${PROGRAMA}.lnk"
   Delete "$INSTDIR\Nexo.exe"
   Delete "$INSTDIR\Desinstalar.exe"
   ; Remove o INI distribuído somente se o conteúdo continuar idêntico.
@@ -97,5 +140,6 @@ Section "Uninstall"
   DeleteRegKey HKCU "${CHAVE}"
   RMDir "$INSTDIR\quadros"
   RMDir "$INSTDIR"
+  StrCmp $INSTDIR "$LOCALAPPDATA\Programs\Nexo\${VERSAO}" 0 +2
   RMDir "$LOCALAPPDATA\Programs\Nexo"
 SectionEnd

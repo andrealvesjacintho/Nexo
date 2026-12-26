@@ -2,20 +2,93 @@
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {throw 'Ambiente não isolado'}
 $v=(Select-String -Path codigo/Cargo.toml -Pattern '^version = "([0-9.]+)"$' | Select-Object -First 1).Matches[0].Groups[1].Value
-$dir=Join-Path $env:LOCALAPPDATA "Programs\Nexo\$v"
+# Exercita a seleção real de destino e cliques apenas nas janelas deste ensaio descartável.
+Add-Type -TypeDefinition @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class JanelaNexo {
+    [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr win, int id);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowEx(IntPtr win,IntPtr after,string classe,string nome);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr SendMessage(IntPtr win,int msg,IntPtr w,string texto);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr win,int msg,IntPtr w,IntPtr l);
+    [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr win,[Out] int[] r);
+    [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr win);
+}
+'@
+function Iniciar-InstalacaoVisual {
+    $p=Start-Process -FilePath "builds\Nexo-$v-Setup.exe" -WindowStyle Hidden -PassThru
+    for($n=0;$n -lt 80;$n++){
+        Start-Sleep -Milliseconds 200
+        $p.Refresh()
+        if($p.HasExited){throw 'O assistente saiu na primeira página'}
+        $h=$p.MainWindowHandle
+        if($h -ne [intptr]::Zero -and [JanelaNexo]::GetDlgItem($h,1) -ne [intptr]::Zero){break}
+    }
+    if($h -eq [intptr]::Zero){throw 'Assistente sem janela'}
+    Start-Sleep -Milliseconds 650
+    [void][JanelaNexo]::PostMessage([JanelaNexo]::GetDlgItem($h,1),0xf5,0,0)
+    for($n=0;$n -lt 40;$n++){
+        Start-Sleep -Milliseconds 200
+        $filha=[JanelaNexo]::FindWindowEx($h,0,'#32770',[System.Management.Automation.Language.NullString]::Value)
+        $entrada=if($filha -ne [intptr]::Zero){[JanelaNexo]::GetDlgItem($filha,1019)}else{0}
+        if([intptr]$entrada -ne [intptr]::Zero){break}
+    }
+    if([intptr]$entrada -eq [intptr]::Zero){throw 'Página de escolha do diretório não apareceu'}
+    [void][JanelaNexo]::SendMessage($entrada,12,0,$dir)
+    Start-Sleep -Milliseconds 350
+    [void][JanelaNexo]::PostMessage([JanelaNexo]::GetDlgItem($h,1),0xf5,0,0)
+    for($n=0;$n -lt 150;$n++){
+        Start-Sleep -Milliseconds 250
+        if(Test-Path -LiteralPath $chave){break}
+    }
+    if(!(Test-Path -LiteralPath $chave)){throw 'O assistente não instalou no destino informado'}
+    Start-Sleep -Seconds 1
+    [void][JanelaNexo]::PostMessage([JanelaNexo]::GetDlgItem($h,1),0xf5,0,0)
+    if(!$p.WaitForExit(18000) -or $p.ExitCode -ne 0){throw 'O assistente não concluiu'}
+    if((Get-ItemProperty -LiteralPath $chave).InstallLocation -ne $dir){throw 'Destino divergente'}
+}
+function Criar-QuadroNexo($p,$pasta) {
+    $r=New-Object int[] 4
+    $h=$p.MainWindowHandle
+    [void][JanelaNexo]::GetClientRect($h,$r)
+    $z=[JanelaNexo]::GetDpiForWindow($h)/96.0
+    $pos=[int]($r[2]-140*$z)+[int](56*$z)*65536
+    [void][JanelaNexo]::PostMessage($h,0x0200,0,$pos)
+    [void][JanelaNexo]::PostMessage($h,0x0201,1,$pos)
+    [void][JanelaNexo]::PostMessage($h,0x0202,0,$pos)
+    Start-Sleep -Milliseconds 600
+    [void][JanelaNexo]::PostMessage($h,0x0102,13,0)
+    for($i=0;$i -lt 40;$i++){
+        Start-Sleep -Milliseconds 250
+        if(Test-Path -LiteralPath "$pasta\quadros\Quadro.nexo"){break}
+    }
+    if(!(Test-Path -LiteralPath "$pasta\quadros\Quadro.nexo")){throw "Quadro sintético fora do destino. Área $r, escala $z"}
+}
+$padrao=Join-Path $env:LOCALAPPDATA "Programs\Nexo\$v"
+$dir=Join-Path $env:RUNNER_TEMP "Biblioteca individual çã\Nexo $v"
+$inicio=Join-Path $env:RUNNER_TEMP "Abrir de outra pasta"
+[void](New-Item -ItemType Directory -Path $inicio)
+$documentos=Join-Path ([Environment]::GetFolderPath('MyDocuments')) "Nexo"
+$vestigios=@($documentos,$padrao,"$env:APPDATA\Nexo","$env:LOCALAPPDATA\Nexo","$inicio\quadros","$inicio\nexo_config.ini")
+function Conferir-Isolamento {
+    foreach($path in $vestigios){if(Test-Path -LiteralPath $path){throw "Estado fora da biblioteca em $path"}}
+}
+Conferir-Isolamento
 $chave="HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nexo-$v"
-$menu=Join-Path ([Environment]::GetFolderPath('Programs')) "Nexo\Nexo $v.lnk"
+$menu=Join-Path ([Environment]::GetFolderPath('Programs')) "Nexo $v.lnk"
 if ((Test-Path -LiteralPath $dir) -or (Test-Path -LiteralPath $chave)) {throw 'Instalação anterior'}
 function Instalar-Nexo {
-    $setup=Start-Process -FilePath "builds\Nexo-$v-Setup.exe" -ArgumentList '/S' -WindowStyle Hidden -Wait -PassThru
+    $setup=Start-Process -FilePath "builds\Nexo-$v-Setup.exe" -ArgumentList "/S /D=$dir" -WindowStyle Hidden -Wait -PassThru
     if($setup.ExitCode -ne 0) {throw 'Falha de instalação'}
     if(!(Test-Path $menu) -or !(Test-Path $chave) -or (Get-FileHash "$dir\Nexo.exe").Hash -ne (Get-FileHash Nexo.exe).Hash) {throw 'Instalação divergente'}
     if((Get-Content -LiteralPath "$dir\nexo_config.ini" -Raw).Trim() -ne 'pasta_quadros=quadros') {throw 'Biblioteca incorreta'}
 }
+Iniciar-InstalacaoVisual
 Instalar-Nexo
 if ((Get-ChildItem -LiteralPath "$dir\quadros" -Force)) {throw 'Biblioteca não está vazia'}
-function Conferir-Janela {
-    $p=Start-Process -FilePath "$dir\Nexo.exe" -WorkingDirectory $env:RUNNER_TEMP -PassThru -WindowStyle Hidden
+function Conferir-Janela($base,$criar) {
+    $p=Start-Process -FilePath "$base\Nexo.exe" -WorkingDirectory $inicio -PassThru -WindowStyle Hidden
     for($i=0;$i -lt 90;$i++){
         Start-Sleep -Milliseconds 200
         $p.Refresh()
@@ -24,14 +97,26 @@ function Conferir-Janela {
     }
     Start-Sleep -Seconds 1
     $p.Refresh()
+    if($criar){Criar-QuadroNexo $p $base; Start-Sleep -Milliseconds 800}
     if($p.MainWindowTitle -notmatch 'Nexo' -or !$p.Responding -or !$p.CloseMainWindow() -or !$p.WaitForExit(10000) -or $p.ExitCode -ne 0){throw 'Falha de execução'}
 }
-Conferir-Janela
+Conferir-Janela $dir $true
+Conferir-Isolamento
+$hashInicial=(Get-FileHash "$dir\quadros\Quadro.nexo").Hash
+$solto=Join-Path $env:RUNNER_TEMP 'Cópia sem configuração'
+[void](New-Item -ItemType Directory -Path $solto)
+Copy-Item -LiteralPath "$dir\Nexo.exe" -Destination $solto
+Conferir-Janela $solto $true
+Conferir-Isolamento
+if((Get-FileHash "$dir\quadros\Quadro.nexo").Hash -ne $hashInicial){throw 'Biblioteca compartilhada'}
+Write-Output 'O instalador respeitou a pasta escolhida e as duas cópias criaram quadros independentes.'
 # Sentinelas de conteúdo conhecido verificam preservação, sem abrir arquivos como quadros reais.
 $itens=@('amostra.nexo','amostra.bak.nexo','.preferencias.json')
 foreach($nome in $itens){[IO.File]::WriteAllText("$dir\quadros\$nome",'{}')}
 Instalar-Nexo
 function Conferir-Dados {
+    Conferir-Isolamento
+    if((Get-FileHash "$dir\quadros\Quadro.nexo").Hash -ne $hashInicial){throw 'O quadro não foi preservado'}
     foreach($nome in $itens){if([IO.File]::ReadAllText("$dir\quadros\$nome") -ne '{}'){throw 'Dados alterados'}}
 }
 Conferir-Dados
