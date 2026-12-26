@@ -21,6 +21,7 @@ pub(super) struct Library {
     pub board_export: Option<PathBuf>,
     pub confirmed: Option<Instant>,
     backup_menu: bool,
+    pub(super) configurando:bool,
     automatic: Vec<storage::backup::CopyInfo>,
     page: usize,
     confirm_copy: Option<(usize, storage::backup::Action)>,
@@ -52,10 +53,7 @@ pub(super) struct Library {
     pub closing: bool,
     quit_after: bool,
 }
-// A área clicável fica fixa à direita da marca durante toda a animação.
-fn lighter_box() -> BoxF {
-    rect(94., 39., 49., 52.)
-}
+mod cabecalho;
 struct Card {
     path: PathBuf,
     emoji: String,
@@ -215,6 +213,7 @@ impl Library {
             board_export: None,
             confirmed: None,
             backup_menu: false,
+            configurando:false,
             automatic: vec![],
             page: 0,
             confirm_copy: None,
@@ -307,7 +306,7 @@ impl App {
         let l = &self.library;
         if self.busy() || l.previews.is_some() || l.quit_after {
             16
-        } else if l.confirmed.is_some() || self.last_save.is_some()
+        } else if self.aviso.is_some() || l.confirmed.is_some() || self.last_save.is_some()
             || self.storage.as_ref().is_some_and(|s| {
                 let t = s.status();
                 t.pending > 0 || t.error.is_some()
@@ -359,6 +358,7 @@ impl App {
         self.library.menu=None;
         self.library.backup_menu=false;
         self.library.confirm_copy=None;
+        self.library.configurando=false;
         if pacotes!=0 {
             self.library.fila_explorer=arquivos.into();
             self.library.importados_explorer=0;
@@ -549,6 +549,7 @@ impl App {
     }
     // Conclui a troca de quadro após gravar os dados.
     fn after_close(&mut self, next: Next) {
+        self.library.configurando=false;
         self.origem_corda=None;
         self.destino_corda=None;
         let old = std::mem::take(&mut self.path);
@@ -720,11 +721,11 @@ impl App {
                         let pulados=std::mem::take(&mut self.library.ignorados_explorer);
                         self.refresh();
                         // Decidir manter o local ou ignorar não publica nenhum arquivo.
-                        self.message=Some(if feitos==0 {
+                        self.avisar(if feitos==0 {
                             "Nenhum quadro importado. Arquivos locais preservados.".into()
                         } else {
                             format!("Importação concluída · Importados: {feitos} · Ignorados: {pulados}")
-                        });
+                        },17);
                     }
                 }
                 Ok(Done::Opened(path, db, state, a, p)) => match self.upload_all(p) {
@@ -912,6 +913,7 @@ impl App {
         if self.cropping() {
             return;
         }
+        if self.library.configurando && c==27 {self.library.configurando=false;return}
         if self.library.backup_menu && c == 27 {
             self.library.backup_menu = false;
             self.library.confirm_copy = None;
@@ -1083,6 +1085,7 @@ impl App {
             return false;
         }
         self.tip.motion(false);
+        if self.home() && self.controles_inicio(p){return true}
         if self.home() && self.backup_click(p) {
             return true;
         }
@@ -1169,11 +1172,11 @@ impl App {
             }
             return true;
         }
-        if inside(p, lighter_box()) {
+        if inside(p, self.isqueiro()) {
             self.request_quit();
             return true;
         }
-        if inside(p, rect(self.view().x as f32 - 94., 34., 44., 44.)) {
+        if inside(p,self.botao_inicio(1)) {
             self.create();
             return true;
         }
@@ -1213,19 +1216,6 @@ impl App {
         g.icon(316., 38., 5, if undo { 0xf5f5f5 } else { 0x909090 });
         g.icon(356., 38., 6, if redo { 0xf5f5f5 } else { 0x909090 });
 
-        // Falhas continuam legíveis até a resolução.
-        if let Some(error) = self.storage.as_ref().and_then(|s| s.status().error) {
-            t.text(
-                g,
-                &format!("Erro ao salvar: {error}"),
-                rect(400., 15., 550., 46.),
-                0,
-                0xe1b387,
-            );
-        } else if self.save_fade.amount() > 0. {
-            let icon = if self.backup_cloud { 11 } else { 10 };
-            g.chalk_alpha(408., 38., icon, 0xeeeeee, self.save_fade.amount() * 0.82);
-        }
     }
     // Desenha os diálogos sobre o conteúdo.
     pub(super) fn overlay(&self) {
@@ -1319,23 +1309,6 @@ impl App {
             );
             g.icon(x + 350., y + 141., 22, 0x111111);
         }
-        if (self.modal() || self.home())
-            && let Some(m) = &self.message
-        {
-            let exists = m == crate::storage::EXISTING_FILE;
-            if exists {
-                g.icon(42., self.view().y as f32 - 24., 20, 0xffffff);
-            }
-            t.text(
-                g,
-                m,
-                rect(if exists { 64. } else { 30. }, self.view().y as f32 - 44., 850., 40.),
-                0,
-                if m.starts_with("Importação concluída") {0x9ae6b4}
-                else if m.starts_with("Falha ao importar") {0xff9090}
-                else if exists || m.starts_with("Nenhum quadro importado") { 0xffffff } else { 0xff9977 },
-            );
-        }
     }
     // Renderiza cartões e controles da biblioteca.
     pub(super) fn lighter_playing(&self) -> bool {
@@ -1345,7 +1318,7 @@ impl App {
 
     pub(super) fn update_lighter(&mut self) {
         let hover = self.home() && !self.modal() && !self.busy()
-            && self.library.menu.is_none() && inside(self.cursor, lighter_box());
+            && !self.library.configurando && self.library.menu.is_none() && inside(self.cursor, self.isqueiro());
         let slide = &mut self.library.lighter_slide;
         if hover != slide.open {
             slide.flip();
@@ -1371,7 +1344,7 @@ impl App {
         // O isqueiro cresce para cima e para a esquerda até a ponta da folha.
         let t = self.library.lighter_slide.amount();
         let side = 39. + 9. * t;
-        let b = rect(132. - side, 84. - side * 0.8, side, side);
+        let b = rect(self.deslocamento_marca()+132. - side, 84. - side * 0.8, side, side);
         let hover = self.library.lighter_since;
         if g.claro.get() {
             // Mesma silhueta e pivô do fogo, com tinta escura no tema claro.
@@ -1498,13 +1471,13 @@ impl App {
         g.panel(rect(-12., -12., w + 24., 124.), self.settings.grain);
         // Inclina a folha pelo centro, sincronizada com a chama.
         let turn = -18. * self.library.lighter_slide.amount() as f64;
-        let logo = Frame::new(Point::new(50., 27.), Point::new(44., 44.), turn);
+        let dx=self.deslocamento_marca();
+        let logo = Frame::new(Point::new(50.+dx as f64, 27.), Point::new(44., 44.), turn);
         g.oriented(logo, || {
-            g.chalk(72., 49., 18, 0);
+            g.chalk(72.+dx, 49., 18, 0);
         });
         self.draw_lighter();
-        g.round(rect(w - 94., 34., 44., 44.), 9., if inside(self.cursor,rect(w-94.,34.,44.,44.)){0xd0d0d0}else{0xf2f2f2}, 0);
-        g.icon(w - 72., 56., 7, 0x111111);
+        self.desenhar_inicio();
         if let Some(i) = self.library.menu {
             let r = self.menu_box(i);
             g.panel(r, self.settings.grain);
@@ -1533,14 +1506,9 @@ impl App {
                 );
             }
         }
-        if let Some(at) = self.library.confirmed {
-            // Entrada e saída suaves, com pausa no centro.
-            let time = at.elapsed().as_secs_f32();
-            let k = (time.min(1.8-time) / 0.28).clamp(0.,1.);
-            g.chalk_alpha(self.view().x as f32 - 188., 56., 17, 0xffffff, k*k*(3.-2.*k));
-        }
         self.backup_draw();
         self.overlay();
+        self.desenhar_aviso();
         self.draw_feedback();
         let _ = g.finish();
     }
@@ -1562,7 +1530,6 @@ impl App {
         self.naming() && inside(p,rect(r.left+24.,r.top+56.,382.,42.))
     }
     pub(super) fn library_hint(&self,p:Point)->Option<(BoxF,&'static str)> {
-        let w=self.view().x as f32;
         if let Some(dialog)=&self.library.dialog {
             let r=self.dialog_box();
             if matches!(dialog,Dialog::Emoji(_)) {
@@ -1576,20 +1543,22 @@ impl App {
             return [(rect(r.left+180.,r.top+122.,105.,38.),"Cancelar"),(rect(r.left+294.,r.top+122.,112.,38.),"Confirmar")].into_iter().find(|(b,_)|inside(p,*b))
         }
         if !self.home() {return None}
+        if inside(p,self.botao_inicio(0)) && !self.modal(){return Some((self.botao_inicio(0),"Configurações"))}
+        if self.library.configurando {return None}
         if let Some(i)=self.library.menu {
             let r=self.menu_box(i);
             return inside(p,r).then_some((r,""))
         }
         if let Some(hit)=self.backup_hint(p) {return Some(hit)}
         if self.modal() || self.cloud_open() {return None}
-        if inside(p,lighter_box()) {
+        if inside(p,self.isqueiro()) {
             // Centraliza a dica no isqueiro expandido, preservando a área de clique.
-            let mut anchor=lighter_box();
-            anchor.left=84.;
-            anchor.right=132.;
+            let mut anchor=self.isqueiro();
+            anchor.left-=10.;
+            anchor.right-=11.;
             return Some((anchor,"Fechar o Nexo"))
         }
-        let add=rect(w-94.,34.,44.,44.);
+        let add=self.botao_inicio(1);
         if inside(p,add) {return Some((add,"Novo quadro"))}
         if p.y>=135. {
             for i in 0..self.library.cards.len() {

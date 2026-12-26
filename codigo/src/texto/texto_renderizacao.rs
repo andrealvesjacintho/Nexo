@@ -357,6 +357,9 @@ impl App {
                 missing.into_iter().collect::<Vec<_>>().join(", ")
             ))
         };
+        if let Some(aviso)=self.missing.clone() {
+            self.avisar(aviso,13);
+        }
     }
     // Recorta e desenha texto, seleção e cursor na caixa.
     // Geometria comum ao editor, miniaturas e exportação.

@@ -27,7 +27,7 @@ impl App {
         let w = 340f32.min(v.x as f32 - 16.);
         (
             rect(
-                (v.x as f32 - w - 50.).max(8.),
+                if self.settings.fechar_direita {self.botao_inicio(2).left.min(v.x as f32-w-8.)} else {(v.x as f32 - w - 50.).max(8.)},
                 81.,
                 w,
                 if self.library.confirm_copy.is_some() {
@@ -239,7 +239,6 @@ impl App {
     // Trata clique na nuvem, menu, cancelar e decisões explícitas de colisão.
     pub(super) fn backup_click(&mut self, p: Point) -> bool {
         let boxr = self.backup_box();
-        let v = self.view().x as f32;
         if let Some(progress) = &self.library.backup_progress {
             if inside(p, rect(boxr.left + 281., boxr.top + 184., 112., 38.)) {
                 progress.cancel.store(true, Relaxed);
@@ -264,7 +263,7 @@ impl App {
             self.click_copies(p);
             return true;
         }
-        if inside(p, rect(v - 150., 34., 44., 44.)) {
+        if inside(p, self.botao_inicio(2)) {
             self.library.menu = None;
             self.library.page = 0;
             self.library.confirm_copy = None;
@@ -284,7 +283,7 @@ impl App {
         let g = &self.graphics;
         let t = &self.theme;
         let v = self.view().x as f32;
-        let r = rect(v - 150., 34., 44., 44.);
+        let r = self.botao_inicio(2);
         let hover = inside(self.cursor, r);
         g.round_raw(r,8.,if g.claro.get(){if hover {0xdadada}else{0xeeeeee}}else if hover {0x343434}else{0x181818},if g.claro.get(){0xbdbdbd}else{0x363636});
         let x = r.left + 22.;
@@ -416,7 +415,7 @@ impl App {
             }
             return None
         }
-        let r=rect(self.view().x as f32-150.,34.,44.,44.);
+        let r=self.botao_inicio(2);
         inside(p,r).then_some((r,""))
     }
 }

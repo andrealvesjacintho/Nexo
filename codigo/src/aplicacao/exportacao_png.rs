@@ -326,6 +326,7 @@ impl App {
                 } else {
                     "Não foi possível abrir o destino.".into()
                 };
+                self.error(self.png.warning.clone());
                 return;
             }
         };
@@ -380,7 +381,13 @@ impl App {
             } else {
                 "Falha ao gravar. Confira espaço, nome e permissão.".into()
             };
+            let mut aviso=self.png.warning.clone();
+            if aviso.contains("MiB") || aviso.contains("PNG/WIC") {
+                aviso.push_str(" Escolha uma qualidade menor.");
+            }
+            self.error(aviso);
         } else {
+            if !stop {self.library.confirmed=Some(Instant::now());}
             self.png = Panel::default();
         }
         if quit {
@@ -493,17 +500,6 @@ impl App {
                 0,
                 0xcccccc,
             );
-        }
-        if !self.png.warning.is_empty() {
-            if self.png.warning == crate::storage::EXISTING_FILE {
-                g.icon(x + 26., y + 249., 20, 0xffffff);
-                label(&self.png.warning, 48., 233., 360., 4, 0xffffff);
-            } else {
-                label(&self.png.warning, 16., 233., 398., 4, 0xffbf88);
-            }
-            if self.png.warning.contains("MiB") || self.png.warning.contains("PNG/WIC") {
-                label("Escolha uma qualidade menor.", 20., 268., 310., 0, 0xdddddd);
-            }
         }
         g.round(rect(x + 350., y + 264., 58., 42.), 8., 0xf5f5f5, 0);
         g.icon(x + 379., y + 285., 22, 0x111111);

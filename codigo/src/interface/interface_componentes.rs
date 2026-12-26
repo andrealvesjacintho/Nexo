@@ -78,6 +78,7 @@ pub struct Settings {
     pub ui_percent: u32,
     // O campo original continua lendo o pontilhado das preferências antigas.
     pub claro: bool,
+    pub fechar_direita: bool,
     pub categorias: [bool;3],
     pub fundos: std::collections::HashMap<String,crate::model::Ink>,
     pub grid: bool,
@@ -103,6 +104,7 @@ impl Default for Settings {
             discord_title: false,
             ui_percent: 100,
             claro: false,
+            fechar_direita:false,
             categorias: [false;3], fundos: Default::default(),
             grid: false,
             linhas: false,

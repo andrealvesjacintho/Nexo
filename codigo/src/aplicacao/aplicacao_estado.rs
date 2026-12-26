@@ -1,5 +1,6 @@
 // Estado e gestos do quadro.
 mod discord;
+mod avisos;
 #[path = "../conexoes/painel_pinos.rs"]
 mod pins;
 #[path="../quadro/detalhe_imagens.rs"]
@@ -202,6 +203,7 @@ pub struct App {
     library: Library,
     pub path: PathBuf,
     message: Option<String>,
+    aviso: Option<(Instant,usize)>,
     displayed_status: String,
     backup_cloud: bool,
     save_fade: Slide,
@@ -323,6 +325,7 @@ impl App {
             library: Library::new(folder),
             path: PathBuf::new(),
             message: None,
+            aviso: None,
             displayed_status: String::new(),
             backup_cloud: false,
             save_fade: Slide::default(),
@@ -436,7 +439,7 @@ impl App {
     }
     // Guarda o diagnóstico para exibição na interface.
     pub fn error(&mut self, e: impl std::fmt::Display) {
-        self.message = Some(format!("{e}"));
+        self.avisar(format!("{e}"),16);
     }
     // Traduz o estado do salvamento para a interface.
     fn status_text(&self) -> String {
@@ -454,7 +457,7 @@ impl App {
     }
     // Indica se outra apresentação é necessária.
     pub fn moving(&self) -> bool {
-        self.carga.start.is_some() || self.edge_velocity().is_some() || self.busy() || self.lighter_playing() || self.library.confirmed.is_some_and(|at| {
+        self.animando_aviso() || self.carga.start.is_some() || self.edge_velocity().is_some() || self.busy() || self.lighter_playing() || self.library.confirmed.is_some_and(|at| {
             let ms = at.elapsed().as_millis();
             ms < 280 || (1520..1800).contains(&ms)
         }) || self.save_fade.start.is_some()
@@ -617,6 +620,7 @@ impl App {
     }
     // Detecta se o resultado exige atualização visual.
     pub fn status_changed(&mut self) -> bool {
+        if self.concluir_aviso() {return true}
         if self.library.confirmed.is_some_and(|at| at.elapsed().as_millis() >= 1800) {
             self.library.confirmed = None;
             return true;
@@ -664,7 +668,7 @@ impl App {
                 self.save_fade.flip();
             }
             if name.ends_with("cópia salva ao lado") {
-                self.message = Some(name);
+                self.avisar(name,11);
             }
             return true;
         }
@@ -2067,7 +2071,7 @@ impl App {
         if !new.is_empty() { self.tool_key(86); }
         self.commit(before, new);
         if !errors.is_empty() {
-            self.message = Some("Algumas imagens não puderam ser abertas.".into());
+            self.error("Algumas imagens não puderam ser abertas.");
         }
     }
     // Restaura o estado anterior da edição.

@@ -342,14 +342,8 @@ impl App {
                 0xffffff,
             );
         }
-        let x = v.x as f32 - 224.;
-        let h = v.y as f32 - 62.;
         let y = self.sidebar();
         let grain = self.settings.grain;
-        if let Some(m) = self.message.as_ref().or(self.missing.as_ref()) {
-            self.theme
-                .text(g, m, rect(24., h, x - 25., 44.), 0, 0xf3bf89);
-        }
         if self.menu {
             let alturas=self.alturas_secoes();
             let r=self.painel_altura(192.+alturas.iter().sum::<f32>());
@@ -510,6 +504,7 @@ impl App {
         self.overlay();
         self.draw_pins_panel();
         self.draw_picker();
+        self.desenhar_aviso();
         self.draw_feedback();
         if let Err(error) = g.finish() {
             eprintln!("{error:#}");
