@@ -1,4 +1,7 @@
 // Um catálogo compartilhado mantém o atalho, a explicação e seu GIF sempre juntos.
+// Um quadro do GIF original dura 40 ms. O reprodutor acelera apenas as demonstrações.
+pub const PASSO_DEMO_MS: u64 = 25;
+
 pub struct Exemplo {
     pub titulo: &'static str,
     pub tecla: &'static str,
@@ -35,7 +38,7 @@ pub static EXEMPLOS: &[Exemplo] = &[
     // Ferramentas
     cena!("selecionar", "Selecionar", "V", "Clique para selecionar e arraste para mover. A tecla Delete apaga a seleção."),
     cena!("mover", "Mover quadro", "H", "Arraste para navegar. Também vale o botão direito, o do meio ou Espaço e arraste."),
-    cena!("pino", "Pino", "P", "Clique em um elemento para fixar um pino. Arraste o pino para reposicioná-lo."),
+    cena!("pino", "Pino", "P", "Clique em outro ponto para adicionar mais um pino. Clique no pino para editar ou arraste para mover."),
     cena!("corda", "Corda", "C", "Clique na origem e depois no destino. Os pinos que faltam aparecem com a corda."),
     cena!("texto", "Texto", "T", "Clique para escrever. Arraste para definir a largura da caixa de texto."),
     cena!("nota", "Nota", "N", "Clique no quadro e escreva. Use o botão de troca para alternar entre nota e papel."),
@@ -58,7 +61,7 @@ pub static EXEMPLOS: &[Exemplo] = &[
     cena!("excluir_quadro", "Excluir quadro", "", "Confira o nome antes de confirmar. A exclusão é permanente. Esc cancela."),
     cena!("ajuda", "Ajuda", "", "Abra o guia pelo ponto de interrogação. Use as abas, a roda e as setas para percorrer os exemplos."),
     cena!("inicio", "Configurações iniciais", "", "Nos três pontos à direita de +, escolha o lado do botão de fechar ou abra o feedback."),
-    cena!("inverter", "Fechar à direita", "", "A chave troca a posição da marca e dos controles da biblioteca. A escolha fica salva."),
+    cena!("inverter", "Inverter botão de fechar o Nexo", "", "A chave troca a posição da marca e dos controles da biblioteca. A escolha fica salva."),
     cena!("sair", "Fechar o Nexo", "Alt + F4", "Passe o mouse sobre o isqueiro ao lado da marca e clique para fechar o aplicativo."),
     // Quadro
     cena!("voltar", "Voltar à biblioteca", "", "Use a seta à esquerda para salvar e voltar à biblioteca. O quadro é salvo automaticamente. Ctrl + S salva na hora."),
@@ -113,7 +116,7 @@ pub static EXEMPLOS: &[Exemplo] = &[
     cena!("tamanho_pino", "Tamanho do pino", "", "Arraste o número ou use os sinais de menos e mais. Uma seleção múltipla ajusta vários pinos."),
     cena!("cor_pino", "Cor do pino", "", "O círculo à direita muda a cor e a opacidade. A esfera multicolorida indica cores diferentes."),
     cena!("tipo", "Tipo de corda", "", "Use as setas opostas para trocar entre barbante e linha simples. Clique na ferramenta de corda para escolher o tipo antes de ligar."),
-    cena!("lote", "Ligar vários pinos", "C", "Selecione as origens, pressione C e clique no destino para ligá-las de uma só vez."),
+    cena!("lote", "Ligar vários pinos", "C", "Com C, arraste no fundo para cercar as origens. Clique no destino para ligar todas de uma só vez."),
     cena!("cortar", "Cortar corda", "Delete", "Selecione a corda e clique na tesoura à esquerda. Os pinos permanecem no lugar."),
     cena!("religar", "Religar uma ponta", "", "Arraste uma extremidade da corda até outro pino para trocar a ligação."),
     cena!("espessura", "Espessura", "", "Use menos e mais ou arraste o valor para ajustar a largura da corda, da linha ou do traço."),

@@ -169,6 +169,18 @@ xdotool type --delay 36 'Conexoes'; tecla Escape
 passo=conexao
 tecla c; clique 305 270; clique 812 282
 xdotool mousemove 838 220; sleep .15
+# Um segundo pino da nota guarda sua própria corda e promove apenas este quadro.
+tecla ctrl+s; sleep .6
+passo=pinos_independentes
+tecla p; clique 410 365
+tecla c; clique 410 365; clique 812 282
+xdotool mousemove 555 446; sleep .2
+# Duas origens com a ferramenta C, um destino, um único desfazer/refazer.
+passo=cordas_por_area
+tecla n; clique 535 468; esperar '^Editar texto'
+xdotool type --delay 35 'Destino'; tecla Escape; esperar '^Quadro .*Nexo$'
+tecla c; arrastar 178 155 960 410; clique 609 566
+xdotool mousemove 928 455; tecla ctrl+z; tecla ctrl+y; tecla Escape
 passo=desenho
 tecla b; arrastar 245 540 475 620
 tecla a; arrastar 558 476 756 535
@@ -189,7 +201,12 @@ test "$(sqlite3 "$db" 'PRAGMA integrity_check;')" = ok
 consulta(){ sqlite3 "$db" "SELECT json_array_length(cast(json as text), '$.board.images'), json_array_length(cast(json as text), '$.board.cords'), (SELECT count(*) FROM media) FROM document WHERE id=1;"; }
 antes=$(consulta)
 echo "Estado sintético $antes"
-test "$antes" = '5|1|1'
+test "$antes" = '6|4|1'
+test "$(sqlite3 "$db" 'PRAGMA user_version')" = 15
+# Uma das ligações deve sair do pino adicional, não da âncora principal.
+test "$(sqlite3 "$db" "SELECT COUNT(*) FROM document, json_each(cast(document.json as text), '$.board.cords') AS c WHERE json_extract(c.value,'$.from')=json_extract(cast(document.json as text),'$.board.images[0].pinos_extras[0][0]')")" = 1
+compgen -G "$dados/Quadro.v*.bak.nexo" >/dev/null
+echo 'Pinos independentes, migração e duas origens por área OK.'
 test "$(sqlite3 "$db" "SELECT instr(cast(json as text),'Olá, ação')>0 FROM document")" = 1
 passo=reabrir
 fechar; abrir; sleep .6; clique 188 183; esperar '^Quadro .*Nexo$'

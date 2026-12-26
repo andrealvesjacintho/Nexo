@@ -25,7 +25,7 @@ impl App {
     }
     pub(in crate::app) fn painel_inicio(&self) -> BoxF {
         let b = self.botao_inicio(0);
-        let largura = 268f32.min(self.view().x as f32 - 16.);
+        let largura = 316f32.min(self.view().x as f32 - 16.);
         let x = if self.settings.fechar_direita {
             self.botao_inicio(3).left
         } else {
@@ -125,8 +125,8 @@ impl App {
         }
         self.theme.text(
             g,
-            "Fechar à direita",
-            rect(r.left + 16., row.top, 170., 42.),
+            "Inverter botão de fechar o Nexo",
+            rect(r.left + 16., row.top, r.right - r.left - 76., 42.),
             0,
             0xe5e5e5,
         );

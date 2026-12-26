@@ -440,7 +440,7 @@ impl Ui {
         self.fila.borrow_mut().pop_front();
         self.proximo();
         if n > 0 {
-            self.avisar(17, "Importação concluída.")
+            self.avisar(36, "Importação concluída.")
         }
     }
     fn fundos(&self, pacote: backup::Import) {
@@ -597,7 +597,7 @@ impl Ui {
                                 if let Err(e) = r {
                                     u.erro(e)
                                 } else {
-                                    u.avisar(17, "Operação concluída.");
+                                    u.avisar(36, "Operação concluída.");
                                     u.backup();
                                 }
                             });

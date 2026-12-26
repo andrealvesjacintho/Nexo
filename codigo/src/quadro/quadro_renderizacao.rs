@@ -34,7 +34,13 @@ impl App {
     fn draw_hint_panel(&self, label: &str, anchor: BoxF, top: f32, grain: bool) {
         if !self.settings.tips {return}
         let view = self.view();
-        let width = self.theme.hint_width(label).unwrap_or(304.)
+        // Nas dicas curtas, a mesma tecla em relevo separa o comando do atalho.
+        let (texto, tecla) = label.rsplit_once(" · ")
+            .filter(|(_, k)| k.len() == 1 || k.starts_with("Ctrl+") || k.starts_with("Shift+")
+                || matches!(*k, "Delete" | "Esc" | "F11" | "Backspace"))
+            .unwrap_or((label, ""));
+        let k = if tecla.is_empty() { 0. } else { self.theme.hint_width(tecla).unwrap_or(40.) };
+        let width = (self.theme.hint_width(texto).unwrap_or(304.) + k)
             .min((view.x as f32 - 16.).max(1.));
         let left = if anchor.right == anchor.left {
             anchor.left
@@ -47,7 +53,12 @@ impl App {
         let scale = self.graphics.scale;
         let bounds = rect((x * scale).round() / scale, (y.max(8.) * scale).round() / scale, width, 32.);
         self.graphics.panel(bounds, grain);
-        self.theme.text(&self.graphics, label, bounds, 6, 0xffffff);
+        if k > 0. && k + 20. < width {
+            self.tecla_dica(rect(bounds.right - k - 6., bounds.top + 4., k, 24.), tecla);
+            self.theme.text(&self.graphics, texto, BoxF { right: bounds.right - k - 3., ..bounds }, 6, 0xffffff);
+        } else {
+            self.theme.text(&self.graphics, label, bounds, 6, 0xffffff);
+        }
     }
 
     // Desenha o quadro ou a biblioteca e apresenta a cena.
@@ -229,8 +240,8 @@ impl App {
         }
         let hovered = self.hover_pin();
         for image in &self.board().images {
-            if let Some(pin) = &image.pin {
-                let anchor = anchors[&image.id];
+            for (id, pin) in image.pinos() {
+                let anchor = anchors[&id];
                 let size = pin.size * (self.camera.zoom / self.ui_scale);
                 if !hit(anchor, -size, -size, v.x + size * 2.0, v.y + size * 2.0) {
                     continue;
@@ -239,7 +250,7 @@ impl App {
                 let origin = anchor - Pin::NECK * scale;
                 let tip = origin + Pin::TIP * scale;
                 let opacity = pin.opacity
-                    * if hovered == Some(image.id) {
+                    * if hovered == Some(id) {
                         1.-self.settings.intensity.min(100) as f32/100.
                     } else {
                         self.hover.borrow().pin_alpha(image.id, tip)
@@ -322,7 +333,7 @@ impl App {
                     );
                 }
                 if hover && self.tip.visible && self.settings.tips && self.exemplo.is_none() && !self.menu && !self.cord_menu && self.popup==0 && !self.modal() {
-                    let key = ["Selecionar · V", "Mover quadro · H", "Pino · P · botão direito para configurar", "Conectar pinos · C", "Texto · T", "Nota · N", "Linha · L", "Seta · A", "Caneta · B", "Marca-texto · Shift+B", "Borracha · E", "Configurações"][i];
+                    let key = ["Selecionar · V", "Mover quadro · H", "Pino · P", "Conectar pinos · C", "Texto · T", "Nota · N", "Linha · L", "Seta · A", "Caneta · B", "Marca-texto · Shift+B", "Borracha · E", "Configurações"][i];
                     // A dica de atalho acompanha o acabamento da barra lateral.
                     self.draw_hint_panel(key, rect(79., top, 0., 40.), top + 4., self.settings.grain);
                 }

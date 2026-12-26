@@ -204,13 +204,13 @@ impl Sessao {
     pub fn atualizar(&mut self) {
         let b = &self.editor.board;
         self.ids.retain(|&id| b.image(id).is_some());
-        self.origens.retain(|&id| b.image(id).is_some());
+        self.origens.retain(|&id| b.dono_pino(id).is_some());
         self.corda = self.corda.filter(|id| b.cords.iter().any(|c| c.id == *id));
         self.simulacao
             .retain(|id, _| b.cords.iter().any(|c| c.id == *id && c.rope));
         self.pino_ativo = self
             .pino_ativo
-            .filter(|id| self.ids.contains(id) && b.pin_position(*id).is_some());
+            .filter(|id| b.dono_pino(*id).is_some_and(|i| self.ids.contains(&i.id) && i.pino(*id).is_some()));
     }
     pub fn historico(&mut self, refazer: bool) -> Result<()> {
         self.cancelar();
@@ -339,7 +339,7 @@ impl Sessao {
             if self.b().image(id).is_some_and(Image::loose) {
                 self.m().delete_image(id)
             } else {
-                self.m().toggle_pin(id)
+                self.m().remover_pino(id);
             }
         } else {
             for id in std::mem::take(&mut self.ids) {
@@ -347,6 +347,15 @@ impl Sessao {
             }
         }
         self.terminar(antes)
+    }
+    // O pino clicado é independente. Sem foco num pino, mantém a edição coletiva.
+    pub fn editar_pinos(&mut self, op: impl Fn(&mut Pin)) -> Result<()> {
+        let alvo = self.pino_ativo;
+        self.aplicar(|i| {
+            for (id, pin) in i.pinos_mut() {
+                if alvo.is_none_or(|n| n == id) { op(pin); }
+            }
+        })
     }
     pub fn pinos(&mut self) -> Result<()> {
         if !self.livre() {
@@ -370,7 +379,7 @@ impl Sessao {
     pub fn ligar(&mut self, ate: Id, barbante: bool) -> Result<()> {
         if self
             .b()
-            .image(ate)
+            .dono_pino(ate)
             .is_none_or(|i| i.locked || i.shape.is_some())
         {
             return Ok(());
@@ -379,8 +388,8 @@ impl Sessao {
             self.origens.push(ate);
             return Ok(());
         }
-        if self.origens.as_slice() == [ate] {
-            self.origens.clear();
+        if self.origens.contains(&ate) {
+            if self.origens.len() == 1 { self.origens.clear(); }
             return Ok(());
         }
         let antes = self.b().clone();

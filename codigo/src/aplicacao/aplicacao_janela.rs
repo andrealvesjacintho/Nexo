@@ -1074,7 +1074,7 @@ unsafe extern "system" fn window_proc(
                     (false, 9) if !shift && lparam.0 & (1 << 30) == 0 => {
                         change(hwnd, |a| a.navigation(9))
                     }
-                    (false, k) if k == VK_DELETE.0 as u32 || k == VK_BACK.0 as u32 => change(hwnd, |app| app.delete()),
+                    (false, k) if k == VK_DELETE.0 as u32 || k == VK_BACK.0 as u32 => change(hwnd, |app| app.excluir_com_foco()),
                     (false, k) if k == VK_ESCAPE.0 as u32 => {
                         change(hwnd, |app| app.escape());
                         let _ = ReleaseCapture();

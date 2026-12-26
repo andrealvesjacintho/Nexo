@@ -138,10 +138,7 @@ impl App {
         let mut anchors = self.anchor_cache.borrow_mut();
         anchors.clear();
         anchors.extend(
-            board
-                .images
-                .iter()
-                .filter_map(|i| Some((i.id, board.knot(i)?))),
+            board.ancoras().map(|(id, _, pin, ponta)| (id, ponta + pin.neck_offset())),
         );
         for r in self.ropes.values_mut() {
             r.visible = false;

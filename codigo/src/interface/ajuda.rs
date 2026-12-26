@@ -137,7 +137,7 @@ impl App {
             });
         }
         g.panel_radius(rect(0., 0., L, H), self.settings.grain, 15.);
-        g.chalk(34., 32., 35, 0xf2f2f2);
+        g.chalk(34., 32., 34, 0xf2f2f2);
         t.text(g, "Ajuda do Nexo", rect(57., 8., 400., 46.), 5, 0xffffff);
         t.text(
             g,
@@ -212,8 +212,7 @@ impl App {
         if !e.tecla.is_empty() {
             let w = t.hint_width(e.tecla).unwrap_or(126.).min(144.);
             let b = rect(728. - w, 371., w, 24.);
-            g.round(b, 6., 0x242424, 0);
-            t.text(g, e.tecla, b, 6, 0xffffff);
+            self.tecla_dica(b, e.tecla);
         }
         t.text(g, e.dica, rect(280., 396., 449., 47.), 7, 0xdddddd);
         t.text(

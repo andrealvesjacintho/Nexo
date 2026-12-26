@@ -322,11 +322,7 @@ impl Ui {
                     let mut estado = u.sessao.borrow_mut();
                     let Some(s) = estado.as_mut() else { return };
                     match campo {
-                        Pino => s.aplicar(|i| {
-                            if let Some(p) = &mut i.pin {
-                                p.size = n
-                            }
-                        }),
+                        Pino => s.editar_pinos(|p| p.size = n),
                         Corda => {
                             let antes = s.b().clone();
                             let id = s.corda;
@@ -381,11 +377,9 @@ impl Ui {
                 let Some(u) = fraco.upgrade() else { return };
                 match campo {
                     Pino => u.fazer(|s| {
-                        s.aplicar(|i| {
-                            if let Some(p) = &mut i.pin {
-                                p.color = cor.rgb;
-                                p.opacity = cor.alpha
-                            }
+                        s.editar_pinos(|p| {
+                            p.color = cor.rgb;
+                            p.opacity = cor.alpha
                         })
                     }),
                     Corda => u.editar_corda(|l| {
@@ -497,7 +491,7 @@ impl Ui {
                 if b.first_child().is_some() {
                     separar(b)
                 }
-                let pin = s.escolhidas().find_map(|i| i.pin.as_ref());
+                let pin = s.escolhidas().find_map(|i| i.pino(s.pino_ativo.unwrap_or(i.id)));
                 let x = self.icone(
                     2,
                     if pin.is_some() {

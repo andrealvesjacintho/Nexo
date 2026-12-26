@@ -522,6 +522,7 @@ impl App {
     }
     // A origem fixa evita deriva quando a barra muda de lugar durante o gesto.
     fn ajustar_numero(&mut self,p:Point){
+        let alvo = self.pino_individual();
         let a=self.numero.as_mut().unwrap();
         let n=((p.x-a.x)/5.) as i32;
         if n==a.passos{return}
@@ -543,10 +544,11 @@ impl App {
                 if i.locked || !self.selected.contains(&i.id){continue}
                 if matches!(campo,Medida::Estilo) && !matches!(self.selection,Some(Selection::Image(id)) if id==i.id){continue}
                 let solto=i.loose();
-                if let Some(pin)=&mut i.pin {
-                    pin.size=tamanho;
-                    if solto {let s=Point::new(tamanho,tamanho);i.position=i.position+(i.size-s)/2.;i.size=s;}
+                let unico = if matches!(campo, Medida::Estilo) { Some(i.id) } else { alvo };
+                for (id, pin) in i.pinos_mut() {
+                    if unico.is_none_or(|n| n == id) { pin.size = tamanho; }
                 }
+                if solto {let s=Point::new(tamanho,tamanho);i.position=i.position+(i.size-s)/2.;i.size=s;}
             }
         }
     }
@@ -704,9 +706,8 @@ impl App {
         self.pin_near(self.cursor,9.)
     }
     fn pin_near(&self,p:Point,extra:f64)->Option<Id> {
-        self.board().images.iter().rev().find_map(|image| {
-            let pin = image.pin.as_ref()?;
-            let anchor = self.screen(self.board().anchor(image)?);
+        self.board().ancoras().rev().find_map(|(id, _, pin, ponta)| {
+            let anchor = self.screen(ponta);
             let scale = pin.size * (self.camera.zoom / self.ui_scale) / Pin::WIDTH;
             let head = anchor + (Pin::HEAD - Pin::TIP) * scale;
             let neck = anchor + pin.neck_offset() * (self.camera.zoom / self.ui_scale);
@@ -715,15 +716,15 @@ impl App {
                 || segment_distance(p, anchor, neck) <= (132. * scale).max(5.)+extra
                 || (p - (anchor + (Point::new(890., 445.) - Pin::TIP) * scale)).length()
                     <= 294. * scale+extra)
-                .then_some(image.id)
+                .then_some(id)
         })
     }
     // Localiza as duas extremidades da conexão.
     fn endpoints(&self, id: Id) -> Option<(Point, Point)> {
         let cord = self.board().cords.iter().find(|c| c.id == id)?;
         Some((
-            self.screen(self.board().knot(self.board().image(cord.from)?)?),
-            self.screen(self.board().knot(self.board().image(cord.to)?)?),
+            self.screen(self.board().no_pino(cord.from)?),
+            self.screen(self.board().no_pino(cord.to)?),
         ))
     }
 
@@ -995,9 +996,9 @@ impl App {
         let gap = self
             .board()
             .image(id)?
-            .pin
-            .as_ref()
-            .map_or(34., |p| (p.size * (self.camera.zoom / self.ui_scale) * 0.78 + 12.).max(34.));
+            .pinos()
+            .map(|(_, p)| p.size * self.logical_camera().zoom * 0.78 + 12.)
+            .fold(34., f64::max);
         Some((id, top, top + f.turn(Point::new(0., -gap))))
     }
     // Caixa original para desenhar a moldura e localizar as alças no referencial local.
@@ -1142,7 +1143,7 @@ impl App {
         )?;
         // Só a duplicação local pode apontar para vizinhos fora da seleção.
         let ids: HashMap<_,_> = self.board().images.iter().filter(|i| self.selected.contains(&i.id))
-            .zip(&copy.board.images).map(|(a,b)|(a.id,b.id)).collect();
+            .zip(&copy.board.images).flat_map(|(a,b)|a.ids_pinos().zip(b.ids_pinos())).collect();
         for (cords, asleep) in [(&self.board().cords,false),(&self.board().dormant,true)] {
             for c in cords {
                 if ids.contains_key(&c.from) == ids.contains_key(&c.to) { continue }
@@ -1264,7 +1265,7 @@ impl App {
             return true;
         }
         if alt && self.tool == Tool::Select {
-            let target = self.pin_at(p).or_else(|| {
+            let target = self.pin_at(p).and_then(|id| self.board().dono_pino(id)).map(|i| i.id).or_else(|| {
                 self.board().images.iter().rev().find_map(|i| {
                     let (a, s) = self.image_bounds(i);
                     self.vector_hit(i, p, a, s).then_some(i.id)
@@ -1335,11 +1336,21 @@ impl App {
         if self.tool==Tool::Cord {
             self.destino_corda=None;
             let Some(alvo)=self.alvo_corda(p) else {
-                self.origem_corda=None;
-                return false;
+                // Uma caixa começada no fundo prepara as origens sem criar pinos.
+                self.origem_corda = None;
+                if !shift {
+                    self.selected.clear();
+                    self.selection = None;
+                }
+                self.gesture = Some(Gesture::Marquee { start: p, base: self.selected.clone() });
+                return true;
             };
             let id=self.origem_corda.unwrap_or(alvo);
-            if self.selected.len()<2 {self.select_only(id);}
+            if self.selected.len() < 2 {
+                if let Some(dono) = self.board().dono_pino(id) {
+                    self.select_only(dono.id);
+                }
+            }
             self.gesture=Some(Gesture::Connect(id));
             return true;
         }
@@ -1375,7 +1386,9 @@ impl App {
             }
         }
         if let Some(id) = self.pin_at(p) {
-            if self.tool == Tool::Select && self.board().image(id).unwrap().loose() {
+            let Some(i) = self.board().dono_pino(id) else { return false };
+            let dono = i.id;
+            if self.tool == Tool::Select && i.loose() {
                 self.pick_unit(id, shift);
                 if !self.selected.contains(&id) || self.protected() {
                     return false;
@@ -1389,13 +1402,9 @@ impl App {
             }
 
             let combinar=shift && self.tool==Tool::Select;
-            if !combinar {self.select_only(id)}
+            if !combinar {self.select_only(dono)}
             if matches!(self.tool, Tool::Pin | Tool::Select) {
-                if self
-                    .board()
-                    .image(id)
-                    .is_some_and(|i| i.locked)
-                {
+                if self.board().image(dono).is_some_and(|i| i.locked) {
                     return false;
                 }
                 self.gesture = Some(Gesture::Adjust {
@@ -1410,7 +1419,7 @@ impl App {
             }
             return true;
         }
-        if let Some(id) = self.cord_at(p) {
+        if self.tool != Tool::Pin && let Some(id) = self.cord_at(p) {
             self.selection = Some(Selection::Cord(id));
             self.selected.clear();
             return false;
@@ -1430,20 +1439,14 @@ impl App {
                 if i.locked || i.shape.is_some_and(|s| s.kind == crate::model::Kind::Line) {
                     return false;
                 }
-                // Com a ferramenta Nexo, um clique reposiciona a ponta e o arraste refina.
-                if i.pin.is_some() {
-                    self.select_only(i.id);
-                    self.gesture = Some(Gesture::Adjust {
-                        before: self.board().clone(),
-                        id: i.id,
-                        pin: true,
-                        grab: Point::default(),
-                    });
-                    self.drag(p, false);
-                    return true;
-                }
                 let before = self.board().clone();
-                self.switch_pin(i.id);
+                if i.pin.is_some() {
+                    // Clicar no corpo com P não arrasta nem desloca um pino anterior.
+                    let pin = Pin { offset: i.pin_uv(self.world(p)), auto: false, ..self.settings.pin.clone() };
+                    self.editor.board.adicionar_pino(i.id, pin);
+                } else {
+                    self.switch_pin(i.id);
+                }
                 self.select_only(i.id);
                 self.commit(before, Assets::new());
                 return false;
@@ -1559,7 +1562,7 @@ impl App {
         if let Some((id,inicio,combinar))=self.clique_pino {
             if (p-inicio).length()<3. {return}
             self.clique_pino=None;
-            if combinar {self.select_only(id)}
+            if combinar && let Some(i) = self.board().dono_pino(id) { self.select_only(i.id); }
         }
         let shift = free_resize;
         // Texto puro escala uniformemente. A nota conserva a caixa de dimensões livres.
@@ -1616,7 +1619,8 @@ impl App {
         if let Some(Gesture::Adjust { id, pin, grab, .. }) = self.gesture {
             if pin {
                 let world = world - grab;
-                if let Some(i) = self.editor.board.image_mut(id) {
+                if let Some(dono) = self.board().dono_pino(id).map(|i| i.id)
+                    && let Some(i) = self.editor.board.image_mut(dono) {
                     let mut uv = i.pin_uv(world);
                     // Shift restringe a posição aos três níveis de cada eixo local.
                     if !i.loose(){
@@ -1626,7 +1630,7 @@ impl App {
                     }
                     if i.loose() {
                         i.position = world - i.size / 2.;
-                    } else if let Some(pin) = &mut i.pin {
+                    } else if let Some((_,pin)) = i.pinos_mut().find(|(n,_)| *n == id) {
                         pin.auto = false;
                         pin.offset = uv;
                     }
@@ -1773,8 +1777,9 @@ impl App {
                     // A média geométrica mantém os pinos circulares na escala livre.
                     let escala=(x*y).sqrt();
                     if self.selected.len()>1 {
+                        let pontas = before.pontas(&self.selected);
                         for (c,base) in self.editor.board.cords.iter_mut().zip(&before.cords) {
-                            if self.selected.contains(&c.from) && self.selected.contains(&c.to) {
+                            if pontas.contains(&c.from) && pontas.contains(&c.to) {
                                 c.width=(base.width*escala).clamp(1.,80.);
                                 c.bend=Point::new(base.bend.x*x,base.bend.y*y);
                             }
@@ -1860,6 +1865,13 @@ impl App {
                         self.selected.insert(i.id);
                     }
                 }
+                if self.tool == Tool::Cord {
+                    for i in &self.editor.board.images {
+                        if i.shape.is_some() || i.locked {
+                            self.selected.remove(&i.id);
+                        }
+                    }
+                }
                 self.selection = self.selected.first().copied().map(Selection::Image);
             }
             _ => {}
@@ -1873,7 +1885,9 @@ impl App {
     pub fn finish_gesture(&mut self, p: Point) {
         if let Some((id,_,combinar))=self.clique_pino.take(){
             self.gesture=None;
-            if combinar {self.pick_unit(id,true)} else {
+            if combinar {
+                if let Some(i) = self.board().dono_pino(id) { self.pick_unit(i.id,true); }
+            } else {
                 // Só abre ao soltar, sem confundir um arraste com um clique.
                 self.open_pins(p,false);
                 self.pin_context_id=Some(id);
@@ -1960,6 +1974,9 @@ impl App {
                     }
                 }
                 self.commit(before, Assets::new())
+            }
+            Some(Gesture::Marquee { .. }) if self.tool == Tool::Cord => {
+                self.origem_corda = self.selected.first().copied();
             }
             Some(Gesture::Connect(id)) => self.concluir_corda(id,p),
             Some(Gesture::Relink { id, from_end }) => {
@@ -2110,6 +2127,22 @@ impl App {
             self.check_fonts();
             self.save_view();
         }
+    }
+    // Delete no painel de um pino remove só esse pino. Recortar continua
+    // atuando sobre os elementos que foram copiados, inclusive seus pinos.
+    pub fn excluir_com_foco(&mut self) {
+        if let Some(id) = self.pino_individual()
+            && let Some(i) = self.board().dono_pino(id)
+            && !i.loose()
+        {
+            if self.protected() { return; }
+            let antes = self.board().clone();
+            self.popup = 0;
+            self.pin_context_id = None;
+            if self.editor.board.remover_pino(id) { self.commit(antes, Assets::new()); }
+            return;
+        }
+        self.delete();
     }
     // Exclui a seleção como uma ação reversível.
     pub fn delete(&mut self) {
@@ -2302,21 +2335,22 @@ fn content_bounds(
         let pad = i.shape.map_or(0., |f| f.width as f64 / 2.);
         include(p - Point::new(pad, pad));
         include(p + s + Point::new(pad, pad));
-        if let Some(pin) = &i.pin {
+        for (id, pin) in i.pinos() {
             let scale = pin.size / Pin::WIDTH;
-            let origin = b.anchor(i)? - Pin::TIP * scale;
+            let origin = b.ancora_pino(i, id, pin) - Pin::TIP * scale;
             include(origin);
             include(origin + Point::new(Pin::WIDTH, Pin::HEIGHT) * scale);
         }
     }
+    let pontas = ids.map(|s| b.pontas(s));
     for c in &b.cords {
-        if ids.is_some_and(|set| !(set.contains(&c.from) && set.contains(&c.to)))
+        if pontas.as_ref().is_some_and(|set| !(set.contains(&c.from) && set.contains(&c.to)))
             && selection != Some(Selection::Cord(c.id))
         {
             continue;
         }
-        let a = b.knot(b.image(c.from)?)?;
-        let end = b.knot(b.image(c.to)?)?;
+        let a = b.no_pino(c.from)?;
+        let end = b.no_pino(c.to)?;
         let points = if c.rope {
             crate::rope::rest(a, end, 20)
         } else {

@@ -3,14 +3,12 @@ use super::*;
 use crate::model::{Drawing, Ink, StrokePoint};
 use windows::Win32::Graphics::Direct2D::{Common::*, *};
 use windows_numerics::Vector2;
-// Peso dos vizinhos na interpolação de uma amostra interna.
-const SUAVIZACAO: f64 = 0.25;
 impl Drawing {
     // Pontos normalizados com margem de meia espessura, inclusive em traço horizontal ou ponto.
     pub(super) fn build(points: &[Point], ink: Ink, width: f64) -> (Point, Point, Self) {
-        Self::amostrar(points, ink, width, SUAVIZACAO)
+        Self::amostrar(points, ink, width, false)
     }
-    pub(super) fn amostrar(points: &[Point], ink: Ink, width: f64, peso: f64) -> (Point, Point, Self) {
+    pub(super) fn amostrar(points: &[Point], ink: Ink, width: f64, marcador: bool) -> (Point, Point, Self) {
         let (mut lo, mut hi) = (points[0], points[0]);
         for p in points {
             lo = Point::new(lo.x.min(p.x), lo.y.min(p.y));
@@ -22,8 +20,10 @@ impl Drawing {
             .iter()
             .enumerate()
             .map(|(k, &p)| {
-                let v = if k > 0 && k + 1 < points.len() {
-                    p + (points[k - 1] - p + points[k + 1] - p) * peso
+                let v = if !marcador {
+                    Self::ponto_caneta(points, k)
+                } else if k > 0 && k + 1 < points.len() {
+                    p + (points[k - 1] - p + points[k + 1] - p) * 0.18
                 } else {
                     p
                 };
@@ -213,7 +213,7 @@ impl App {
     }
     // Usa o mesmo filtro na prévia e no traço definitivo.
     pub(super) fn amostrar_traco(&self, points: &[Point], ink: Ink, width: f64) -> (Point, Point, Drawing) {
-        if self.tool == Tool::Marker { Drawing::amostrar(points, ink, width, 0.18) }
+        if self.tool == Tool::Marker { Drawing::amostrar(points, ink, width, true) }
         else { Drawing::build(points, ink, width) }
     }
     pub(super) fn finish_pen(&mut self, points: &[Point], ink: Ink, width: f64) {

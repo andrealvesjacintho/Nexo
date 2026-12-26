@@ -6,7 +6,7 @@ use gtk::{
     gdk_pixbuf::Pixbuf,
 };
 use std::time::Instant;
-pub const ART: [&[u8]; 36] = [
+pub const ART: [&[u8]; 37] = [
     include_bytes!("../../recursos/icones/selecionar.png"),
     include_bytes!("../../recursos/icones/mover.png"),
     include_bytes!("../../recursos/icones/nexo.png"),
@@ -43,6 +43,7 @@ pub const ART: [&[u8]; 36] = [
     include_bytes!("../../recursos/releases/bug.png"),
     include_bytes!("../../recursos/icones/ajuda.png"),
     include_bytes!("../../recursos/icones/ajuda_alt.png"),
+    include_bytes!("../../recursos/icones/info.png"),
 ];
 
 pub const BARRA: [usize; 12] = [0, 1, 2, 3, 13, 12, 14, 15, 20, 26, 23, 10];
@@ -175,11 +176,24 @@ pub fn confirmar(
     acao: &str,
     f: impl Fn() + 'static,
 ) {
+    confirmar_dialogo(pai, titulo, aviso, acao, None, f)
+}
+
+// Mantém nome acessível, ação e dica quando a confirmação usa apenas símbolos.
+pub fn confirmar_dialogo(
+    pai: &impl IsA<gtk::Window>,
+    titulo: &str,
+    aviso: &str,
+    acao: &str,
+    icones: Option<&Ui>,
+    f: impl Fn() + 'static,
+) {
     let (w, b) = dialogo(pai, titulo, 410);
     b.append(&legenda(aviso));
     let r = linha(8);
     r.append(&esticar());
-    r.append(&fechar(&w, "Cancelar"));
+    let cancelar = fechar(&w, "Cancelar");
+    r.append(&cancelar);
     let fraco = w.downgrade();
     let x = botao(acao, move || {
         if let Some(w) = fraco.upgrade() {
@@ -187,6 +201,16 @@ pub fn confirmar(
             f()
         }
     });
+    if let Some(ui) = icones {
+        for (botao, nome, id) in [(&cancelar, "Cancelar", 16), (&x, acao, 17)] {
+            botao.set_child(Some(&ui.desenho(id, 23, id == 17)));
+            botao.set_width_request(92);
+            botao.update_property(&[gtk::accessible::Property::Label(nome)]);
+            if ui.pref.borrow().dicas {
+                botao.set_tooltip_text(Some(nome));
+            }
+        }
+    }
     x.add_css_class("principal");
     r.append(&x);
     b.append(&r);
@@ -421,6 +445,8 @@ impl Ui {
         };
         let escala = |n: f64| (n * cfg.zoom_ui).round() as i32;
         let margem = escala(8.) - 1;
+        let relevo = escala(2.).max(1);
+        let sombra_tecla = if cfg.claro { "#a8a8a8" } else { "#505055" };
         let margem_tecla = escala(12.) - 1;
         let raio = escala(12.);
         let raio_tecla = escala(6.);
@@ -457,7 +483,7 @@ impl Ui {
         .cartao-dica {{background-color:{fundo_dica};background-image:{ruido};background-repeat:repeat;border:1px solid {contorno};border-radius:{raio}px;padding:{margem}px;}}
         .cartao-dica label.nome-ferramenta {{color:{nome};font-size:{fonte}px;font-weight:600;}}
         .cartao-dica label.explicacao-dica {{color:{texto};font-size:{corpo}px;font-weight:400;}}
-        .cartao-dica label.tecla-dica {{background-color:{tecla};color:{atalho};border:1px solid {filete};border-radius:{raio_tecla}px;padding:0 {margem_tecla}px;font-size:{tamanho_tecla}px;font-weight:400;}}
+        label.tecla-dica {{box-shadow:0 {relevo}px {sombra_tecla};margin-bottom:{relevo}px;background-color:{tecla};color:{atalho};border:1px solid {filete};border-radius:{raio_tecla}px;padding:0 {margem_tecla}px;font-size:{tamanho_tecla}px;font-weight:400;}}
         .nexo .cartao:hover {{border-color:{leve};}}
         .nexo .topo {{background-color:{bloco};border-bottom:1px solid {borda};padding: 16px 34px;}}
         .nexo separator {{background-color:{borda};}}

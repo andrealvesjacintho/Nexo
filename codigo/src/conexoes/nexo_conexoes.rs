@@ -50,7 +50,7 @@ impl App {
     pub(super) fn concluir_corda(&mut self, origem:Id, p:Point) {
         let Some(alvo)=self.alvo_corda(p) else { self.origem_corda=None;return };
         let lote=self.selected.len()>1;
-        if (lote && self.selected.contains(&alvo)) || (!lote && alvo==origem) {
+        if (lote && self.board().dono_pino(alvo).is_some_and(|i| self.selected.contains(&i.id))) || (!lote && alvo==origem) {
             self.origem_corda=Some(origem);
             return;
         }
@@ -58,7 +58,7 @@ impl App {
         let antes=self.board().clone();
         let mut ultima=None;
         for id in origens {
-            if self.board().image(id).is_none_or(|i|i.pin.is_none() && (i.locked || i.shape.is_some())) {continue;}
+            if self.board().dono_pino(id).is_none_or(|i|i.pin.is_none() && (i.locked || i.shape.is_some())) {continue;}
             // Um só passo de histórico inclui os pinos necessários e a conexão.
             for k in [id,alvo] {
                 if self.board().image(k).is_some_and(|i|i.pin.is_none()) {self.switch_pin(k);}
@@ -86,10 +86,7 @@ impl App {
         let mut cache = self.anchor_cache.borrow_mut();
         cache.clear();
         cache.extend(
-            self.board()
-                .images
-                .iter()
-                .filter_map(|i| Some((i.id, self.screen(self.board().knot(i)?)))),
+            self.board().ancoras().map(|(id, _, pin, ponta)| (id, self.screen(ponta + pin.neck_offset()))),
         );
         cache
     }
@@ -204,23 +201,25 @@ impl App {
         let mut buf = [Point::default(); 129];
         // Com muitas ligações, indexa os pinos uma vez por desenho.
         let indice = (self.board().cords.len() >= 64).then(|| self.board().images.iter()
-            .filter(|i| i.pin.is_some()).map(|i| (i.id, i)).collect::<HashMap<_,_>>());
+            .flat_map(|i| i.pinos().map(move |(id,p)| (id,(i,p)))).collect::<HashMap<_,_>>());
         for c in &self.board().cords {
             let Some(path) = self.path_points(c, anchors, &mut buf) else {
                 continue;
             };
             // Compartilha a máscara do elemento com a região entre a ponta e o pescoço.
             let ends = [c.from, c.to].map(|id| {
-                let i = match &indice {
+                let (i, pin) = match &indice {
                     Some(mapa) => mapa[&id],
-                    None => self.board().image(id).unwrap(),
+                    None => {
+                        let i = self.board().dono_pino(id).unwrap();
+                        (i, i.pino(id).unwrap())
+                    }
                 };
-                let pin = i.pin.as_ref().unwrap();
-                let tip = self.screen(self.board().anchor(i).unwrap());
+                let tip = anchors[&id] - pin.neck_offset() * self.logical_camera().zoom;
                 let alpha = if hovered == Some(id) {
                     1.-self.settings.intensity.min(100) as f32/100.
                 } else {
-                    self.hover.borrow().pin_alpha(id, tip)
+                    self.hover.borrow().pin_alpha(i.id, tip)
                 };
                 hover::End {
                     center: anchors[&id],

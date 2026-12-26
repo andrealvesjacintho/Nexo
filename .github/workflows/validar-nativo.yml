@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   linux:
-    if: github.ref == 'refs/heads/validacao-linux-1.9.0' && inputs.alvo != 'instalador'
+    if: github.ref == 'refs/heads/validacao-linux-1.10.0' && inputs.alvo != 'instalador'
     runs-on: ubuntu-24.04
     container: rust:1-bookworm
     timeout-minutes: 45
@@ -97,7 +97,7 @@ jobs:
           retention-days: 7
 
   instalador:
-    if: github.ref == 'refs/heads/validacao-linux-1.9.0' && inputs.alvo != 'linux'
+    if: github.ref == 'refs/heads/validacao-linux-1.10.0' && inputs.alvo != 'linux'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

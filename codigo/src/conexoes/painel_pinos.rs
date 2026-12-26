@@ -73,8 +73,9 @@ impl App {
             return;
         }
         if let Some(id) = hit {
-            if !self.selected.contains(&id) {
-                self.pick_unit(id, false)
+            let Some(dono) = self.board().dono_pino(id).map(|i| i.id) else { return };
+            if !self.selected.contains(&dono) {
+                self.pick_unit(dono, false)
             }
             if self.pins_now().next().is_some() {
                 self.open_pins(p, false);
@@ -82,12 +83,20 @@ impl App {
             }
         }
     }
+    // A seleção coletiva continua editando todos os pinos. Um clique direto
+    // num único pino modifica só aquele ponto e mantém o elemento selecionado.
+    pub(super) fn pino_individual(&self) -> Option<Id> {
+        if self.popup == 1 && self.selected.len() == 1 { self.pin_context_id } else { None }
+    }
     fn pins_now(&self) -> impl Iterator<Item = &Pin> {
+        let alvo = self.pino_individual();
         self.board()
             .images
             .iter()
             .filter(|i| self.selected.contains(&i.id) && !i.locked)
-            .filter_map(|i| i.pin.as_ref())
+            .flat_map(|i| i.pinos())
+            .filter(move |(id, _)| alvo.is_none_or(|n| n == *id))
+            .map(|(_, p)| p)
     }
     pub(super) fn first_pin(&self) -> Option<&Pin> {
         if self.popup == 2 {
@@ -102,7 +111,7 @@ impl App {
         // Fora do encaixe, acompanha a cabeça do PNG mesmo ao mover a câmera.
         if self.popup==1 && !self.encaixando()
             && let Some(id)=self.pin_context_id
-            && let Some(pin)=self.board().image(id).and_then(|i|i.pin.as_ref())
+            && let Some(pin)=self.board().dono_pino(id).and_then(|i|i.pino(id))
             && let Some(ponta)=self.board().pin_position(id) {
             let escala=pin.size*self.logical_camera().zoom/Pin::WIDTH;
             let base=self.screen(ponta);
@@ -136,18 +145,19 @@ impl App {
             return;
         }
         let before = self.board().clone();
+        let alvo = self.pino_individual();
         for i in &mut self.editor.board.images {
             if i.locked || !self.selected.contains(&i.id) {
                 continue;
             }
             let loose = i.loose();
-            if let Some(pin) = &mut i.pin {
-                op(pin, loose);
-                if loose {
-                    let next = Point::new(pin.size, pin.size);
-                    i.position = i.position + (i.size - next) / 2.;
-                    i.size = next;
-                }
+            for (id, pin) in i.pinos_mut() {
+                if alvo.is_none_or(|n| n == id) { op(pin, loose); }
+            }
+            if loose && let Some(pin) = &i.pin {
+                let next = Point::new(pin.size, pin.size);
+                i.position = i.position + (i.size - next) / 2.;
+                i.size = next;
             }
         }
         if self.board() != &before {
@@ -302,11 +312,12 @@ impl App {
     // Mantém as direções locais do elemento e reserva espaço para a barra de estilo.
     fn moldura_pinos(&self) -> Option<(Frame, f64)> {
         if self.popup != 1 { return None; }
-        let i = self.board().image(self.pin_context_id?)?;
+        let id = self.pin_context_id?;
+        let i = self.board().dono_pino(id)?;
         if i.loose() { return None; }
         let mut f = self.screen_frame(i);
         let v = self.view();
-        let folga = i.pin.as_ref().map_or(42., |p|
+        let folga = i.pino(id).map_or(42., |p|
             (p.size*self.logical_camera().zoom*0.6+20.).max(42.));
         let largura = (v.x-124.).max(1.);
         let altura = (v.y-178.).max(1.);
