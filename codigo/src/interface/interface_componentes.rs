@@ -135,6 +135,7 @@ impl Theme {
                 (12., 400),
                 (16., 500),
                 (13., 400), // Valor numérico entre os controles de espessura.
+                (12., 400), // Avisos e caminhos longos aceitam quebra de linha.
             ] {
                 let fmt = f.CreateTextFormat(
                     w!("Segoe UI Variable"),
@@ -145,7 +146,7 @@ impl Theme {
                     size,
                     w!("pt-BR"),
                 )?;
-                fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+                fmt.SetWordWrapping(if formats.len()==7 {DWRITE_WORD_WRAPPING_WRAP} else {DWRITE_WORD_WRAPPING_NO_WRAP})?;
                 fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER)?;
                 if formats.len() == 6 {
                     fmt.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER)?;

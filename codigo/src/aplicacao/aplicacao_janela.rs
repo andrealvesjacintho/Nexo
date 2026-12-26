@@ -353,12 +353,12 @@ fn copy_selection(hwnd: HWND, cut: bool) {
         if a.home() || a.dragging() || a.modal() || a.busy() {
             return None;
         }
-        Some(a.selection_bytes())
+        Some((a.selection_bytes(),a.foto_selecionada()))
     });
-    let Some(data) = bytes else {
+    let Some((data,foto)) = bytes else {
         return;
     };
-    match data.and_then(|raw| clipboard::write_selection(hwnd, &raw)) {
+    match data.and_then(|raw| clipboard::write_selection(hwnd, &raw, foto)) {
         Ok(()) if cut => change(hwnd, |a| a.delete()),
         Ok(()) => {}
         Err(e) => change(hwnd, |a| a.error(e)),
@@ -868,8 +868,7 @@ unsafe extern "system" fn window_proc(
                     if app.modal() {
                         return;
                     }
-                    app.finish_edit();
-                    app.import_async(files, vec![], logical(Point::new(p.x as f64, p.y as f64)))
+                    app.receber_arquivos(files, logical(Point::new(p.x as f64, p.y as f64)))
                 });
                 LRESULT(0)
             }
@@ -1138,8 +1137,16 @@ const COMMAND: &str = r"Nexo.Quadro\shell\open\command";
 pub(crate) fn associated() -> Result<bool> {
     Ok(read_class(COMMAND)?.eq_ignore_ascii_case(&open_command(&std::env::current_exe()?)))
 }
-// Só grava após o clique explícito. Não altera UserChoice nem assume o registro de outra cópia.
-pub(crate) fn associate(enable: bool) -> Result<()> {
+// Só a classe do Nexo é transferida. A escolha protegida do Windows continua intacta.
+pub(crate) fn outra_instalacao()->Result<Option<String>>{
+    let dono=read_class(COMMAND)?;
+    Ok((!dono.is_empty() && !dono.eq_ignore_ascii_case(&open_command(&std::env::current_exe()?))).then_some(dono))
+}
+pub(crate) fn autoriza_troca(atual:&str, nosso:&str, ativar:bool, confirmado:Option<&str>)->bool{
+    atual.is_empty() || atual.eq_ignore_ascii_case(nosso) || (ativar && confirmado==Some(atual))
+}
+pub(crate) fn associate(enable: bool, confirmado:Option<&str>) -> Result<()> {
+    if cfg!(test) {anyhow::bail!("Registro real desativado nos testes.")}
     use windows::{
         Win32::System::Registry::*,
         core::{HSTRING, PCWSTR},
@@ -1166,10 +1173,9 @@ pub(crate) fn associate(enable: bool) -> Result<()> {
     };
     let current = read_class(".nexo")?;
     let owner = read_class(command)?;
-    if !owner.is_empty() && !owner.eq_ignore_ascii_case(&open_command(&exe)) {
-        // Mostra o executável registrado sem o argumento do arquivo.
-        let caminho = owner.strip_prefix('"').and_then(|s| s.split_once('"')).map_or(owner.as_str(), |(p,_)| p);
-        anyhow::bail!("Arquivos .nexo já estão associados a {caminho}");
+    // Reconfere o dono para não substituir uma instalação diferente da exibida.
+    if !autoriza_troca(&owner,&open_command(&exe),enable,confirmado) {
+        anyhow::bail!("A associação mudou. Confira novamente antes de trocar.");
     }
     if enable {
         set(command, &open_command(&exe))?;

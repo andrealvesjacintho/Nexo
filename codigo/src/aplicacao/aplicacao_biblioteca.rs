@@ -28,6 +28,10 @@ pub(super) struct Library {
     backup_progress: Option<Arc<storage::backup::Progress>>,
     backup_seen: usize,
     backup_import: Option<storage::backup::Import>,
+    fila_explorer: std::collections::VecDeque<PathBuf>,
+    fotos_explorer: Vec<(Vec<u8>,Pixels)>,
+    importados_explorer: usize,
+    ignorados_explorer: usize,
     reopen_copies: bool,
     pub(super) image_loading: bool,
     pub(super) loading_since: Option<Instant>,
@@ -151,6 +155,7 @@ enum Dialog {
     Rename(PathBuf),
     Emoji(PathBuf),
     Delete(PathBuf),
+    Associar(String),
 }
 enum Done {
     BackupExport,
@@ -165,6 +170,7 @@ enum Done {
     Closed(Storage, Result<()>, Next),
 }
 enum Next {
+    Importar,
     Home,
     Open(PathBuf),
     Rename(PathBuf),
@@ -216,6 +222,10 @@ impl Library {
             backup_progress: None,
             backup_seen: 0,
             backup_import: None,
+            fila_explorer: Default::default(),
+            fotos_explorer: vec![],
+            importados_explorer: 0,
+            ignorados_explorer: 0,
             cards: vec![],
             scroll: 0.,
             menu: None,
@@ -336,7 +346,34 @@ impl App {
     pub fn pick_backup(&mut self) -> Option<bool> {
         self.library.backup_pick.take()
     }
-    // Inicia exportação ou validação em segundo plano.
+    // Os quadros passam pelas mesmas verificações de integridade e conflito do backup.
+    pub fn receber_arquivos(&mut self, arquivos:Vec<PathBuf>, pos:Point) {
+        if arquivos.is_empty() || self.busy() || self.modal() || self.dragging() {return}
+        let pacotes=arquivos.iter().filter(|p| p.extension().is_some_and(|ext|
+            ext.eq_ignore_ascii_case("nexo") || ext.eq_ignore_ascii_case("zip"))).count();
+        if pacotes!=0 && pacotes!=arquivos.len() {
+            self.error("Solte imagens e quadros em operações separadas.");
+            return;
+        }
+        self.finish_edit();
+        self.library.menu=None;
+        self.library.backup_menu=false;
+        self.library.confirm_copy=None;
+        if pacotes!=0 {
+            self.library.fila_explorer=arquivos.into();
+            self.library.importados_explorer=0;
+            self.library.ignorados_explorer=0;
+            // Aguarda a consolidação do arquivo aberto antes de importar outro de mesmo nome.
+            self.transition(Next::Importar);
+        } else {
+            self.carregar_imagens(arquivos,vec![],pos);
+        }
+    }
+    fn proximo_arquivo(&mut self) {
+        if let Some(p)=self.library.fila_explorer.pop_front(){
+            self.start_backup(p,false);
+        }
+    }
     // Exportação individual em segundo plano, incluindo a mídia.
     pub fn export_board(&mut self, path: PathBuf, dest: PathBuf) {
         self.message = None;
@@ -526,6 +563,7 @@ impl App {
         match next {
             Next::Quit => self.library.closing = true,
             Next::Home => self.refresh(),
+            Next::Importar => self.proximo_arquivo(),
             Next::Open(p) => self.load_async(p),
             Next::Rename(p) => {
                 let mut history_assets = self.assets.clone();
@@ -583,6 +621,9 @@ impl App {
         if self.modal() || self.busy() || self.home() {
             return;
         }
+        self.carregar_imagens(files,bytes,pos);
+    }
+    fn carregar_imagens(&mut self,files:Vec<PathBuf>,bytes:Vec<Vec<u8>>,pos:Point) {
         self.cancel_gesture();
         self.library.image_loading=true;
         self.library.job = Some(media::spawn(move || {
@@ -629,6 +670,10 @@ impl App {
             let reopen_copies = std::mem::take(&mut l.reopen_copies);
             match job {
                 Err(e) => {
+                    self.library.fila_explorer.clear();
+                    self.library.fotos_explorer.clear();
+                    self.library.importados_explorer=0;
+                    self.library.ignorados_explorer=0;
                     self.error(e);
                     if self.home() {
                         self.refresh();
@@ -665,12 +710,20 @@ impl App {
                     } else if import.current(&self.library.folder).is_some() {
                         self.library.backup_import = Some(import);
                     } else {
+                        self.library.importados_explorer+=import.applied;
+                        self.library.ignorados_explorer+=import.index-import.applied;
+                        if !self.library.fila_explorer.is_empty() {
+                            self.proximo_arquivo();
+                            return true;
+                        }
+                        let feitos=std::mem::take(&mut self.library.importados_explorer);
+                        let pulados=std::mem::take(&mut self.library.ignorados_explorer);
                         self.refresh();
                         // Decidir manter o local ou ignorar não publica nenhum arquivo.
-                        self.message=Some(if import.applied==0 {
+                        self.message=Some(if feitos==0 {
                             "Nenhum quadro importado. Arquivos locais preservados.".into()
                         } else {
-                            format!("Importação concluída · Importados: {} · Ignorados: {}",import.applied,import.index-import.applied)
+                            format!("Importação concluída · Importados: {feitos} · Ignorados: {pulados}")
                         });
                     }
                 }
@@ -692,12 +745,22 @@ impl App {
                         self.last_save = None;
                         self.backup_cloud = false;
                         self.save_fade = Slide::default();
+                        if !self.library.fotos_explorer.is_empty() {
+                            let fotos=std::mem::take(&mut self.library.fotos_explorer);
+                            self.import(fotos,self.view()/2.);
+                        }
                     }
                     Err(e) => {
+                        self.library.fotos_explorer.clear();
                         self.error(e);
                         self.refresh();
                     }
                 },
+                // Só cria o quadro na biblioteca depois de validar todas as fotos.
+                Ok(Done::Imported(images,_)) if self.home()=>{
+                    self.library.fotos_explorer=images;
+                    self.load_async(path_for_new(&self.library.folder));
+                }
                 Ok(Done::Imported(images, pos)) => self.import(images, pos),
                 Ok(Done::Pasted(fragment, pixels)) => match self.upload_all(pixels) {
                     Ok(bitmaps) => {
@@ -709,6 +772,7 @@ impl App {
                 Ok(Done::Closed(db, result, next)) => match result {
                     Ok(()) => self.after_close(next),
                     Err(e) => {
+                        self.library.fila_explorer.clear();
                         self.storage = Some(db);
                         // Um checkpoint pode falhar depois da limpeza de mídias órfãs.
                         self.persist(self.assets.clone());
@@ -786,6 +850,33 @@ impl App {
     pub(super) fn link_prompt(&mut self, value: String) {
         self.prompt(Dialog::Link, value);
     }
+    fn cancelar_importacao(&mut self) {
+        self.library.fila_explorer.clear();
+        self.library.importados_explorer=0;
+        self.library.ignorados_explorer=0;
+        self.library.backup_import=None;
+        self.refresh();
+    }
+    // Substituir o comando de outra cópia exige confirmação do caminho registrado.
+    pub(super) fn pedir_associacao(&mut self)->Result<()> {
+        if let Some(dono)=crate::window::outra_instalacao()? {
+            self.associated=false;
+            self.confirmar_associacao(dono);
+            return Ok(())
+        }
+        self.aplicar_associacao(!self.associated,None)
+    }
+    pub(super) fn confirmar_associacao(&mut self, dono:String) {
+        let caminho=dono.strip_prefix('"').and_then(|s|s.split_once('"')).map_or(&*dono,|(p,_)|p).to_owned();
+        self.prompt(Dialog::Associar(dono),caminho);
+    }
+    fn aplicar_associacao(&mut self,ativar:bool,dono:Option<&str>)->Result<()> {
+        crate::window::associate(ativar,dono)?;
+        let on=crate::window::associated()?;
+        self.animar_opcao(5,self.associated as u8 as f32);
+        self.associated=on;
+        Ok(())
+    }
     // Solicita o tamanho da fonte.
     pub(super) fn size_prompt(&mut self, value: u16) {
         self.prompt(Dialog::Size, value.to_string());
@@ -828,8 +919,7 @@ impl App {
         }
         if self.library.backup_import.is_some() {
             if c == 27 {
-                self.library.backup_import = None;
-                self.refresh();
+                self.cancelar_importacao();
             }
             return;
         }
@@ -854,7 +944,7 @@ impl App {
             }
             return;
         }
-        if matches!(self.library.dialog, Some(Dialog::Delete(_))) {
+        if matches!(self.library.dialog, Some(Dialog::Delete(_) | Dialog::Associar(_))) {
             return;
         }
         if self.naming() {
@@ -891,6 +981,7 @@ impl App {
         let l = &self.library;
         let text = String::from_utf16(&l.input)?;
         match l.dialog.as_ref().unwrap() {
+            Dialog::Associar(dono)=>self.aplicar_associacao(true,Some(&dono.clone()))?,
             Dialog::Link => self.apply_link(&text)?,
             Dialog::Size => {
                 let Ok(size @ 1..=2048) = text.parse::<u16>() else {
@@ -1193,6 +1284,7 @@ impl App {
                 Dialog::New => "Novo quadro",
                 Dialog::Rename(_) => "Renomear quadro",
                 Dialog::Emoji(_) => "Ícone do quadro",
+                Dialog::Associar(_) => "Trocar a instalação que abre .nexo?",
                 Dialog::Delete(_) => "Excluir o quadro permanentemente?",
             };
             t.text(g, title, rect(x + 24., y + 12., 390., 38.), 5, 0xffffff);
@@ -1200,14 +1292,18 @@ impl App {
             g.round(
                 rect(x + 24., y + 56., 382., 42.),
                 6.,
-                if self.library.replace && !del {
+                if self.library.replace && !del && !matches!(dialog,Dialog::Associar(_)) {
                     0x393939
                 } else {
                     0x060606
                 },
                 0x424242,
             );
-            if self.naming() {self.draw_name()} else {t.text(
+            if matches!(dialog,Dialog::Associar(_)) {
+                let registrado=String::from_utf16_lossy(&self.library.input);
+                t.text(g,&format!("Instalação atual · {registrado}"),rect(x+32.,y+52.,366.,50.),7,0xffffff);
+                t.text(g,"Confirmar para usar esta cópia do Nexo.",rect(x+24.,y+100.,382.,20.),4,0xcccccc);
+            } else if self.naming() {self.draw_name()} else {t.text(
                 g,
                 &String::from_utf16_lossy(&self.library.input),
                 rect(x + 34., y + 56., 360., 42.),

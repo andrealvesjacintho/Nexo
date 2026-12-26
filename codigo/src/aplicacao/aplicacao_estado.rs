@@ -921,15 +921,7 @@ impl App {
                             return true;
                         }
                         5 => {
-                            match crate::window::associate(!self.associated)
-                                .and_then(|()| crate::window::associated())
-                            {
-                                Ok(on) => {
-                                    self.animar_opcao(5,self.associated as u8 as f32);
-                                    self.associated=on;
-                                }
-                                Err(e) => self.error(e),
-                            }
+                            if let Err(e)=self.pedir_associacao(){ self.error(e); }
                             return true;
                         }
                         _ => return true,
@@ -1114,6 +1106,12 @@ impl App {
         self.tween = None;
         self.cancel_gesture();
         self.gesture = Some(Gesture::Pan(p));
+    }
+    // Uma foto individual também pode ser colada em aplicativos externos.
+    pub fn foto_selecionada(&self)->Option<(crate::storage::Asset,Option<crate::model::Crop>)>{
+        if self.selected.len()!=1 {return None}
+        let foto=self.board().image(*self.selected.iter().next()?)?;
+        Some((self.assets.get(&foto.asset)?.clone(),foto.crop))
     }
     // Serializa os elementos selecionados para cópia.
     pub fn selection_bytes(&self) -> Result<Vec<u8>> {

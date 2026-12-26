@@ -253,8 +253,7 @@ impl App {
                 let import = self.library.backup_import.take().unwrap();
                 self.continue_backup(import, Some(choice));
             } else if inside(p, rect(boxr.right - 44., boxr.top + 6., 38., 32.)) {
-                self.library.backup_import = None;
-                self.refresh();
+                self.cancelar_importacao();
             }
             return true;
         }

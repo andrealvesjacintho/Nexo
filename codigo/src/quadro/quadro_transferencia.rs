@@ -59,9 +59,48 @@ fn selection_format() -> Result<u32> {
     Ok(format)
 }
 
-// Publica a seleção no formato interno.
-pub fn write_selection(hwnd: HWND, bytes: &[u8]) -> Result<()> {
-    write_data(hwnd, &[(selection_format()?, bytes)])
+// O bitmap público leva só os pixels do recorte. Metadados do quadro ficam no formato privado.
+pub(crate) fn imagem_dib(bytes:&[u8], crop:Option<crate::model::Crop>)->Result<Vec<u8>> {
+    let pix=crate::media::decode(bytes,8192)?;
+    let c=crop.unwrap_or_default();
+    let intervalo=|a:f64,b:f64,n:u32|{
+        let x=((a*n as f64).round() as u32).min(n-1);
+        (x,((b*n as f64).round() as u32).clamp(x+1,n))
+    };
+    let (x,r)=intervalo(c.a.x,c.b.x,pix.w);
+    let (y,b)=intervalo(c.a.y,c.b.y,pix.h);
+    let (w,h)=(r-x,b-y);
+    // BITMAPV5HEADER, sRGB, BGRA com alfa reto, linhas do topo para a base.
+    let mut dib=vec![0u8;124+(w*h*4) as usize];
+    for (offset,n) in [(0,124),(4,w),(8,(-(h as i32)) as u32),(12,0x00200001),
+        (16,3),(20,w*h*4),(40,0xff0000),(44,0xff00),(48,0xff),(52,0xff000000),
+        (56,0x73524742),(108,4)] {
+        dib[offset..offset+4].copy_from_slice(&n.to_le_bytes());
+    }
+    for (row,dest) in dib[124..].chunks_exact_mut(w as usize*4).enumerate() {
+        let start=((y+row as u32)*pix.w+x) as usize*4;
+        dest.copy_from_slice(&pix.bytes[start..start+w as usize*4]);
+        for px in dest.chunks_exact_mut(4) {
+            let alpha=px[3] as u32;
+            if alpha>0 && alpha<255 {
+                for v in &mut px[..3] { *v=((*v as u32*255+alpha/2)/alpha).min(255) as u8; }
+            }
+        }
+    }
+    Ok(dib)
+}
+pub fn write_selection(hwnd: HWND, bytes: &[u8], foto:Option<(crate::storage::Asset,Option<crate::model::Crop>)>) -> Result<()> {
+    let mut formatos=vec![(selection_format()?, bytes)];
+    let bitmap;
+    if let Some((original,recorte))=&foto {
+        bitmap=imagem_dib(original,*recorte)?;
+        let png=unsafe{RegisterClipboardFormatW(w!("PNG"))};
+        if png!=0 && recorte.is_none() && original.starts_with(b"\x89PNG\r\n\x1a\n") {
+            formatos.push((png,original.as_slice()));
+        }
+        formatos.push((CF_DIBV5.0 as u32,bitmap.as_slice()));
+    }
+    write_data(hwnd,&formatos)
 }
 // Registra o formato privado de texto rico.
 fn rich_format() -> u32 {

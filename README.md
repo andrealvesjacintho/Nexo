@@ -15,6 +15,10 @@
 O Nexo salva as alterações automaticamente. Cada quadro é um arquivo `.nexo` com as imagens incorporadas. Você pode fechar o aplicativo e continuar de onde parou.
 
 > [!TIP]
+**Arrastar do Explorador** — Solte imagens no quadro ou na biblioteca para criar um quadro novo. Arraste arquivos `.nexo` ou backups `.zip` separadamente das imagens. Se houver nomes repetidos, decida quais cópias manter.
+
+**Copiar uma foto** — Selecione uma imagem e use **Ctrl + C**. Outros aplicativos recebem a foto com o recorte. Ao colar no Nexo, as propriedades continuam editáveis.
+
 > Perdeu o conteúdo de vista? **Ctrl + 3** enquadra o quadro inteiro. Para focar em uma pista, selecione-a e use **Ctrl + 2**.
 
 ## Ferramentas
@@ -144,7 +148,7 @@ O zoom da interface altera o tamanho dos controles. Ajuste de 80% a 150%, confor
 
 Em **Integrações e arquivos**, ative **Discord Rich Presence** para mostrar a ferramenta em uso no Discord Desktop. **Mostrar nome no Discord** permite incluir o título do quadro. Ambas começam desligadas. A atividade não inclui o conteúdo nem o caminho dos arquivos.
 
-**Associar arquivos .nexo** registra o executável para o seu usuário do Windows. Se mover o aplicativo, refaça a associação. Abrir um quadro por duplo clique edita o arquivo no próprio local.
+**Associar arquivos .nexo** registra o executável para o seu usuário do Windows. Se outra instalação estiver registrada, confira o caminho e confirme a troca. A escolha de aplicativo padrão do Windows continua valendo. Abrir um quadro por duplo clique edita o arquivo no próprio local.
 
 </details>
 
@@ -216,6 +220,7 @@ O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco
 | 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e transferência individual de quadros. |
 | 0.5.2 · final | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
 | 1.0.0 | Primeira versão estável da série 1. Atalhos V e Ctrl + 2 revisados, suporte ao 2 numérico e indicação de links com Ctrl. |
+| 1.5.0 | Imagens na área de transferência, Explorer e associação de arquivos. |
 | 1.4.0 | Conexões por clique e corte pela barra. |
 | 1.3.0 | Navegação, encaixe e cinco camadas. |
 | 1.2.0 | Seleção múltipla e edição coletiva. |
