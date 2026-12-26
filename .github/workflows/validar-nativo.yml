@@ -1,0 +1,97 @@
+name: Validar distribuição nativa
+on:
+  workflow_dispatch:
+    inputs:
+      alvo:
+        description: Pacotes para validar em máquinas descartáveis
+        required: true
+        default: linux
+        type: choice
+        options: [linux, instalador, ambos]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    if: github.ref == 'refs/heads/validacao-linux-1.9.0' && inputs.alvo != 'instalador'
+    runs-on: ubuntu-24.04
+    container: rust:1-bookworm
+    timeout-minutes: 45
+    env:
+      RUSTUP_TOOLCHAIN: stable
+      CARGO_PROFILE_RELEASE_DEBUG: "0"
+      CARGO_BUILD_JOBS: "2"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Instalar as dependências no contêiner descartável
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends libgtk-4-dev xvfb xauth xdotool dbus-x11 fonts-dejavu-core imagemagick sqlite3 zstd
+          rustc --version
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: |
+            /usr/local/cargo/registry
+            linux/target
+          key: debian12-rust-v1-${{ hashFiles('linux/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            debian12-rust-v1-${{ hashFiles('linux/Cargo.lock') }}-
+            debian12-rust-v1-
+      - name: Compilar o Nexo nativo, empacotar e abrir com uma biblioteca sintética
+        run: |
+          bash scripts/empacotar_linux.sh
+          bash scripts/conferir_linux.sh
+      - name: Registrar resultados da validação
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: resultados-linux
+          path: builds/conferencia/
+          retention-days: 3
+          if-no-files-found: ignore
+      - name: Guardar somente o pacote validado
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: deb-linux
+          path: builds/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  instalador:
+    if: github.ref == 'refs/heads/validacao-linux-1.9.0' && inputs.alvo != 'linux'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Gerar instalador para o usuário atual
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yq nsis
+          bash scripts/empacotar_instalador.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: instalador-windows
+          path: builds/*-Setup.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  verificar-instalador:
+    needs: instalador
+    runs-on: windows-2025
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: instalador-windows
+          path: builds
+      - name: Validar instalação, execução e desinstalação na máquina temporária
+        shell: pwsh
+        run: ./scripts/conferir_instalador.ps1
