@@ -182,6 +182,7 @@ pub struct App {
     picker: Option<picker::Picker>,
     cord_menu: bool,
     destino_corda: Option<Id>,
+    elemento_pinos: Option<Id>,
     origem_corda: Option<Id>,
     direita: Option<Point>,
     ropes: HashMap<Id, crate::rope::Rope>,
@@ -307,6 +308,7 @@ impl App {
             picker: None,
             cord_menu: false,
             destino_corda: None,
+            elemento_pinos: None,
             origem_corda: None,
             direita: None,
             ropes: HashMap::new(),
@@ -956,6 +958,7 @@ impl App {
             self.cord_menu = false;
             self.origem_corda=None;
             self.destino_corda=None;
+            self.elemento_pinos=None;
             let slot = ((p.y - top as f64 - 6.) / self.step_tool() as f64).floor() as usize;
 
             if slot >= 11 {
@@ -1129,6 +1132,7 @@ impl App {
     }
     // Seleciona a ferramenta pelo atalho.
     pub fn tool_key(&mut self, key: u32) {
+        self.elemento_pinos=None;
         self.destino_corda=None;
         self.origem_corda=None;
         self.popup = 0;
@@ -1232,6 +1236,7 @@ impl App {
     // Inicia o gesto apropriado ao alvo e à ferramenta.
     pub fn start_left(&mut self, p: Point, shift: bool, alt: bool) -> bool {
         self.cancel_gesture();
+        self.verificar_saida_do_elemento(p);
         self.cursor = p;
         self.message = None;
         self.tween = None;
@@ -1491,6 +1496,7 @@ impl App {
                 } else {
                     self.switch_pin(i.id);
                 }
+                self.elemento_pinos = Some(i.id);
                 self.select_only(i.id);
                 self.commit(before, Assets::new());
                 return false;
@@ -1527,6 +1533,16 @@ impl App {
         });
         true
     }
+    // P permite vários cliques no mesmo elemento. Um pino solto não inicia essa sequência.
+    fn verificar_saida_do_elemento(&mut self, p: Point) {
+        let Some(id) = self.elemento_pinos else { return };
+        if self.tool != Tool::Pin {
+            self.elemento_pinos = None;
+        } else if self.gesture.is_none() && !self.board().dentro_do_elemento_fixado(id, self.world(p)) {
+            self.elemento_pinos = None;
+            self.tool = Tool::Select;
+        }
+    }
     // Atualiza o ponteiro e encaminha gestos ativos.
     pub fn move_cursor(&mut self, p: Point, free_resize: bool) {
         // Evita disparar menus de contexto ao navegar com o botão direito.
@@ -1534,6 +1550,7 @@ impl App {
             self.tween=None;
             self.gesture=Some(Gesture::Pan(origem));
         }
+        self.verificar_saida_do_elemento(p);
         if let Some(id)=self.destino_corda {
             if self.tool!=Tool::Cord || self.gesture.is_some() {
                 self.destino_corda=None;
@@ -2099,6 +2116,7 @@ impl App {
         self.tip.motion(false);
         if self.gesture.is_none() {
             self.cursor = Point::new(-100000.0, -100000.0);
+            self.verificar_saida_do_elemento(self.cursor);
         }
     }
     // Inicia o zoom animado no ponto escolhido.
@@ -2212,6 +2230,7 @@ impl App {
     }
     // Cancela a interação e volta à seleção.
     pub fn escape(&mut self) {
+        self.elemento_pinos=None;
         self.origem_corda=None;
         self.destino_corda=None;
         self.finish_edit();

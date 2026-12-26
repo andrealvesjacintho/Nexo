@@ -58,6 +58,17 @@ pub struct RichText {
     pub other_background: Option<Ink>,
     pub background: Ink,
 }
+// Perfil da lateral destacada do caderno. Os dois renderizadores usam a mesma
+// distância entre furos e só percorrem centros visíveis, mesmo em folhas longas.
+pub const ABERTURA_PAPEL: f64 = 0.12;
+pub fn furos_papel(margem: f64, altura: f64, de: f64, ate: f64) -> impl Iterator<Item = f64> {
+    let passo = margem * (16. / 15.);
+    let primeiro = (de / passo).floor().max(0.) as usize;
+    let fim = (ate.min(altura) / passo).ceil().max(0.) as usize;
+    (primeiro..fim).map(move |n| (n as f64 + 0.5) * passo)
+        .take_while(move |&y| y + margem * 0.23 < altura)
+}
+
 impl RichText {
     // Inicializa o tipo com os parâmetros de origem.
     pub fn new(text: &str) -> Self {

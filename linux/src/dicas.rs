@@ -1,6 +1,6 @@
 //! A ajuda e as dicas usam o mesmo catálogo offline. Só o GIF visível mantém um temporizador.
 use super::*;
-use catalogo::{EXEMPLOS, GRUPOS, PASSO_DEMO_MS};
+use catalogo::{EXEMPLOS, FERRAMENTAS, GRUPOS, PASSO_DEMO_MS};
 use gtk::gdk_pixbuf::PixbufAnimation;
 use std::time::{Instant, SystemTime};
 
@@ -78,7 +78,7 @@ fn exemplo(i: usize, escala_dica: Option<f64>) -> gtk::Box {
     } else {
         dica.set_max_width_chars(56);
     }
-    if item.animado() && animar(&figura, i).is_ok() {
+    if animar(&figura, i).is_ok() {
         boxe.append(&figura)
     } else {
         boxe.set_vexpand(true);
@@ -87,6 +87,9 @@ fn exemplo(i: usize, escala_dica: Option<f64>) -> gtk::Box {
     boxe.append(&titulo);
     boxe.append(&dica);
     boxe
+}
+pub fn rotulo_ferramenta(i: usize) -> (&'static str, &'static str) {
+    EXEMPLOS[..FERRAMENTAS].get(i).map(|e| (e.titulo, e.tecla)).unwrap_or(("Configurações", ""))
 }
 impl Ui {
     pub fn ajuda(self: &Rc<Self>) {
@@ -123,17 +126,22 @@ impl Ui {
                 direita.append(&painel);
             }
         });
+        let fraco = Rc::downgrade(self);
         let preencher = move |grupo: usize| {
+            let Some(ui) = fraco.upgrade() else { return };
             while let Some(w) = lista.first_child() {
                 lista.remove(&w);
             }
             atual.set(grupo);
             let (_, a, n) = GRUPOS[grupo];
             for x in &EXEMPLOS[a..a + n] {
+                let entrada = linha(8);
+                espaco(&entrada, 7);
+                entrada.append(&ui.desenho(x.icone, 19, false));
                 let t = legenda(x.titulo);
                 t.set_max_width_chars(22);
-                espaco(&t, 8);
-                lista.append(&t)
+                entrada.append(&t);
+                lista.append(&entrada)
             }
             lista.select_row(lista.row_at_index(0).as_ref());
             rolagem.vadjustment().set_value(0.);
@@ -156,12 +164,13 @@ impl Ui {
             return;
         }
         let escala = cfg.zoom_ui;
-        let ex = &EXEMPLOS[i];
-        if !cfg.animadas || !ex.animado() {
+        // O botão de configurações fica depois da última ferramenta e só recebe dica curta.
+        if !cfg.animadas || i >= FERRAMENTAS {
             let dica = linha(8);
-            dica.append(&legenda(ex.titulo));
-            if !ex.tecla.is_empty() {
-                let k = legenda(ex.tecla);
+            let (titulo, tecla) = rotulo_ferramenta(i);
+            dica.append(&legenda(titulo));
+            if !tecla.is_empty() {
+                let k = legenda(tecla);
                 k.add_css_class("tecla-dica");
                 k.set_xalign(0.5);
                 dica.append(&k);

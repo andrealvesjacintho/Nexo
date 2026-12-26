@@ -558,6 +558,7 @@ impl App {
         self.library.configurando=false;
         self.origem_corda=None;
         self.destino_corda=None;
+        self.elemento_pinos=None;
         let old = std::mem::take(&mut self.path);
         self.selected.clear();
         self.selection = None;

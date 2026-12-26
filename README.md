@@ -34,7 +34,7 @@ Letras maiúsculas e minúsculas representam o mesmo valor. Essa comparação ve
 
 ## Primeiro quadro
 
-**Ajuda interativa** — Clique em **?** à esquerda da nuvem ou pressione **F1**. Oito categorias reúnem 116 instruções. As 50 demonstrações mostram ferramentas e gestos que ficam mais fáceis de entender em movimento. Você pode consultar o guia offline, mesmo com as dicas automáticas desligadas. **Esc** fecha a ajuda.
+**Ajuda interativa** — Clique em **?** à esquerda da nuvem ou pressione **F1**. O guia reúne 23 demonstrações com ícones em cinco categorias. Elas funcionam offline, mesmo com as dicas automáticas desligadas. **Esc** fecha a ajuda.
 
 1. Abra o Nexo. No Windows, mantenha `nexo_config.ini` na pasta do executável.
 2. Na biblioteca, clique em **+**. Arraste uma foto para o quadro ou cole com <kbd>Ctrl</kbd> + <kbd>V</kbd>. Pressione <kbd>N</kbd> e clique ao lado para escrever uma nota.
@@ -71,6 +71,14 @@ Arraste um canto do grupo para redimensioná-lo proporcionalmente. Os pinos e as
 | :---: | :---: |
 | <img src="recursos/dicas/selecionar.gif" width="288" alt="Mover uma foto, puxar um canto e recortar a imagem"> | <img src="recursos/dicas/mover.gif" width="288" alt="Navegar pelo quadro sem mover os objetos entre si"> |
 
+| Shift · Seleção múltipla | Ctrl + G · Agrupar |
+| :---: | :---: |
+| <img src="recursos/dicas/multiplos.gif" width="288" alt="Adicionar e retirar uma foto da seleção"> | <img src="recursos/dicas/grupo.gif" width="288" alt="Mover a foto e a nota como um grupo"> |
+
+| PgUp · Camadas |
+| :---: |
+| <img src="recursos/dicas/camadas.gif" width="288" alt="Trazer uma nota para a frente da foto"> |
+
 </details>
 
 <details>
@@ -87,6 +95,10 @@ A foto mantém a proporção original. Ao voltar à visualização normal, os ca
 | :---: | :---: |
 | <img src="recursos/dicas/recorte.gif" width="288" alt="Arrastar a alça e confirmar o recorte de uma foto"> | <img src="recursos/dicas/polaroid.gif" width="288" alt="Usar o botão de troca para aplicar a moldura"> |
 
+| Arredondar os cantos |
+| :---: |
+| <img src="recursos/dicas/cantos.gif" width="288" alt="Arrastar a alça no canto superior esquerdo da imagem"> |
+
 </details>
 
 <details>
@@ -94,13 +106,13 @@ A foto mantém a proporção original. Ao voltar à visualização normal, os ca
 
 Pressione **P** para colocar um pino. Com **V**, clique no próprio pino para editar cor e tamanho ou arraste-o livremente. Segure **Shift** durante o arraste para encaixá-lo em uma das nove posições.
 
-Para adicionar **mais de um pino** à mesma foto, nota ou caixa de texto, continue com **P** e clique em outro ponto do elemento. Cada pino tem posição, cor, tamanho e conexões próprios. Arrastar um deles move apenas as cordas presas a ele.
+Para adicionar **mais de um pino** à mesma foto, nota ou caixa de texto, clique em outros pontos sem sair do elemento. Ao afastar o ponteiro, o Nexo volta à ferramenta de seleção. Cada pino tem posição, cor, tamanho e conexões próprios. Arrastar um deles move apenas as cordas presas a ele.
 
 **Dica** — Arraste o número do tamanho para a esquerda ou direita. Esse gesto também funciona em outros campos numéricos, como o tamanho da fonte.
 
-| P · Adicionar pinos | Escolher a cor |
+| P · Adicionar pinos | Shift · Encaixar |
 | :---: | :---: |
-| <img src="recursos/dicas/pino.gif" width="288" alt="Colocar um segundo pino na mesma nota"> | <img src="recursos/dicas/cor_pino.gif" width="288" alt="Mudar a cor de um pino pela amostra da barra"> |
+| <img src="recursos/dicas/pino.gif" width="288" alt="Colocar um segundo pino na nota e sair para voltar à seleção"> | <img src="recursos/dicas/encaixe.gif" width="288" alt="Posicionar um pino em um dos nove pontos de encaixe"> |
 
 </details>
 
@@ -127,11 +139,11 @@ Ao curvar uma linha ou seta, a caixa de seleção acompanha a curva. Depois de c
 
 | L · Linha | A · Seta |
 | :---: | :---: |
-| <img src="recursos/dicas/linha.gif" width="288" alt="Arrastar de uma extremidade à outra para traçar uma linha"> | <img src="recursos/dicas/seta.gif" width="288" alt="Desenhar uma seta na direção do arraste"> |
+| <img src="recursos/dicas/linha.gif" width="288" alt="Traçar uma linha com Shift e curvá-la pela alça central"> | <img src="recursos/dicas/seta.gif" width="288" alt="Desenhar uma seta na direção do arraste"> |
 
-| Ajustar a curva | Prender à borda |
+| Religar uma corda | Prender à borda |
 | :---: | :---: |
-| <img src="recursos/dicas/curvar.gif" width="288" alt="Arrastar a alça central da linha para mudar a curva"> | <img src="recursos/dicas/bordas.gif" width="288" alt="Fixar uma seta à borda de uma nota e mover a nota"> |
+| <img src="recursos/dicas/religar.gif" width="288" alt="Mover a extremidade de uma corda para outro pino"> | <img src="recursos/dicas/bordas.gif" width="288" alt="Fixar uma seta à borda de uma nota e mover a nota"> |
 
 </details>
 
@@ -154,7 +166,7 @@ Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc*
 
 | T · Texto | N · Nota |
 | :---: | :---: |
-| <img src="recursos/dicas/texto.gif" width="288" alt="Criar uma caixa de texto e começar a escrever"> | <img src="recursos/dicas/nota.gif" width="288" alt="Inserir uma nota adesiva no quadro"> |
+| <img src="recursos/dicas/texto.gif" width="288" alt="Criar uma caixa de texto e começar a escrever"> | <img src="recursos/dicas/nota.gif" width="288" alt="Escrever em um post-it e alternar para uma folha pautada"> |
 
 | B · Caneta | Shift + B · Marca-texto |
 | :---: | :---: |
@@ -162,7 +174,11 @@ Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc*
 
 | E · Borracha | Lista de tarefas |
 | :---: | :---: |
-| <img src="recursos/dicas/borracha.gif" width="288" alt="Apagar um traço sem remover o seguinte"> | <img src="recursos/dicas/checklist.gif" width="288" alt="Transformar parágrafos em uma lista e marcar uma tarefa"> |
+| <img src="recursos/dicas/borracha.gif" width="288" alt="Apagar dois rabiscos e preservar os outros traços"> | <img src="recursos/dicas/checklist.gif" width="288" alt="Transformar parágrafos em uma lista e marcar uma tarefa"> |
+
+| Inserir link |
+| :---: |
+| <img src="recursos/dicas/link.gif" width="288" alt="Associar um endereço ao texto selecionado"> |
 
 </details>
 
@@ -219,10 +235,6 @@ Em **Aparência**, escolha entre fundo liso, pontilhado e grade. Os círculos de
 
 O zoom da interface altera o tamanho dos controles sem mexer no quadro. No Windows, ajuste de 80% a 150%, conforme o espaço disponível, ou clique no percentual para voltar a 100%. No Linux, ajuste de 75% a 150%.
 
-| Fundo do quadro | Transparência ao passar |
-| :---: | :---: |
-| <img src="recursos/dicas/grade.gif" width="288" alt="Alternar entre fundo liso, pontilhado e grade"> | <img src="recursos/dicas/transparencia.gif" width="288" alt="Revelar uma nota sob a corda ao passar o cursor"> |
-
 </details>
 
 <details>
@@ -254,10 +266,6 @@ Antes de atualizar o formato de um quadro antigo, o Nexo guarda uma cópia .bak.
 > [!IMPORTANT]
 > O **formato 15** passa a ser necessário ao salvar mais de um pino no mesmo elemento. Antes da migração, o Nexo preserva o quadro anterior em uma cópia `.bak.nexo`. A versão 1.9.0 não abre o formato 15. Para voltar a ela, abra a cópia anterior à migração.
 
-| Importar | Restaurar |
-| :---: | :---: |
-| <img src="recursos/dicas/backup_importar.gif" width="288" alt="Escolher um arquivo .nexo ou um ZIP no menu da nuvem"> | <img src="recursos/dicas/trocar_backup.gif" width="288" alt="Confirmar a troca do quadro por sua cópia local"> |
-
 </details>
 
 <details>
@@ -266,10 +274,6 @@ Antes de atualizar o formato de um quadro antigo, o Nexo guarda uma cópia .bak.
 No quadro, abra **··· → Exportar imagem** e escolha **Inteira**, **1/2**, **1/3** ou **1/4**. Confira as dimensões em pixels e a estimativa de tamanho antes de salvar.
 
 A exportação enquadra o conteúdo do quadro inteiro, independentemente do zoom atual, sobre fundo preto e sem os controles do editor. **Inteira** usa o dobro da resolução do quadro a 100%. Para continuar editando em outro computador, leve também o arquivo `.nexo`.
-
-| Exportar uma imagem |
-| :---: |
-| <img src="recursos/dicas/png.gif" width="288" alt="Selecionar a resolução e confirmar a exportação do PNG"> |
 
 </details>
 
@@ -326,7 +330,7 @@ O Nexo usa Rust e mantém cada quadro em um arquivo SQLite `.nexo` com a mídia 
 | 1.7.0 | Feedback na biblioteca e nos quadros. |
 | 1.8.0 | Dicas animadas das ferramentas. |
 | 1.9.0 | Ajuda com 116 demonstrações, três pontos nas configurações, indicador de carregamento nos dois temas, instalador do Windows e versão nativa para Linux. |
-| 2.0.0 | Vários pinos por elemento, cordas por área, seleção de curvas, configurações na biblioteca e 50 demonstrações revisadas na ajuda. |
+| 2.0.0 | Vários pinos por elemento, cordas por área, seleção de curvas, configurações na biblioteca, margem de papel com recortes vetoriais e 23 demonstrações na ajuda. |
 
 O Nexo é um quadro pessoal e local para Windows e Linux. Ficam fora do escopo login, sincronização em nuvem, vídeo, áudio, PDF incorporado, cartões de link, pesquisa, guias de alinhamento e caneta inteligente.
 

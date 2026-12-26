@@ -112,7 +112,7 @@ impl Ui {
                 }),
             );
             b.update_property(&[gtk::accessible::Property::Label(
-                catalogo::EXEMPLOS[i].titulo,
+                super::dicas::rotulo_ferramenta(i).0,
             )]);
             self.dica(&b, i);
             self.ferramentas.borrow_mut().push(b.clone());
