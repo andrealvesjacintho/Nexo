@@ -43,7 +43,8 @@ pub struct Graphics {
     pub pending_present: std::cell::Cell<bool>,
     pub icons: std::cell::OnceCell<Option<(ID2D1StrokeStyle, Vec<ID2D1PathGeometry>)>>,
     pub textura_foto: std::cell::OnceCell<Option<ID2D1BitmapBrush1>>,
-    pub grain: std::cell::OnceCell<Option<ID2D1BitmapBrush1>>,
+    // Gera uma textura por tema só na primeira vez que ela é usada.
+    pub grain: [std::cell::OnceCell<Option<ID2D1BitmapBrush1>>; 2],
     swap_flags: DXGI_SWAP_CHAIN_FLAG,
     pub text: IDWriteTextFormat,
     pub brush: ID2D1SolidColorBrush,

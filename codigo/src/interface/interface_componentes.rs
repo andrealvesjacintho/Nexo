@@ -248,14 +248,16 @@ impl Graphics {
     // O granulado acompanha o contorno, inclusive no indicador circular.
     pub fn panel_radius(&self, r: BoxF, grain: bool, radius: f32) {
         self.round(r, radius, 0x101010, 0x262626);
+        let claro = self.claro.get();
         if grain
-            && let Some(brush) = self.grain.get_or_init(|| {
+            && let Some(brush) = self.grain[claro as usize].get_or_init(|| {
                 let mut n = 23u32;
                 let mut bytes = vec![0; 128 * 128 * 4];
                 for pixel in bytes.chunks_exact_mut(4) {
                     n = n.wrapping_mul(1664525).wrapping_add(1013904223);
                     if n >> 16 < 7282 {
-                        pixel.fill(4);
+                        // Branco sobre cinza-claro arredondava para o mesmo pixel. O alfa é igual nos dois temas.
+                        pixel.copy_from_slice(&if claro { [0, 0, 0, 4] } else { [4; 4] });
                     }
                 }
                 let tex = self
