@@ -512,6 +512,8 @@ impl App {
     }
     // Conclui a troca de quadro após gravar os dados.
     fn after_close(&mut self, next: Next) {
+        self.origem_corda=None;
+        self.destino_corda=None;
         let old = std::mem::take(&mut self.path);
         self.selected.clear();
         self.selection = None;

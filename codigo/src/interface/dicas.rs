@@ -234,7 +234,7 @@ impl App {
             }
             let fim = b.right-b.left;
             return row(p,b,&[
-                (44., if cord || loose { "" } else { "Desativar pino" }),
+                (44., if cord { "Cortar corda" } else if loose { "" } else { "Desativar pino" }),
                 (84., "Diminuir tamanho"), (124., ""), (164., "Aumentar tamanho"),
                 (if cord {204.} else {164.}, "Alternar tipo de corda"),
                 (fim-44., "Endireitar corda"), (fim, "Cor e opacidade"),

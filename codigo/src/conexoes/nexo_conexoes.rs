@@ -34,6 +34,54 @@ pub(super) fn curve(a: Point, b: Point, bend: Point) -> Vec<Point> {
 }
 impl App {
     // Indexa as posições das conexões para o desenho.
+    // O pino tem precedência sobre o conteúdo. Uma linha não pode ser dona de um novo pino.
+    pub(super) fn alvo_corda(&self,p:Point)->Option<Id> {
+        self.pin_at(p).or_else(||self.board().images.iter().rev().find_map(|i|{
+            if (i.locked && i.pin.is_none()) || i.shape.is_some() {return None}
+            let (a,s)=self.image_bounds(i);
+            self.vector_hit(i,p,a,s).then_some(i.id)
+        }))
+    }
+    pub(super) fn previa_ancora(&self,id:Id)->Option<Point> {
+        let i=self.board().image(id)?;
+        let p=i.inactive_pin.as_ref().unwrap_or(&self.settings.pin);
+        Some(self.screen(i.frame().project(i.position+Point::new(i.size.x*p.offset.x,i.size.y*p.offset.y))+p.neck_offset()))
+    }
+    pub(super) fn concluir_corda(&mut self, origem:Id, p:Point) {
+        let Some(alvo)=self.alvo_corda(p) else { self.origem_corda=None;return };
+        let lote=self.selected.len()>1;
+        if (lote && self.selected.contains(&alvo)) || (!lote && alvo==origem) {
+            self.origem_corda=Some(origem);
+            return;
+        }
+        let origens:Vec<_>=if lote {self.selected.iter().copied().collect()} else {vec![origem]};
+        let antes=self.board().clone();
+        let mut ultima=None;
+        for id in origens {
+            if self.board().image(id).is_none_or(|i|i.pin.is_none() && (i.locked || i.shape.is_some())) {continue;}
+            // Um só passo de histórico inclui os pinos necessários e a conexão.
+            for k in [id,alvo] {
+                if self.board().image(k).is_some_and(|i|i.pin.is_none()) {self.switch_pin(k);}
+            }
+            if let Some(novo)=self.editor.board.connect(id,alvo) {
+                ultima=Some(novo);
+                if self.settings.rope && let Some(c)=self.editor.board.cords.last_mut() {
+                    c.rope=true;c.width=7.;c.color=0xdc2427;
+                }
+            } else if let Some(c)=self.board().cords.iter().find(|c|(c.from==id && c.to==alvo)||(c.from==alvo && c.to==id)) {
+                // Reativar um pino pode ter restaurado justamente essa corda.
+                ultima=Some(c.id);
+            }
+        }
+        self.origem_corda=None;
+        if let Some(id)=ultima {
+            self.destino_corda=Some(alvo);
+            self.cord_menu=false;
+            self.selected.clear();
+            self.selection=Some(Selection::Cord(id));
+            self.commit(antes,Assets::new());
+        } else {self.editor.board=antes;}
+    }
     pub(super) fn anchors(&self) -> std::cell::RefMut<'_, HashMap<Id, Point>> {
         let mut cache = self.anchor_cache.borrow_mut();
         cache.clear();
@@ -214,7 +262,7 @@ impl App {
     // Posiciona a barra contextual da seleção.
     pub(super) fn bar(&self) -> Option<(BoxF, u32, f64, bool, bool)> {
         // Durante a escrita, oculta a barra e suas áreas de clique.
-        if self.editing() { return None; }
+        if self.editing() || self.tool==Tool::Cord && matches!(self.selection,Some(Selection::Image(_))) { return None; }
         let (loc, c, size, cord, loose) = match self.selection? {
             Selection::Image(id) if self.selected.len() == 1 => {
                 let i = self.board().image(id)?;
@@ -315,7 +363,7 @@ impl App {
         let y = r.top;
         let grain = self.settings.grain;
         g.panel(r, grain);
-        let id = if cord {3} else {2};
+        let id = if cord {32} else {2};
         // Revela cada botão quando há espaço entre as extremidades.
         g.icon(x + 24., y + 20., id, 0xffffff);
         // Arredondamento evita perder o último botão com coordenadas fracionárias.
@@ -395,7 +443,9 @@ impl App {
         if !inside(p, r) {
             return false;
         }
-        if cord && x >= 164. && x < (r.right-r.left-44.) as f64 {
+        if cord && x<44. {
+            self.delete();
+        } else if cord && x >= 164. && x < (r.right-r.left-44.) as f64 {
             let before = self.board().clone();
             if let Some(Selection::Cord(id)) = self.selection
                 && let Some(c) = self.editor.board.cords.iter_mut().find(|c| c.id == id)

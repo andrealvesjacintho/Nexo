@@ -207,17 +207,19 @@ impl App {
         }
         let anchors = self.anchors();
         self.draw_connections(&anchors);
-        if let Some(Gesture::Connect(id)) = self.gesture
-            && let Some(&anchor) = anchors.get(&id)
+        let origem=if let Some(Gesture::Connect(id))=self.gesture {Some(id)}
+            else if self.tool==Tool::Cord {self.origem_corda} else {None};
+        let ponto=|id:Id|anchors.get(&id).copied().or_else(||self.previa_ancora(id));
+        if let Some(id)=origem && let Some(anchor)=ponto(id)
         {
             let target = self
-                .pin_at(self.cursor)
-                .and_then(|id| anchors.get(&id).copied())
+                .alvo_corda(self.cursor)
+                .and_then(ponto)
                 .unwrap_or(self.cursor);
             // Mostra cada ligação antes de soltar o botão.
             if self.selected.len() > 1 {
                 for origem in &self.selected {
-                    if let Some(&inicio) = anchors.get(origem) {
+                    if let Some(inicio) = ponto(*origem) {
                         g.line(inicio, target, white, 1.5);
                     }
                 }

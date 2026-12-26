@@ -175,6 +175,7 @@ pub struct App {
     picker: Option<picker::Picker>,
     cord_menu: bool,
     destino_corda: Option<Id>,
+    origem_corda: Option<Id>,
     direita: Option<Point>,
     ropes: HashMap<Id, crate::rope::Rope>,
     anchor_cache: std::cell::RefCell<HashMap<Id, Point>>,
@@ -296,6 +297,7 @@ impl App {
             picker: None,
             cord_menu: false,
             destino_corda: None,
+            origem_corda: None,
             direita: None,
             ropes: HashMap::new(),
             anchor_cache: Default::default(),
@@ -802,6 +804,8 @@ impl App {
             && !(self.menu && inside(p / self.menu_factor(), self.settings_rect())) {
             self.popup = 0;
             self.cord_menu = false;
+            self.origem_corda=None;
+            self.destino_corda=None;
             let slot = ((p.y - top as f64 - 6.) / self.step_tool() as f64).floor() as usize;
 
             if slot >= 11 {
@@ -1071,6 +1075,7 @@ impl App {
     // Seleciona a ferramenta pelo atalho.
     pub fn tool_key(&mut self, key: u32) {
         self.destino_corda=None;
+        self.origem_corda=None;
         self.popup = 0;
 
         self.tool = match key {
@@ -1311,6 +1316,17 @@ impl App {
             });
             return true;
         }
+        if self.tool==Tool::Cord {
+            self.destino_corda=None;
+            let Some(alvo)=self.alvo_corda(p) else {
+                self.origem_corda=None;
+                return false;
+            };
+            let id=self.origem_corda.unwrap_or(alvo);
+            if self.selected.len()<2 {self.select_only(id);}
+            self.gesture=Some(Gesture::Connect(id));
+            return true;
+        }
         if self.tool == Tool::Select
             && let Some(Selection::Cord(id)) = self.selection
             && let Some((a, b)) = self.endpoints(id)
@@ -1356,11 +1372,6 @@ impl App {
                 return true;
             }
 
-            // Preserva as origens ao clicar no destino ou arrastar de uma delas.
-            if self.tool == Tool::Cord && self.selected.len() > 1 {
-                self.gesture = Some(Gesture::Connect(id));
-                return true;
-            }
             let combinar=shift && self.tool==Tool::Select;
             if !combinar {self.select_only(id)}
             if matches!(self.tool, Tool::Pin | Tool::Select) {
@@ -1386,9 +1397,6 @@ impl App {
         if let Some(id) = self.cord_at(p) {
             self.selection = Some(Selection::Cord(id));
             self.selected.clear();
-            return false;
-        }
-        if self.tool == Tool::Cord {
             return false;
         }
         if let Some(i) = self
@@ -1937,38 +1945,7 @@ impl App {
                 }
                 self.commit(before, Assets::new())
             }
-            Some(Gesture::Connect(id)) => {
-                if let Some(target) = self.pin_at(p) {
-                    let before = self.board().clone();
-                    let lote = self.selected.len() > 1;
-                    if lote && self.selected.contains(&target) { return; }
-                    let origens = if lote {
-                        self.selected.iter().copied().collect::<Vec<_>>()
-                    } else { vec![id] };
-                    let mut ultima = None;
-                    for origem in origens {
-                        // O quadro já rejeita duplicatas e elementos sem pino.
-                        let Some(cord) = self.editor.board.connect(origem, target) else { continue };
-                        ultima = Some(cord);
-                        if self.settings.rope
-                            && let Some(c) = self.editor.board.cords.last_mut()
-                        {
-                            c.rope = true;
-                            c.width = 7.;
-                            c.color = 0xdc2427;
-                        }
-                    }
-                    // Uma única entrada no histórico para o gesto inteiro.
-                    if let Some(cord) = ultima {
-                        // Permite iniciar outra ligação no destino sem arrastar o pino.
-                        self.destino_corda=Some(target);
-                        self.cord_menu = false;
-                        self.selected.clear();
-                        self.selection = Some(Selection::Cord(cord));
-                        self.commit(before, Assets::new());
-                    }
-                }
-            }
+            Some(Gesture::Connect(id)) => self.concluir_corda(id,p),
             Some(Gesture::Relink { id, from_end }) => {
                 if let Some(target) = self.pin_at(p) {
                     let before = self.board().clone();
@@ -2140,6 +2117,8 @@ impl App {
     }
     // Cancela a interação e volta à seleção.
     pub fn escape(&mut self) {
+        self.origem_corda=None;
+        self.destino_corda=None;
         self.finish_edit();
         self.tool = Tool::Select;
         self.popup = 0;

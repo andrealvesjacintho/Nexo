@@ -65,11 +65,11 @@ Cada elemento aceita um pino e cada pino pode receber várias cordas. As conexõ
 
 | Ferramenta | Como usar |
 | --- | --- |
-| **C** · Corda | Ligue dois pinos. Use as duas setas na barra da conexão para alternar entre barbante com física e linha simples. |
+| **C** · Corda | Clique na origem e no destino ou arraste entre os pinos. Se faltarem pinos, o Nexo os cria ao concluir. **Esc** cancela. Use as duas setas na barra da conexão para alternar entre barbante com física e linha simples. |
 | **L** · Linha | Arraste entre dois pontos. Segure **Shift** para travar na horizontal ou vertical. |
 | **A** · Seta | Arraste as extremidades até as bordas dos elementos para prendê-las. Arraste a alça central para curvar. |
 
-**Várias cordas de uma vez** — Selecione os elementos com pinos, pressione **C** e clique no pino de destino. Para cortar uma conexão, selecione a corda e pressione **Delete**.
+**Várias cordas de uma vez** — Selecione os elementos com pinos, pressione **C** e clique no pino de destino. Para cortar uma conexão, selecione a corda e clique na tesoura ou pressione **Delete**.
 
 **Linhas e setas** — Clique no centro da amostra da barra para alternar entre traço contínuo e tracejado. Clique em cada ponta para adicionar ou tirar a flecha daquele lado. Arrastar pelo corpo solta as pontas das bordas. Cada ferramenta lembra a última cor usada.
 
@@ -216,6 +216,7 @@ O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco
 | 0.5.2 e ajustes posteriores | Discord opcional, zoom da interface, camadas com PgUp e PgDn, linhas e setas curvas presas às bordas, cantos arredondados, 32 ícones de quadro e transferência individual de quadros. |
 | 0.5.2 · final | Configurações retráteis, temas claro e escuro, fundos por quadro e Polaroids com legendas adaptativas. |
 | 1.0.0 | Primeira versão estável da série 1. Atalhos V e Ctrl + 2 revisados, suporte ao 2 numérico e indicação de links com Ctrl. |
+| 1.4.0 | Conexões por clique e corte pela barra. |
 | 1.3.0 | Navegação, encaixe e cinco camadas. |
 | 1.2.0 | Seleção múltipla e edição coletiva. |
 | 1.1.0 | Alinhamento por parágrafo, checklists, edição de palavras e prévia de textos. |
