@@ -185,24 +185,6 @@ Versões experimentais recebem o sufixo `-alpha.1` ou `-beta.1` e são identific
 ## Sobre o projeto
 
 <details>
-<summary><strong>Compilar no Windows</strong></summary>
-
-Use Windows x64, PowerShell 7, Git, Visual Studio Build Tools com Desenvolvimento para desktop com C++ (MSVC x64 e Windows SDK), rustup e Rust 1.99.1 MSVC. Com esses programas instalados, execute no PowerShell. A primeira compilação precisa de acesso às dependências.
-
-```powershell
-git clone https://github.com/andrealvesjacintho/Nexo.git
-Set-Location Nexo
-rustup toolchain install 1.99.1-x86_64-pc-windows-msvc --profile minimal
-./scripts/preparar_ambiente.ps1
-./scripts/compilar.ps1
-./scripts/empacotar_portatil.ps1
-```
-
-O primeiro script só verifica o ambiente. O segundo gera `codigo/target/release/nexo.exe`. O terceiro monta o ZIP em `builds/` sem dados pessoais. Para gerar a edição local, execute `./scripts/empacotar.ps1`.
-
-</details>
-
-<details>
 <summary><strong>Estrutura e armazenamento local</strong></summary>
 
 O Nexo usa Rust, Win32, Direct2D e DirectWrite. Cada arquivo `.nexo` é um banco SQLite com a mídia incorporada.
