@@ -141,13 +141,6 @@ impl App {
         g.panel_radius(rect(0., 0., L, H), self.settings.grain, 15.);
         g.chalk(34., 32., 34, 0xf2f2f2);
         t.text(g, "Ajuda do Nexo", rect(57., 8., 400., 46.), 5, 0xffffff);
-        t.text(
-            g,
-            "Esc para fechar",
-            rect(598., 14., 103., 35.),
-            4,
-            0xbebebe,
-        );
         if inside(cursor, rect(695., 10., 45., 43.)) {
             g.round(rect(698., 13., 38., 37.), 8., 0x262626, 0);
         }
@@ -196,13 +189,6 @@ impl App {
                 0,
             );
         }
-        t.text(
-            g,
-            "Use as setas ou a roda do mouse",
-            rect(25., 450., 230., 28.),
-            4,
-            0xbebebe,
-        );
         let e = &EXEMPLOS[a.indice];
         let tela = rect(279., 117., 450., 243.75);
         if let Some(cena) = &self.exemplo

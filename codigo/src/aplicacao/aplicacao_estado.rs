@@ -1566,7 +1566,12 @@ impl App {
         }
         if self.numero.is_some(){self.cursor=p;self.ajustar_numero(p);return}
         self.edge_shift=free_resize;
-        self.tip.motion(self.settings.tips && !self.dragging() && (self.cloud_open() || self.hint_at(p).is_some()));
+        // Só os títulos das configurações dispensam o temporizador. A barra usa
+        // alvos sem rótulo para disparar as próprias demonstrações animadas.
+        self.tip.motion(self.settings.tips && !self.dragging() && (self.cloud_open()
+            || self.hint_at(p).is_some_and(|(_, texto)| {
+                !texto.is_empty() || !(self.menu || self.config_inicio())
+            })));
         if let Some(q) = &mut self.picker {
             q.motion(p);
             self.cursor = p;
