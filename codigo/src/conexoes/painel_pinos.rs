@@ -244,6 +244,11 @@ impl App {
             }
             g.icon(cell.left + 18., y + 22., icon, 0xffffff);
         }
+        // O destaque fica atrás da amostra, inclusive quando há várias cores.
+        let amostra = rect(x + 171., y + 4., 36., 36.);
+        if inside(self.cursor, amostra) {
+            g.round(amostra, 10., 0x292929, 0);
+        }
         g.dot(x + 189., y + 22., 11., 0x686868);
         g.dot(x + 189., y + 22., 10., pin.color);
         let cores_mistas = mixed(|a, b| a.color != b.color);

@@ -23,6 +23,10 @@ fn row(p: Point, b: BoxF, buttons: &[(f32, &'static str)]) -> Hint {
     }
     None
 }
+// Mesma margem até a borda e o separador, mantendo a área clicável inteira.
+fn margem_conexao((area, rotulo): (BoxF, &'static str)) -> (BoxF, &'static str) {
+    (rect(area.left+2., area.top+2., (area.right-area.left-4.).max(1.), area.bottom-area.top-4.), rotulo)
+}
 impl App {
     pub(super) fn dica_config(&self, p:Point) -> Hint {
         let k=self.menu_factor() as f32;
@@ -241,7 +245,7 @@ impl App {
         }
         if let Some((b, _, size, cord, loose)) = self.bar() {
             if !cord && !loose && size == 0. {
-                return row(p,b,&[(48., "Adicionar pino")]);
+                return row(p,b,&[(44., "Adicionar pino")]).map(margem_conexao);
             }
             let fim = b.right-b.left;
             return row(p,b,&[
@@ -249,12 +253,7 @@ impl App {
                 (84., "Diminuir tamanho"), (124., ""), (164., "Aumentar tamanho"),
                 (if cord {204.} else {164.}, "Alternar tipo de corda"),
                 (fim-44., "Endireitar corda"), (fim, "Cor e opacidade"),
-            ]).map(|(mut area,rotulo)| {
-                // As extremidades têm quatro pontos de margem externa além do botão.
-                if area.left==b.left+2. {area.left+=4.;}
-                if area.right==b.right-2. {area.right-=4.;}
-                (area,rotulo)
-            });
+            ]).map(margem_conexao);
         }
         None
     }

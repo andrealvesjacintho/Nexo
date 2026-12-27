@@ -329,11 +329,11 @@ impl App {
         } else if matches!(self.selection,Some(Selection::Image(id)) if self.pin_target==Some(id))
             && self.pin_slide.open == (size > 0.)
         {
-            48. + 160. * self.pin_slide.amount() as f64
+            44. + 164. * self.pin_slide.amount() as f64
         } else if size > 0. {
             208.
         } else {
-            48.
+            44.
         };
         let x = (loc.x - width / 2.).clamp(8., (v.x - width - 8.).max(8.));
         let y = loc.y.clamp(70., (v.y - 106.).max(70.));
@@ -379,13 +379,13 @@ impl App {
         g.panel(r, grain);
         let id = if cord {32} else {2};
         // Revela cada botão quando há espaço entre as extremidades.
-        g.icon(x + 24., y + 20., id, 0xffffff);
+        g.icon(x + 22., y + 20., id, 0xffffff);
         // Arredondamento evita perder o último botão com coordenadas fracionárias.
         let w = (r.right - x).round();
         if w >= 88. {
             g.divider(x + 44., y, 40.);
         }
-        let (c, shown) = if size == 0. && w > 48. {
+        let (c, shown) = if size == 0. && w > 44. {
             self.pin_sample
         } else {
             (c, size)
@@ -399,8 +399,8 @@ impl App {
             if w >= 168. { g.icon(x + 144., y + 20., 7, 0xffffff); }
             if w >= 208. {
                 g.divider(x + 164., y, 40.);
-                let cor_x = r.right - 24.;
-                if cord { g.divider(cor_x - 20., y, 40.); }
+                let cor_x = r.right - 22.;
+                if cord { g.divider(cor_x - 22., y, 40.); }
                 g.dot(cor_x, y + 20., 10., 0x707070);
                 g.dot(cor_x, y + 20., 9., c);
             }
