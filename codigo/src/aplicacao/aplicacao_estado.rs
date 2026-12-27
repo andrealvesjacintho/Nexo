@@ -203,6 +203,7 @@ pub struct App {
     detail: detail::Levels,
     bitmaps: HashMap<Id, ID2D1Bitmap1>,
     pin: ID2D1Bitmap1,
+    cordas_extras: Vec<Id>,
     selection: Option<Selection>,
     gesture: Option<Gesture>,
     pub cursor: Point,
@@ -328,6 +329,7 @@ impl App {
             detail: Default::default(),
             bitmaps: HashMap::new(),
             pin,
+            cordas_extras: Vec::new(),
             selection: None,
             gesture: None,
             cursor: Point::default(),
@@ -540,7 +542,7 @@ impl App {
                 if self.selected.contains(&i.id) && !i.locked && let Some(f)=&mut i.shape {f.width=valor.clamp(1.,64.) as f32}
             },
             Medida::Estilo if matches!(self.selection,Some(Selection::Cord(_)))=>{
-                if let Some(Selection::Cord(id))=self.selection && let Some(c)=self.editor.board.cords.iter_mut().find(|c|c.id==id){c.width=valor.clamp(1.,80.)}
+                if let Some(Selection::Cord(id))=self.selection {for c in &mut self.editor.board.cords {if c.id==id || self.cordas_extras.contains(&c.id){c.width=valor.clamp(1.,80.)}}}
             }
             campo=>for i in &mut self.editor.board.images {
                 if i.locked || !self.selected.contains(&i.id){continue}
@@ -605,6 +607,7 @@ impl App {
         self.save_fade.tick();
         self.text_slide.tick();
         self.pin_slide.tick();
+        if !self.menu && !self.config_inicio() {self.graphics.revelar(1.);}
         for (_,s) in &mut self.transicoes {s.tick();}
         if let Some(z) = &self.tween {
             let t = (z.time.elapsed().as_secs_f64() / 0.13).min(1.);
@@ -846,6 +849,7 @@ impl App {
     // Biblioteca e quadro compartilham a persistência e os atalhos dos controles.
     fn clique_config(&mut self, p: Point) -> bool {
         let inicio = self.config_inicio();
+        let centro_tema=p;
         let p = self.local_config(p);
         let r = self.settings_rect();
         if inside(p, r) {
@@ -885,7 +889,7 @@ impl App {
                         self.settings.grid=modo!=0;
                         self.settings.linhas=modo==2;
                     }
-                    11 => {self.animar_opcao(11,self.settings.claro as u8 as f32); self.settings.claro ^= true},
+                    11 => {let _=self.graphics.capturar_tema(centro_tema,||self.draw()); self.animar_opcao(11,self.settings.claro as u8 as f32); self.settings.claro ^= true},
                     1 => {self.animar_opcao(1,self.settings.grain as u8 as f32); self.settings.grain ^= true},
                     2 if inicio => {
                         self.settings.fechar_direita ^= true;
@@ -1403,7 +1407,7 @@ impl App {
             self.gesture=Some(Gesture::Connect(id));
             return true;
         }
-        if self.tool == Tool::Select
+        if self.tool == Tool::Select && !shift
             && let Some(Selection::Cord(id)) = self.selection
             && let Some((a, b)) = self.endpoints(id)
         {
@@ -1469,7 +1473,20 @@ impl App {
             return true;
         }
         if self.tool != Tool::Pin && let Some(id) = self.cord_at(p) {
-            self.selection = Some(Selection::Cord(id));
+            // A última corda ancora a barra. Shift alterna sem iniciar o arraste da curva.
+            if shift && let Some(Selection::Cord(atual))=self.selection {
+                if id==atual {
+                    self.selection=self.cordas_extras.pop().map(Selection::Cord);
+                } else if let Some(k)=self.cordas_extras.iter().position(|&i| i==id) {
+                    self.cordas_extras.remove(k);
+                } else {
+                    self.cordas_extras.push(atual);
+                    self.selection=Some(Selection::Cord(id));
+                }
+            } else {
+                self.cordas_extras.clear();
+                self.selection=Some(Selection::Cord(id));
+            }
             self.selected.clear();
             return false;
         }
@@ -2227,7 +2244,10 @@ impl App {
                     self.editor.board.delete_image(id);
                 }
             }
-            Some(Selection::Cord(id)) => self.editor.board.delete_cord(id),
+            Some(Selection::Cord(id)) => {
+                self.editor.board.delete_cord(id);
+                for outro in self.cordas_extras.drain(..) {self.editor.board.delete_cord(outro);}
+            }
             None => {}
         }
         self.commit(before, Assets::new());

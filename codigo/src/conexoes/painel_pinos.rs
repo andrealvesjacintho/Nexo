@@ -69,6 +69,7 @@ impl App {
             && let Some(id) = self.cord_at(p)
         {
             self.selected.clear();
+            self.cordas_extras.clear();
             self.selection = Some(Selection::Cord(id));
             return;
         }

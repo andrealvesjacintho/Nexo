@@ -87,7 +87,7 @@ impl Ui {
             }};
         }
         chave!(item(&a, "Tema claro"), claro, |u: &Rc<Ui>| u
-            .atualizar_tema());
+            .revelar_tema());
         if caminho.is_some() {
         let fundo = item(&a, "Fundo");
         if let Some(caminho) = caminho.clone() {

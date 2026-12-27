@@ -299,11 +299,12 @@ impl Ui {
         self.animar();
         self.atuante();
     }
-    fn editar_corda(self: &Rc<Self>, f: impl FnOnce(&mut Cord)) {
+    fn editar_corda(self: &Rc<Self>, f: impl Fn(&mut Cord)) {
         self.fazer(|s| {
             let antes = s.b().clone();
             let id = s.corda;
-            if let Some(c) = s.m().cords.iter_mut().find(|l| Some(l.id) == id) {
+            let outros=s.cordas_extras.clone();
+            for c in s.m().cords.iter_mut().filter(|l| Some(l.id)==id || outros.contains(&l.id)) {
                 f(c)
             }
             s.terminar(antes)
@@ -326,7 +327,8 @@ impl Ui {
                         Corda => {
                             let antes = s.b().clone();
                             let id = s.corda;
-                            if let Some(c) = s.m().cords.iter_mut().find(|l| Some(l.id) == id) {
+                            let outros=s.cordas_extras.clone();
+            for c in s.m().cords.iter_mut().filter(|l| Some(l.id)==id || outros.contains(&l.id)) {
                                 c.width = n
                             }
                             s.terminar(antes)

@@ -1454,7 +1454,9 @@ impl App {
                 g.bitmap(bitmap, rect(cx - dw / 2., cy - dh / 2., dw, dh), 1.);
             } else if let Some(id) = card.emoji.strip_prefix("nexo:")
                 .and_then(|s| s.parse::<usize>().ok()).filter(|id| ICONS.contains(id)) {
-                g.chalk_scaled(cx, cy, id, 0xffffff, 1., 2.);
+                // Escolhe o contraste pelo fundo composto da capa, independentemente do tema.
+                let cor=contraste_capa(canal(16)|canal(8)|canal(0));
+                g.chalk_scaled(cx, cy, id, cor, 1., 2.);
             } else if !card.emoji.is_empty() {
                 t.text(
                     g,
@@ -1562,6 +1564,7 @@ impl App {
         self.desenhar_ajuda();
         self.desenhar_aviso();
         self.draw_feedback();
+        g.revelar(if self.transicoes[11].1.start.is_some(){self.transicoes[11].1.amount()}else{1.});
         let _ = g.finish();
     }
 }
@@ -1630,4 +1633,13 @@ impl App {
         }
         None
     }
+}
+
+// Luminância relativa sRGB. O limiar maximiza o contraste com preto ou branco.
+pub(super) fn contraste_capa(rgb:u32)->u32 {
+    let linear=|n:u32| {
+        let x=((rgb>>n)&255) as f32/255.;
+        if x<=0.04045 { x/12.92 } else { ((x+0.055)/1.055).powf(2.4) }
+    };
+    if 0.2126*linear(16)+0.7152*linear(8)+0.0722*linear(0)>0.179 {0} else {0xfefefe}
 }

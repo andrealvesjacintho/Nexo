@@ -87,6 +87,7 @@ impl App {
             self.destino_corda=Some(alvo);
             self.cord_menu=false;
             self.selected.clear();
+            self.cordas_extras.clear();
             self.selection=Some(Selection::Cord(id));
             self.commit(antes,Assets::new());
         } else {self.editor.board=antes;}
@@ -238,7 +239,7 @@ impl App {
             });
             let masked = self.hover.borrow_mut().begin(g, c.id, c.opacity, ends, path,
                 c.width * (self.camera.zoom / self.ui_scale));
-            let selected = self.selection == Some(Selection::Cord(c.id));
+            let selected = matches!(self.selection,Some(Selection::Cord(id)) if id==c.id || self.cordas_extras.contains(&c.id));
             let width = (c.width * (self.camera.zoom / self.ui_scale)) as f32;
             if selected {
                 for w in path.windows(2) {
@@ -431,7 +432,7 @@ impl App {
                 }
             }
             Some(Selection::Cord(id)) => {
-                if let Some(c) = self.editor.board.cords.iter_mut().find(|c| c.id == id) {
+                for c in self.editor.board.cords.iter_mut().filter(|c| c.id == id || self.cordas_extras.contains(&c.id)) {
                     c.opacity = alpha.unwrap_or(c.opacity);
                     c.color = color.unwrap_or(c.color);
                     c.width = (c.width + delta).clamp(1., 80.);
@@ -455,16 +456,10 @@ impl App {
             self.delete();
         } else if cord && x >= 164. && x < (r.right-r.left-44.) as f64 {
             let before = self.board().clone();
-            if let Some(Selection::Cord(id)) = self.selection
-                && let Some(c) = self.editor.board.cords.iter_mut().find(|c| c.id == id)
-            {
-                // A troca mantém cor, largura, extremidades e a curva da linha simples.
-                if x < 204. {
-                    c.rope = !c.rope;
-                } else if !c.rope && c.bend.length() >= 0.01 {
-                    c.bend = Point::default();
-                } else {
-                    return true;
+            if let Some(Selection::Cord(id)) = self.selection {
+                for c in self.editor.board.cords.iter_mut().filter(|c| c.id == id || self.cordas_extras.contains(&c.id)) {
+                    if x < 204. { c.rope = !c.rope; }
+                    else if !c.rope { c.bend = Point::default(); }
                 }
                 self.commit(before, Assets::new());
             }

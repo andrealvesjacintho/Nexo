@@ -312,11 +312,7 @@ impl Ui {
                                     if icone.is_some() {
                                         f = arte::tingir(
                                             &f,
-                                            if fundo.rgb > 0x999999 {
-                                                0x161616
-                                            } else {
-                                                0xf5f5f5
-                                            },
+                                            contraste_capa(fundo.rgb),
                                             false,
                                         )
                                     }
@@ -589,4 +585,13 @@ impl Ui {
             ),
         }
     }
+}
+
+// Luminância relativa sRGB. O limiar maximiza o contraste com preto ou branco.
+pub(super) fn contraste_capa(rgb:u32)->u32 {
+    let linear=|n:u32| {
+        let x=((rgb>>n)&255) as f32/255.;
+        if x<=0.04045 { x/12.92 } else { ((x+0.055)/1.055).powf(2.4) }
+    };
+    if 0.2126*linear(16)+0.7152*linear(8)+0.0722*linear(0)>0.179 {0} else {0xfefefe}
 }

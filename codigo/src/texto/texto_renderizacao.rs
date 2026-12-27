@@ -24,6 +24,7 @@ pub(super) fn ruling(t: &RichText) -> (f32, f32) {
 }
 // DirectWrite define alinhamento por layout. Só separamos linhas quando divergem.
 struct Trecho {
+    tarefas: Vec<(f32,f32,f32,bool,Ink)>,
     inicio: usize, fim: usize, topo: f32, altura: f32, layout: IDWriteTextLayout,
 }
 #[derive(Clone)]
@@ -231,6 +232,9 @@ impl Typeset {
                     DWRITE_TEXT_ALIGNMENT_TRAILING,
                 ][alinhamento as usize]
             })?;
+            // Mantém os caracteres salvos e a área de clique do DirectWrite.
+            let tem_lista=units.contains(&0x2610) || units.contains(&0x2611);
+            let mut marcadores=Vec::new();
             let mut start = primeiro;
             for run in &r.runs[indice..] {
                 let s = &run.style;
@@ -265,11 +269,31 @@ impl Typeset {
                 let ink = s.ink;
                 let brush = g.context.CreateSolidColorBrush(&rgba(ink), None)?;
                 l.SetDrawingEffect(&brush, range)?;
+                if tem_lista {
+                    for k in de..ate {
+                        if matches!(texto[k],0x2610|0x2611) && (k==0 || texto[k-1]==10) && texto.get(k+1)==Some(&32) {
+                            marcadores.push(((k-inicio) as u32,texto[k]==0x2611,ink));
+                        }
+                    }
+                }
                 if start>=fim {break;}
             }
             let mut m=DWRITE_TEXT_METRICS::default();
             l.GetMetrics(&mut m)?;
-            partes.push(Trecho{inicio,fim,topo:altura,altura:m.height,layout:l});
+            // Mede depois de aplicar todas as fontes e alinhamentos, inclusive nas linhas seguintes.
+            let mut tarefas=Vec::new();
+            if !marcadores.is_empty() {
+                let vazio=g.context.CreateSolidColorBrush(&color(0.,0.,0.,0.),None)?;
+                for (pos,feito,ink) in marcadores {
+                    let mut hit=DWRITE_HIT_TEST_METRICS::default();
+                    let (mut x,mut y)=(0.,0.);
+                    l.HitTestTextPosition(pos,false,&mut x,&mut y,&mut hit)?;
+                    let d=(hit.width*0.87).min(hit.height*0.68);
+                    tarefas.push((x+(hit.width-d)*0.5,y+(hit.height-d)*0.5,d,feito,ink));
+                    l.SetDrawingEffect(&vazio,DWRITE_TEXT_RANGE{startPosition:pos,length:1})?;
+                }
+            }
+            partes.push(Trecho{tarefas,inicio,fim,topo:altura,altura:m.height,layout:l});
             altura+=m.height;
             largura=largura.max(m.width);
             largura_espacos=largura_espacos.max(m.widthIncludingTrailingWhitespace);
@@ -590,6 +614,20 @@ impl App {
                 &g.brush,
                 D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
             );
+            // Quadrados arredondados com visto recortado em contraste.
+            for &(x,y,d,feito,ink) in &parte.tarefas {
+                let (x,y)=(origin.X+x,origin.Y+y);
+                let rr=D2D1_ROUNDED_RECT{rect:rect(x,y,d,d),radiusX:d*0.24,radiusY:d*0.24};
+                g.brush.SetColor(&rgba(ink));
+                if feito {
+                    g.context.FillRoundedRectangle(&rr,&g.brush);
+                    let mut cor=rgb(super::library::contraste_capa(ink.rgb));
+                    cor.a=ink.alpha;
+                    let pt=|u:f32,v:f32| Point::new((x+d*u) as _,(y+d*v) as _);
+                    g.line(pt(0.19,0.51),pt(0.42,0.73),cor,d*0.13);
+                    g.line(pt(0.38,0.73),pt(0.82,0.28),cor,d*0.13);
+                } else {g.context.DrawRoundedRectangle(&rr,&g.brush,d*0.095,None);}
+            }
             }
             if fade {g.context.PopLayer();}
             if let Some(e) = edit {

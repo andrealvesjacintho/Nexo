@@ -163,7 +163,8 @@ impl Graphics {
             .max(1.) as u32;
         let mut cache = self.chalk_cache.borrow_mut();
         // A logo mantém a arte original de cada tema, independente da tinta dos ícones.
-        let marca_preta = id == 18 && self.claro.get();
+        // Nas capas, a marca acompanha o contraste da miniatura.
+        let marca_preta = id == 18 && (if fator==2. && matches!(tint,0|0xfefefe){tint==0}else{self.claro.get()});
         let key = (id, if id == 18 { u32::from(marca_preta) } else { tint });
         if let std::collections::hash_map::Entry::Vacant(entry) = cache.entry(key) {
             let arquivo: &[u8] = if marca_preta {

@@ -318,6 +318,7 @@ pub struct Linha {
     y: f64,
     base: usize,
     conteudo: String,
+    tarefa: Option<(bool,Ink)>,
 }
 pub struct Bloco {
     linhas: Vec<Linha>,
@@ -377,11 +378,15 @@ impl Bloco {
             pangocairo::functions::context_set_resolution(&layout.context(), 72.);
             let mut s = String::new();
             let mut at = base;
+            let mut tarefa=None;
             let mut resto = linha;
             while !resto.is_empty() {
                 while at >= fim && idx + 1 < t.runs.len() {
                     idx += 1;
                     fim += t.runs[idx].len as usize
+                }
+                if at==base && (linha.starts_with("☐ ") || linha.starts_with("☑ ")) {
+                    tarefa=Some((linha.starts_with('☑'),t.runs[idx].style.ink));
                 }
                 let mut bytes = 0;
                 for ch in resto.chars() {
@@ -417,6 +422,7 @@ impl Bloco {
                 y,
                 base,
                 conteudo: linha.into(),
+                tarefa,
             });
             y += h;
             base = at + 1;
@@ -478,8 +484,32 @@ impl Bloco {
                     }
                 }
             }
+            // Preserva a geometria Pango para seleção e sobrepõe a caixa vetorial.
+            if let Some((feito,ink))=linha.tarefa {
+                let m=linha.layout.index_to_pos(0);
+                let (x,y,w,h)=(m.x() as f64/1024.,topo+m.y() as f64/1024.,m.width() as f64/1024.,m.height() as f64/1024.);
+                let d=(w*0.87).min(h*0.68);
+                let a=p(x+(w-d)/2.,y+(h-d)/2.);
+                let _=c.save();
+                cor(c,ink.rgb,ink.alpha as f64);
+                caixa(c,a,p(d,d),d*0.24);
+                if feito {
+                    let _=c.fill();
+                    cor(c,super::quadros::contraste_capa(ink.rgb),ink.alpha as f64);
+                    c.move_to(a.x+d*0.19,a.y+d*0.51);
+                    c.line_to(a.x+d*0.42,a.y+d*0.73);
+                    c.line_to(a.x+d*0.82,a.y+d*0.28);
+                }
+                c.set_line_width(d*0.11);
+                let _=c.stroke();
+                c.rectangle(0.,0.,self.tam.x,self.tam.y);
+                c.rectangle(x,y,w,h);
+                c.set_fill_rule(cairo::FillRule::EvenOdd);
+                c.clip();
+            }
             c.move_to(0., topo);
             pangocairo::functions::show_layout(c, &linha.layout);
+            if linha.tarefa.is_some(){let _=c.restore();}
         }
         if pauta {
             while y < self.tam.y {

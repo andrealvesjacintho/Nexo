@@ -113,6 +113,7 @@ pub struct Sessao {
     pub recursos: Assets,
     pub banco: Storage,
     pub ids: BTreeSet<Id>,
+    pub cordas_extras: Vec<Id>,
     pub corda: Option<Id>,
     pub origens: Vec<Id>,
     pub pino_ativo: Option<Id>,
@@ -144,6 +145,7 @@ impl Sessao {
             recursos,
             banco,
             ids: BTreeSet::new(),
+            cordas_extras: Vec::new(),
             corda: None,
             origens: vec![],
             pino_ativo: None,
@@ -334,6 +336,7 @@ impl Sessao {
         }
         let antes = self.b().clone();
         if let Some(id) = self.corda.take() {
+            for outro in std::mem::take(&mut self.cordas_extras) { self.m().delete_cord(outro); }
             self.m().delete_cord(id)
         } else if let Some(id) = self.pino_ativo.take() {
             if self.b().image(id).is_some_and(Image::loose) {

@@ -634,6 +634,42 @@ impl Ui {
             glib::ControlFlow::Break
         });
     }
+    // Guarda apenas o quadro anterior durante a troca. Sem captura, troca normalmente.
+    pub fn revelar_tema(self: &Rc<Self>) {
+        let (w,h)=(self.painel.width(),self.painel.height());
+        let foto=gtk::Snapshot::new();
+        if w>0 && h>0 && i64::from(w)*i64::from(h)<=9_000_000 {
+            gtk::WidgetPaintable::new(Some(&self.painel)).snapshot(&foto,w as f64,h as f64);
+        }
+        self.atualizar_tema();
+        let Some(no)=foto.to_node() else{return};
+        let Some(overlay)=self.win.child().and_then(|c| c.downcast::<gtk::Overlay>().ok()) else{return};
+        let Ok(img)=gtk::cairo::ImageSurface::create(gtk::cairo::Format::ARgb32,w,h) else{return};
+        let Ok(ctx)=gtk::cairo::Context::new(&img) else{return};
+        no.draw(&ctx);
+        drop(ctx);
+        let camada=gtk::DrawingArea::new();
+        camada.set_can_target(false);
+        let inicio=Instant::now();
+        camada.set_draw_func(move |_,c,w,h|{
+            let t=(inicio.elapsed().as_secs_f64()/0.22).min(1.);
+            let (w,h)=(w as f64,h as f64);
+            c.rectangle(0.,0.,w,h);
+            c.new_sub_path();
+            c.arc(w/2.,h/2.,w.hypot(h)*0.51*t*t*(3.-2.*t),0.,std::f64::consts::TAU);
+            c.set_fill_rule(gtk::cairo::FillRule::EvenOdd);
+            c.clip();
+            if c.set_source_surface(&img,0.,0.).is_ok(){let _=c.paint();}
+        });
+        overlay.add_overlay(&camada);
+        let pai=overlay.downgrade();
+        camada.add_tick_callback(move |widget,_|{
+            if inicio.elapsed().as_millis()>=220 {
+                if let Some(pai)=pai.upgrade(){pai.remove_overlay(widget);}
+                glib::ControlFlow::Break
+            } else {widget.queue_draw();glib::ControlFlow::Continue}
+        });
+    }
     pub fn atualizar_tema(self: &Rc<Self>) {
         self.tema();
         self.ultimo.set(None);

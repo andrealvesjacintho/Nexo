@@ -182,15 +182,19 @@ impl App {
                 return;
             }
             (Target::Connection, Some(Selection::Cord(id))) => {
-                if let Some(i) = self.board().cords.iter().position(|r| r.id == id) {
-                    let r = &mut self.editor.board.cords[i];
-                    let old = (r.color, r.opacity);
-                    (r.color, r.opacity) = (c.rgb, c.alpha);
-                    self.draw();
-                    let r = &mut self.editor.board.cords[i];
-                    (r.color, r.opacity) = old;
-                    return;
+                let mut antigos=Vec::new();
+                for (i,r) in self.editor.board.cords.iter_mut().enumerate() {
+                    if r.id==id || self.cordas_extras.contains(&r.id) {
+                        antigos.push((i,r.color,r.opacity));
+                        (r.color,r.opacity)=(c.rgb,c.alpha);
+                    }
                 }
+                self.draw();
+                for (i,rgb,alpha) in antigos {
+                    let r=&mut self.editor.board.cords[i];
+                    (r.color,r.opacity)=(rgb,alpha);
+                }
+                return;
             }
             (target, Some(Selection::Image(id))) => {
                 if let Some(i) = self.editor.board.image_mut(id) {
@@ -333,7 +337,9 @@ impl App {
     }
     // Confirma a cor e atualiza as amostras recentes.
     fn apply_picker(&mut self) {
+        // Uma entrada parcial não pode prender o foco nem confirmar outra cor.
         if self.picker.as_ref().is_none_or(|q| q.hex.len() != 6) {
+            self.picker = None;
             return;
         }
         let q = self.picker.take().unwrap();
@@ -484,10 +490,19 @@ impl App {
             rect(x + 16., y + 411., 256., 36.),
             7.,
             0x080808,
-            if q.hex.len() == 6 { 0x555555 } else { 0xff8866 },
+            if q.hex.len() == 6 { 0xaaaaaa } else { 0xe69346 },
         );
         g.dot(x + 34., y + 429., 10., q.ink().rgb);
-        label(&format!("#{}", q.hex), 54., 416., 101., 1, 0xffffff);
+        // O realce indica substituição e o cursor acompanha a entrada parcial.
+        let largura=t.name_width(&q.hex.encode_utf16().collect::<Vec<_>>());
+        let a=x+54.+t.name_width(&[35]);
+        if q.replace {
+            g.round(rect(a-1.,y+418.,largura+3.,22.),3.,0x393939,0);
+        } else {
+            g.fill(rect(a+largura+1.,y+420.,1.4,18.),rgb(g.ui(0xffffff)));
+        }
+        label(&format!("#{}", q.hex), 54., 416., 146., 1, 0xffffff);
+        label("HEX", 222., 416., 42., 4, 0xbbbbbb);
     }
 }
 

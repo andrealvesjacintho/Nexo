@@ -541,6 +541,7 @@ impl App {
         self.desenhar_aviso();
         self.draw_feedback();
         self.mostrar_exemplo();
+        g.revelar(if self.transicoes[11].1.start.is_some(){self.transicoes[11].1.amount()}else{1.});
         if let Err(error) = g.finish() {
             eprintln!("{error:#}");
         }

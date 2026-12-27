@@ -511,14 +511,19 @@ impl Sessao {
                         return Ok(Nenhum);
                     }
                 }
-                if let Some(h) = self.pegar(q) {
+                if let Some(h) = self.pegar(q).filter(|_| !shift || self.corda.is_none()) {
                     self.iniciar(h, shift);
                     return Ok(Nenhum);
                 }
                 if let Some(id) = cabo(self.b(), q, z) {
                     self.ids.clear();
                     self.pino_ativo = None;
-                    self.corda = Some(id);
+                    // Shift inclui ou retira apenas a corda clicada.
+                    if shift && let Some(atual)=self.corda {
+                        if atual==id { self.corda=self.cordas_extras.pop(); }
+                        else if let Some(k)=self.cordas_extras.iter().position(|&n|n==id){self.cordas_extras.remove(k);}
+                        else { self.cordas_extras.push(atual); self.corda=Some(id); }
+                    } else { self.cordas_extras.clear(); self.corda=Some(id); }
                     return Ok(Nenhum);
                 }
                 self.corda = None;
@@ -1005,14 +1010,15 @@ impl Sessao {
                 }
             }
         }
-        if let Some(l) = self.conector()
-            && let (Some(u), Some(v)) = (no(self.b(), l.from), no(self.b(), l.to))
+        for l in self.b().cords.iter().filter(|l| self.corda.is_some() && (Some(l.id)==self.corda || self.cordas_extras.contains(&l.id))) {
+            if let (Some(u), Some(v)) = (no(self.b(), l.from), no(self.b(), l.to))
         {
             bola(u);
             bola(v);
             if !l.rope {
                 bola(centro(u, v, l.bend))
             }
+        }
         }
         let q = self.mundo(self.cursor);
         let destino = if self.origens.is_empty() { None } else {

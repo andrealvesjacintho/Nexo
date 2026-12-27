@@ -40,6 +40,8 @@ pub struct Graphics {
     pub chalk_cache: std::cell::RefCell<std::collections::HashMap<(usize, u32), ID2D1Bitmap1>>,
     pub pen_style: std::cell::OnceCell<Option<ID2D1StrokeStyle>>,
     pub claro: std::cell::Cell<bool>,
+    captura_tema: std::cell::Cell<bool>,
+    revelacao: std::cell::RefCell<Option<(ID2D1Bitmap1, ID2D1RadialGradientBrush, f32, f32)>>,
     pub pending_present: std::cell::Cell<bool>,
     pub icons: std::cell::OnceCell<Option<(ID2D1StrokeStyle, Vec<ID2D1PathGeometry>)>>,
     pub textura_foto: std::cell::OnceCell<Option<ID2D1BitmapBrush1>>,
@@ -165,6 +167,8 @@ impl Graphics {
                 pen_style: Default::default(),
                 icons: Default::default(),
                 claro: Default::default(),
+                captura_tema: Default::default(),
+                revelacao: Default::default(),
                 pending_present: Default::default(),
                 swap_flags,
                 text,
@@ -251,6 +255,57 @@ impl Graphics {
             _=>c
         }
     }
+    // Uma única captura na GPU. Falha de alocação mantém a troca instantânea.
+    pub fn capturar_tema(&self,p:crate::camera::Point,desenhar:impl FnOnce())->Result<()> {
+        use windows_numerics::Vector2;
+        self.revelacao.borrow_mut().take();
+        if self.width as u64*self.height as u64>9_000_000 {return Ok(())}
+        unsafe {
+            let ctx=&self.context;
+            let anterior=ctx.GetTarget()?;
+            let foto=ctx.CreateBitmap(D2D_SIZE_U{width:self.width,height:self.height},None,0,&D2D1_BITMAP_PROPERTIES1{
+                pixelFormat:ctx.GetPixelFormat(),dpiX:96.*self.scale,dpiY:96.*self.scale,
+                bitmapOptions:D2D1_BITMAP_OPTIONS_TARGET,..Default::default()
+            })?;
+            let alvo:ID2D1RenderTarget=ctx.cast()?;
+            let stops=alvo.CreateGradientStopCollection(&[
+                D2D1_GRADIENT_STOP{position:0.984,color:color(1.,1.,1.,0.)},
+                D2D1_GRADIENT_STOP{position:1.,color:color(1.,1.,1.,1.)},
+            ],D2D1_GAMMA_2_2,D2D1_EXTEND_MODE_CLAMP)?;
+            let mascara=alvo.CreateRadialGradientBrush(&D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES{
+                center:Vector2{X:p.x as _,Y:p.y as _},radiusX:1.,radiusY:1.,..Default::default()
+            },None,&stops)?;
+            ctx.SetTarget(&foto);
+            self.captura_tema.set(true);
+            desenhar();
+            self.captura_tema.set(false);
+            ctx.SetTarget(&anterior);
+            let v=self.logical_size();
+            let raio=p.x.max(v.x-p.x).hypot(p.y.max(v.y-p.y)) as f32;
+            *self.revelacao.borrow_mut()=Some((foto,mascara,raio*1.02,self.scale));
+        }
+        Ok(())
+    }
+    // Reutiliza a textura e a máscara somente durante a animação do interruptor.
+    pub fn revelar(&self,t:f32) {
+        use std::mem::ManuallyDrop;
+        let mut cache=self.revelacao.borrow_mut();
+        let Some((foto,mascara,raio,escala))=cache.as_ref() else{return};
+        unsafe {
+            let size=foto.GetPixelSize();
+            if t>=1. || size.width!=self.width || size.height!=self.height || *escala!=self.scale {cache.take();return}
+            let r=(raio*t).max(1.);
+            mascara.SetRadiusX(r);
+            mascara.SetRadiusY(r);
+            let v=self.logical_size();
+            let area=rect(0.,0.,v.x as _,v.y as _);
+            let mut params=D2D1_LAYER_PARAMETERS1{contentBounds:area,opacity:1.,opacityBrush:ManuallyDrop::new(mascara.cast().ok()),..Default::default()};
+            self.context.PushLayer(&params,None);
+            ManuallyDrop::drop(&mut params.opacityBrush);
+            self.bitmap(foto,area,1.);
+            self.context.PopLayer();
+        }
+    }
     pub fn begin(&self) {
         self.claro.set(false);
         unsafe {
@@ -263,6 +318,7 @@ impl Graphics {
     pub fn finish(&self) -> Result<()> {
         unsafe {
             self.context.EndDraw(None, None)?;
+            if self.captura_tema.get() { return Ok(()); }
             let flags = if self.frame.is_some() { DXGI_PRESENT_DO_NOT_WAIT } else { DXGI_PRESENT(0) };
             let result = self.swap.as_ref().unwrap().Present(1, flags);
             self.pending_present.set(result == DXGI_ERROR_WAS_STILL_DRAWING);
