@@ -131,3 +131,86 @@ jobs:
       - name: Validar instalação, execução e desinstalação na máquina temporária
         shell: pwsh
         run: ./scripts/conferir_instalador.ps1
+      - name: Montar o portátil com o binário conferido no instalador
+        shell: pwsh
+        run: ./scripts/empacotar_portatil.ps1 -UsarExecutavelValidado
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: portatil-windows
+          path: builds/Nexo-*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  # Só o trabalho final pode assinar. Ele recebe os quatro pacotes desta execução.
+  procedencia:
+    if: github.repository == 'andrealvesjacintho/Nexo' && github.ref == 'refs/heads/validacao-linux-2.0.0' && inputs.alvo == 'ambos'
+    needs: [verificar-instalador, flatpak]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: portatil-windows
+          path: pacotes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: instalador-windows
+          path: pacotes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: deb-linux
+          path: pacotes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: flatpak-linux
+          path: pacotes
+      - name: Conferir conteúdo e calcular as quatro somas
+        working-directory: pacotes
+        shell: bash
+        run: |
+          set -euo pipefail
+          arquivos=(Nexo-2.0.0.zip Nexo-2.0.0-Setup.exe Nexo-2.0.0-amd64.deb Nexo-2.0.0-x86_64.flatpak)
+          test "$(find . -mindepth 1 | wc -l)" -eq 4
+          for f in "${arquivos[@]}"; do test -s "$f" && test ! -L "$f" || exit 1; done
+          test "$(unzip -Z1 Nexo-2.0.0.zip)" = "$(printf '%s\n' Nexo.exe quadros/ nexo_config.ini)"
+          test "$(unzip -p Nexo-2.0.0.zip nexo_config.ini)" = "pasta_quadros=quadros"
+          unzip -p Nexo-2.0.0.zip Nexo.exe > Nexo.exe
+          sha256sum "${arquivos[@]}" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Assinar a procedência com a identidade do repositório
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            pacotes/Nexo-2.0.0.zip
+            pacotes/Nexo-2.0.0-Setup.exe
+            pacotes/Nexo-2.0.0-amd64.deb
+            pacotes/Nexo-2.0.0-x86_64.flatpak
+            pacotes/Nexo.exe
+            pacotes/SHA256SUMS.txt
+      - name: Verificar cada assinatura e a revisão de origem no GitHub
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for f in pacotes/*; do
+            for tentativa in 1 2 3; do
+              if gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" \
+                --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/validar-nativo.yml" \
+                --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners; then
+                break
+              fi
+              test "$tentativa" -lt 3 || exit 1
+              sleep 6
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: somas-assinadas
+          path: pacotes/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
