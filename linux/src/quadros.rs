@@ -52,9 +52,12 @@ impl Ui {
         let chama = inicio.clone();
         let valor = fase.clone();
         let cor = if claro { 0x181818 } else { 0xf8f8f8 };
-        let logo = arte::imagem(ART[18], lado(96.))
-            .map(|g| arte::tingir(&g, cor, false))
-            .ok();
+        // O cabeçalho claro usa a versão preta da marca, sem inverter os pixels.
+        let logo = if claro {
+            arte::imagem(include_bytes!("../../recursos/logo/nexo_preto.png"), lado(96.))
+        } else {
+            arte::imagem(ART[18], lado(96.)).map(|g| arte::tingir(&g, cor, false))
+        }.ok();
         let fogo = arte::imagem(
             if claro {
                 include_bytes!("../../recursos/icones/isqueiro_preto.png")

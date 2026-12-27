@@ -18,6 +18,8 @@ fn interruptor(r: &gtk::Box, v: bool, f: impl Fn(bool) + 'static) -> gtk::Switch
     x
 }
 fn vincular(chave: &gtk::Switch, alvo: &gtk::Box) {
+    // O tema usa a sensibilidade do grupo sem apagar a preferência.
+    alvo.add_css_class("subopcao");
     chave
         .bind_property("active", alvo, "sensitive")
         .sync_create()

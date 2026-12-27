@@ -51,7 +51,7 @@ O Nexo salva as alterações automaticamente. Cada quadro é um arquivo `.nexo` 
 
 ## Ferramentas
 
-Abra uma seção para ver os gestos e atalhos. As animações abaixo são as mesmas da ajuda do aplicativo.
+Abra uma seção para ver os gestos e atalhos. As animações são as mesmas da ajuda do aplicativo. Quando uma tecla desce e as letras escurecem, mantenha-a pressionada até ela subir.
 
 <details>
 <summary><picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/selecionar_branco.png"><img src="recursos/icones/selecionar.png" width="26" align="absmiddle" alt=""></picture> &nbsp;<strong>Seleção, camadas e grupos</strong></summary>
@@ -122,7 +122,7 @@ Para adicionar **mais de um pino** à mesma foto, nota ou caixa de texto, clique
 | Ferramenta | Como usar |
 | --- | --- |
 | **C** · Corda | Clique na origem e no destino ou arraste entre os pinos. Se faltarem pinos, o Nexo os cria ao concluir. **Esc** cancela. Use as duas setas na barra da conexão para alternar entre barbante com física e linha simples. |
-| **L** · Linha | Arraste entre dois pontos. Segure **Shift** para travar na horizontal ou vertical. |
+| **L** · Linha | Arraste entre dois pontos. Segure **Shift** para alinhar na horizontal ou vertical. Para curvar, solte e arraste a alça central com a própria ferramenta de linha. |
 | **A** · Seta | Arraste as extremidades até as bordas dos elementos para prendê-las. Arraste a alça central para curvar. |
 
 **Várias cordas de uma vez** — Pressione **C**, comece a arrastar em uma área vazia e cerque as origens. Clique uma vez no destino. Se os elementos já estiverem selecionados, basta pressionar **C** e clicar no destino. Por exemplo, dois blocos de texto podem ser ligados à mesma nota. Se o destino tiver vários pinos, o Nexo escolhe o mais próximo do ponteiro.
@@ -139,7 +139,7 @@ Ao curvar uma linha ou seta, a caixa de seleção acompanha a curva. Depois de c
 
 | L · Linha | A · Seta |
 | :---: | :---: |
-| <img src="recursos/dicas/linha.gif" width="288" alt="Segurar Shift para traçar uma linha, pressionar V e curvá-la pela alça central"> | <img src="recursos/dicas/seta.gif" width="288" alt="Desenhar uma seta na direção do arraste"> |
+| <img src="recursos/dicas/linha.gif" width="288" alt="Traçar a linha com Shift, soltar e arrastar a alça central para curvar sem trocar de ferramenta"> | <img src="recursos/dicas/seta.gif" width="288" alt="Desenhar uma seta na direção do arraste"> |
 
 | Religar uma corda | Prender à borda |
 | :---: | :---: |

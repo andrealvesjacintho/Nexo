@@ -432,6 +432,12 @@ impl Ui {
                 "#000000", "#131313", "#2c2c2c", "#2a2a2a", "#f4f4f4", "#ababaf",
             )
         };
+        // Só as subopções bloqueadas no tema claro recebem a paleta atenuada.
+        let subopcoes = if cfg.claro {
+            ".nexo .subopcao:disabled switch {background:#e4e4e4;border-color:#e4e4e4;box-shadow:none;}
+             .nexo .subopcao:disabled switch slider {background:#fafafa;border-color:#dedede;box-shadow:none;}
+             .nexo .subopcao:disabled label, .nexo .subopcao:disabled spinbutton {color:#858585;}"
+        } else { "" };
         let fonte = (14. * cfg.zoom_ui).round() as i32;
         // A dica rica repete as cores e a tipografia do painel de ferramentas do Windows.
         let (fundo_dica, contorno, nome, texto, tecla, filete, atalho) = if cfg.claro {
@@ -479,6 +485,7 @@ impl Ui {
         .nexo .flutua,.nexo .cartao {{background-color:{bloco};border: 1px solid {borda};border-radius:13px;padding:7px;}}
         .nexo .topo,.nexo .flutua,.nexo .cartao {{background-image:{ruido};background-repeat:repeat;}}
         .nexo .carregamento {{border-radius: 100px;}}
+        {subopcoes}
         popover.dica-nexo, popover.dica-nexo > contents {{background:transparent; padding:0; margin:0; border:none; box-shadow:none;}}
         .cartao-dica {{background-color:{fundo_dica};background-image:{ruido};background-repeat:repeat;border:1px solid {contorno};border-radius:{raio}px;padding:{margem}px;}}
         .cartao-dica label.nome-ferramenta {{color:{nome};font-size:{fonte}px;font-weight:600;}}

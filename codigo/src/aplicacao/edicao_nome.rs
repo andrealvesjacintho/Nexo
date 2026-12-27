@@ -160,12 +160,19 @@ impl App {
             n.anchor = n.caret
         }
     }
-    fn name_scroll(&self) -> f32 {
+    // A seleção e o clique usam a mesma origem do número centralizado.
+    fn name_origin(&self) -> f32 {
+        let b = self.dialog_field();
         let l = &self.library;
-        (self.theme.name_width(&l.input[..l.name_edit.caret]) - 358.).max(0.)
+        let width = b.right - b.left - 22.;
+        if matches!(l.dialog, Some(Dialog::Size)) {
+            let texto = self.theme.name_width(&l.input);
+            if texto <= width { return (b.left + b.right - texto) * 0.5; }
+        }
+        b.left + 10. - (self.theme.name_width(&l.input[..l.name_edit.caret]) - width + 2.).max(0.)
     }
     fn name_index(&self, p: Point) -> usize {
-        let x = p.x as f32 - self.dialog_box().left - 34. + self.name_scroll();
+        let x = p.x as f32 - self.name_origin();
         let t = &self.library.input;
         let (mut lo, mut hi) = (0, t.len());
         while lo < hi {
@@ -214,11 +221,11 @@ impl App {
     pub(super) fn draw_name(&self) {
         let l = &self.library;
         let n = &l.name_edit;
-        let b = self.dialog_box();
-        let x = b.left + 34.;
-        let y = b.top + 56.;
-        let origin = x - self.name_scroll();
-        let at = |i| (origin + self.theme.name_width(&l.input[..i])).clamp(x, x + 360.);
+        let b = self.dialog_field();
+        let x = b.left + 10.;
+        let y = b.top;
+        let origin = self.name_origin();
+        let at = |i| (origin + self.theme.name_width(&l.input[..i])).clamp(x, b.right - 12.);
         let (a, z) = (at(n.range().start), at(n.range().end));
         let g = &self.graphics;
         if z > a {
@@ -226,7 +233,7 @@ impl App {
         }
         unsafe {
             g.context.PushAxisAlignedClip(
-                &rect(x, y, 362., 42.),
+                &rect(x, y, b.right - x - 10., 42.),
                 windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED,
             );
         }
