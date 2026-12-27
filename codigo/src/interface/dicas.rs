@@ -249,7 +249,12 @@ impl App {
                 (84., "Diminuir tamanho"), (124., ""), (164., "Aumentar tamanho"),
                 (if cord {204.} else {164.}, "Alternar tipo de corda"),
                 (fim-44., "Endireitar corda"), (fim, "Cor e opacidade"),
-            ]);
+            ]).map(|(mut area,rotulo)| {
+                // As extremidades têm quatro pontos de margem externa além do botão.
+                if area.left==b.left+2. {area.left+=4.;}
+                if area.right==b.right-2. {area.right-=4.;}
+                (area,rotulo)
+            });
         }
         None
     }

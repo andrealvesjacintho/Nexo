@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   linux:
-    if: github.ref == 'refs/heads/validacao-linux-2.0.2-r1' && inputs.alvo != 'instalador'
+    if: github.ref == 'refs/heads/validacao-linux-2.0.2-r2' && inputs.alvo != 'instalador'
     runs-on: ubuntu-24.04
     container: rust:1-bookworm
     timeout-minutes: 45
@@ -97,7 +97,7 @@ jobs:
           retention-days: 7
 
   instalador:
-    if: github.ref == 'refs/heads/validacao-linux-2.0.2-r1' && inputs.alvo != 'linux'
+    if: github.ref == 'refs/heads/validacao-linux-2.0.2-r2' && inputs.alvo != 'linux'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -143,7 +143,7 @@ jobs:
 
   # Só o trabalho final pode assinar. Ele recebe os quatro pacotes desta execução.
   procedencia:
-    if: github.repository == 'andrealvesjacintho/Nexo' && github.ref == 'refs/heads/validacao-linux-2.0.2-r1' && inputs.alvo == 'ambos'
+    if: github.repository == 'andrealvesjacintho/Nexo' && github.ref == 'refs/heads/validacao-linux-2.0.2-r2' && inputs.alvo == 'ambos'
     needs: [verificar-instalador, flatpak]
     runs-on: ubuntu-24.04
     timeout-minutes: 10

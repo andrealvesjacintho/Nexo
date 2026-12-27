@@ -147,6 +147,7 @@ impl Graphics {
     }
     // Reutiliza a textura original em tamanhos diferentes.
     pub fn chalk_scaled(&self,x:f32,y:f32,id:usize,tint:u32,alpha:f32,fator:f32)->bool {
+        let original=tint;
         let tint=self.ui(tint);
         let Some(bytes) = ART.get(id) else {
             return false;
@@ -194,6 +195,17 @@ impl Graphics {
                 return false;
             };
             entry.insert(bitmap);
+            // Aproveita o canal alfa já decodificado para preparar a tinta do outro tema.
+            let outra=if self.claro.get(){original}else{Self::tom_claro(original)};
+            if id!=18 && outra!=tint {
+                if let std::collections::hash_map::Entry::Vacant(destino)=cache.entry((id,outra)) {
+                    for p in pixels.bytes.chunks_exact_mut(4) {
+                        let nivel=((outra & 255)*p[3] as u32+127)/255;
+                        p[..3].fill(nivel as u8);
+                    }
+                    if let Ok(b)=self.upload(&pixels) { destino.insert(b); }
+                }
+            }
         }
         let align = |c: f32| (c * self.scale - side as f32 / 2.).round() / self.scale;
         let size = side as f32 / self.scale;

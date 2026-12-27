@@ -244,7 +244,9 @@ impl Graphics {
     // Prepara o contexto gráfico para a próxima camada.
     // Apenas tons neutros da interface. Fotos e documentos são desenhados antes do tema.
     pub fn ui(&self,c:u32)->u32 {
-        if !self.claro.get(){return c}
+        if self.claro.get() {Self::tom_claro(c)} else {c}
+    }
+    pub(super) fn tom_claro(c:u32)->u32 {
         match c {
             0x060606|0x080808|0x070707=>0xf3f3f3, 0x101010=>0xfafafa, 0x111111=>0xffffff,
             0x212121|0x222222|0x191919|0x202020|0x1e1e1e|0x161616|0x141414|0x1c1c1c|0x181818=>0xeeeeee,
