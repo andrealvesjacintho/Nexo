@@ -167,7 +167,7 @@ impl Theme {
             if let Ok(fmt)=self.factory.CreateTextFormat(&family,None,DWRITE_FONT_WEIGHT_NORMAL,DWRITE_FONT_STYLE_NORMAL,DWRITE_FONT_STRETCH_NORMAL,15.,w!("pt-BR")) {
                 let _=fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
                 let _=fmt.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-                g.brush.SetColor(&rgb(0xfafafa));
+                g.brush.SetColor(&rgb(g.ui(0xfafafa)));
                 g.context.DrawText(&name.encode_utf16().collect::<Vec<_>>(),&fmt,&r,&g.brush,D2D1_DRAW_TEXT_OPTIONS_CLIP,DWRITE_MEASURING_MODE_NATURAL);
             } else {self.text(g,name,r,0,0xfafafa)}
         }

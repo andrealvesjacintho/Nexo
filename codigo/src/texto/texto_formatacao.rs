@@ -8,7 +8,7 @@ const WIDTH: [f32; 15] = [
     160., 32., 48., 32., 34., 34., 34., 34., 44., 42., 42., 58., 36., 36., 38.,
 ];
 const HINTS: [&str; 15] = [
-    "Fonte · digite para buscar",
+    "Fonte",
     "Diminuir",
     "Tamanho da fonte",
     "Aumentar",
@@ -152,6 +152,7 @@ impl App {
                 246.,
                 8. * 29.,
             );
+            if inside(p, rect(r.left + 6., r.top - 36., 234., 31.)) { return true; }
             if inside(p, r) {
                 self.select_font(e.offset + ((p.y - r.top as f64) / 29.) as usize)
             } else {
@@ -415,17 +416,23 @@ impl App {
             let x = b[0].left;
             let y = (b[0].bottom + 10.).min(self.view().y as f32 - 288.);
             g.panel(rect(x, y, 246., 282.), false);
-            theme.text(
-                g,
-                if q.is_empty() {
-                    "Digite para buscar…"
-                } else {
-                    q
-                },
-                rect(x + 14., y + 4., 220., 34.),
-                1,
-                0xd5d5d5,
-            );
+            // A busca já recebe as teclas ao abrir. O cursor acompanha o fim da consulta.
+            g.round(rect(x + 6., y + 6., 234., 31.), 6., 0x1e1e1e, 0xaaaaaa);
+            let largura = theme.name_width(&q.encode_utf16().collect::<Vec<_>>());
+            let inicio = x + 16. - (largura - 212.).max(0.);
+            unsafe {
+                g.context.PushAxisAlignedClip(
+                    &rect(x + 14., y + 6., 218., 31.),
+                    windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED,
+                );
+            }
+            if q.is_empty() {
+                theme.text(g, "Buscar fonte", rect(x + 20., y + 6., 208., 31.), 1, 0xbbbbbb);
+            } else {
+                theme.text(g, q, rect(inicio, y + 6., 8192., 31.), 1, 0xffffff);
+            }
+            g.fill(rect(inicio + largura, y + 13., 1.4, 17.), rgb(g.ui(0xffffff)));
+            unsafe { g.context.PopAxisAlignedClip(); }
             let fonts = self.filtered();
             for (n, name) in fonts.iter().skip(e.offset).take(8).enumerate() {
                 let row = rect(x + 6., y + 42. + n as f32 * 29., 234., 29.);

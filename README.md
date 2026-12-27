@@ -8,14 +8,14 @@
 
 ## Baixar e abrir
 
-Na [versão mais recente](https://github.com/andrealvesjacintho/Nexo/releases/latest), escolha **um** dos quatro pacotes do **Nexo 2.0.0**. Os dois arquivos *Source code* são para quem quer o código-fonte.
+Na [versão mais recente](https://github.com/andrealvesjacintho/Nexo/releases/latest), escolha **um** dos quatro pacotes do **Nexo 2.0.1**. Os dois arquivos *Source code* são para quem quer o código-fonte.
 
 | Seu sistema | Arquivo | Como começar |
 | --- | --- | --- |
-| Windows x64 · portátil | `Nexo-2.0.0.zip` | Extraia tudo em uma pasta gravável e abra `Nexo.exe`. |
-| Windows x64 · instalador | `Nexo-2.0.0-Setup.exe` | Escolha uma pasta nova ou vazia. Abra o Nexo pelo menu Iniciar. |
-| Debian 12 x64 ou compatível | `Nexo-2.0.0-amd64.deb` | Abra no instalador de aplicativos. É necessário GTK 4.8 ou superior. |
-| Linux x86-64 · Flatpak | `Nexo-2.0.0-x86_64.flatpak` | Com o Flatpak disponível, abra o pacote e aceite o download da plataforma GNOME 50 se solicitado. |
+| Windows x64 · portátil | `Nexo-2.0.1.zip` | Extraia tudo em uma pasta gravável e abra `Nexo.exe`. |
+| Windows x64 · instalador | `Nexo-2.0.1-Setup.exe` | Escolha uma pasta nova ou vazia. Abra o Nexo pelo menu Iniciar. |
+| Debian 12 x64 ou compatível | `Nexo-2.0.1-amd64.deb` | Abra no instalador de aplicativos. É necessário GTK 4.8 ou superior. |
+| Linux x86-64 · Flatpak | `Nexo-2.0.1-x86_64.flatpak` | Com o Flatpak disponível, abra o pacote e aceite o download da plataforma GNOME 50 se solicitado. |
 
 > [!IMPORTANT]
 > O GitHub Actions assina a procedência dos quatro pacotes, do `Nexo.exe` e de `SHA256SUMS.txt` em nome do repositório `andrealvesjacintho/Nexo`. Os executáveis do Windows continuam sem assinatura Authenticode e o [SmartScreen pode exibir um aviso](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
@@ -26,15 +26,15 @@ Na [versão mais recente](https://github.com/andrealvesjacintho/Nexo/releases/la
 **Procedência.** Com o [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) instalado e conectado, execute o comando na pasta do download. Troque o nome do ZIP pelo arquivo que você baixou.
 
 ```sh
-gh attestation verify Nexo-2.0.0.zip --repo andrealvesjacintho/Nexo --signer-workflow andrealvesjacintho/Nexo/.github/workflows/validar-nativo.yml
+gh attestation verify Nexo-2.0.1.zip --repo andrealvesjacintho/Nexo --signer-workflow andrealvesjacintho/Nexo/.github/workflows/validar-nativo.yml
 ```
 
 Uma verificação bem-sucedida confirma que o fluxo de distribuição do Nexo assinou aquele arquivo. Para conferir a revisão exata, consulte o link da validação nas notas do release.
 
 **Integridade.** Baixe também `SHA256SUMS.txt` no mesmo release. Compare a linha do seu pacote com o resultado do comando correspondente.
 
-- Windows PowerShell — `Get-FileHash .\Nexo-2.0.0.zip -Algorithm SHA256`
-- Linux — `sha256sum Nexo-2.0.0-amd64.deb`
+- Windows PowerShell — `Get-FileHash .\Nexo-2.0.1.zip -Algorithm SHA256`
+- Linux — `sha256sum Nexo-2.0.1-amd64.deb`
 
 Letras maiúsculas e minúsculas representam o mesmo valor. Se as somas forem diferentes, descarte a cópia.
 
@@ -42,7 +42,7 @@ Letras maiúsculas e minúsculas representam o mesmo valor. Se as somas forem di
 
 ## Primeiro quadro
 
-**Ajuda interativa** — Clique em **?** à esquerda da nuvem ou pressione **F1**. O guia reúne 23 demonstrações com ícones em cinco categorias. Elas funcionam offline, mesmo com as dicas automáticas desligadas. **Esc** fecha a ajuda.
+**Ajuda interativa** — Clique em **?** à esquerda da nuvem ou pressione **F1** no Linux. O guia reúne 23 demonstrações com ícones em cinco categorias. Elas funcionam offline, mesmo com as dicas automáticas desligadas. **Esc** fecha a ajuda.
 
 1. Abra o Nexo. No Windows, mantenha `nexo_config.ini` na pasta do executável.
 2. Na biblioteca, clique em **+**. Arraste uma foto para o quadro ou cole com <kbd>Ctrl</kbd> + <kbd>V</kbd>. Pressione <kbd>N</kbd> e clique ao lado para escrever uma nota.
@@ -295,7 +295,7 @@ O Nexo usa **X.Y.Z**. Cada versão tem um único release.
 - **Y** muda quando há uma funcionalidade importante ou um conjunto de melhorias com impacto perceptível.
 - **Z** muda para correções de bugs e ajustes pontuais.
 
-Versões experimentais recebem o sufixo `-alpha.1` ou `-beta.1` e são identificadas como pré-lançamento. A versão estável usa uma tag como `Nexo-2.0.0`.
+Versões experimentais recebem o sufixo `-alpha.1` ou `-beta.1` e são identificadas como pré-lançamento. A versão estável usa uma tag como `Nexo-2.0.1`.
 
 ## Sobre o projeto
 
@@ -339,6 +339,7 @@ O Nexo usa Rust e mantém cada quadro em um arquivo SQLite `.nexo` com a mídia 
 | 1.8.0 | Dicas animadas das ferramentas. |
 | 1.9.0 | Ajuda com 116 demonstrações, três pontos nas configurações, indicador de carregamento nos dois temas, instalador do Windows e versão nativa para Linux. |
 | 2.0.0 | Vários pinos por elemento, cordas por área, seleção de curvas, configurações na biblioteca, margem de papel com recortes vetoriais e 23 demonstrações na ajuda. |
+| 2.0.1 | Windows · Busca de fontes com campo e cursor, contraste no tema claro e remoção do aviso do F1. |
 
 O Nexo é um quadro pessoal e local para Windows e Linux. Ficam fora do escopo login, sincronização em nuvem, vídeo, áudio, PDF incorporado, cartões de link, pesquisa, guias de alinhamento e caneta inteligente.
 

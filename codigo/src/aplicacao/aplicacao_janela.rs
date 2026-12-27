@@ -979,24 +979,6 @@ unsafe extern "system" fn window_proc(
                 }
                 LRESULT(0)
             }
-            // A versão de Sobre vem do manifesto.
-            WM_KEYDOWN if wparam.0 == VK_F1.0 as usize => {
-                let info: Vec<u16> = concat!(
-                    "Nexo ",
-                    env!("CARGO_PKG_VERSION"),
-                    "\nQuadro infinito para Windows"
-                )
-                .encode_utf16()
-                .chain([0])
-                .collect();
-                MessageBoxW(
-                    Some(hwnd),
-                    windows::core::PCWSTR(info.as_ptr()),
-                    w!("Sobre o Nexo"),
-                    MB_OK | MB_ICONINFORMATION,
-                );
-                LRESULT(0)
-            }
             WM_KEYDOWN => {
                 if APP.with(|s|s.borrow().as_ref().is_some_and(App::ajuda_aberta)) {
                     change(hwnd, |a| a.tecla_ajuda(wparam.0 as u32));

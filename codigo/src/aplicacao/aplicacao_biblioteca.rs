@@ -1355,7 +1355,7 @@ impl App {
             g.round(
                 confirmar,
                 7.,
-                if del { 0xf77373 } else { 0xf5f5f5 },
+                if del && g.claro.get() { 0x000000 } else if del { 0xf77373 } else { 0xf5f5f5 },
                 0,
             );
             g.icon((confirmar.left + confirmar.right) * 0.5, y + 141., 22, 0x111111);
@@ -1553,7 +1553,7 @@ impl App {
                     label,
                     rect(row.left + 10., row.top, 170., 35.),
                     0,
-                    if j == 6 { 0xff8080 } else { 0xffffff },
+                    if j == 6 && g.claro.get() { 0x000000 } else if j == 6 { 0xff8080 } else { 0xffffff },
                 );
             }
         }
