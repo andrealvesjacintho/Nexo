@@ -477,7 +477,15 @@ impl Sessao {
                 self.pausa = item;
             }
             4..=7 => {
-                self.iniciar(Tipo::Criar(self.ferramenta), shift);
+                // Como no Windows, a alça central visível tem prioridade sobre um novo traço.
+                if matches!(self.ferramenta, 6 | 7)
+                    && !m.contains(gdk::ModifierType::ALT_MASK)
+                    && let Some(alca @ Tipo::Curvar(_)) = self.pegar(q)
+                {
+                    self.iniciar(alca, shift);
+                } else {
+                    self.iniciar(Tipo::Criar(self.ferramenta), shift);
+                }
             }
             8 | 9 => self.iniciar(Tipo::Desenhar, shift),
             10 => {
@@ -782,10 +790,11 @@ impl Sessao {
                     false,
                     shift && b.is_none(),
                 );
+                // A seta volta à seleção. A linha mantém L e também exibe suas alças.
                 if k == 7 {
                     self.trocar(0);
-                    self.selecionar(id, false)
                 }
+                self.selecionar(id, false);
             }
             Tipo::Desenhar => {
                 if !g.desenho.iter().any(|pt| (*pt - inicio).length() * z > 5.) {

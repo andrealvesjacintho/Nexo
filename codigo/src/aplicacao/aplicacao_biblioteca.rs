@@ -1093,12 +1093,27 @@ impl App {
     // Centraliza o diálogo na área útil.
     fn dialog_box(&self) -> BoxF {
         let height = if matches!(self.library.dialog, Some(Dialog::Emoji(_))) { 264. } else { 180. };
+        let width = if matches!(self.library.dialog, Some(Dialog::Size)) { 216. } else { 430. };
         rect(
-            (self.view().x as f32 - 430.) / 2.,
+            (self.view().x as f32 - width) / 2.,
             (self.view().y as f32 - height) / 2.,
-            430.,
+            width,
             height,
         )
+    }
+    // Os campos e os alvos dos ícones acompanham a largura da janela de tamanho.
+    fn dialog_field(&self) -> BoxF {
+        let b = self.dialog_box();
+        rect(b.left + 24., b.top + 56., b.right - b.left - 48., 42.)
+    }
+    fn dialog_actions(&self, b: BoxF) -> [BoxF; 2] {
+        let y = b.top + 122.;
+        if matches!(self.library.dialog, Some(Dialog::Size)) {
+            let width = (b.right - b.left - 60.) / 2.;
+            [rect(b.left + 24., y, width, 38.), rect(b.right - 24. - width, y, width, 38.)]
+        } else {
+            [rect(b.left + 180., y, 105., 38.), rect(b.left + 294., y, 112., 38.)]
+        }
     }
     // Encaminha cliques para a biblioteca e a navegação.
     pub fn nav_click(&mut self, p: Point, double: bool) -> bool {
@@ -1133,7 +1148,7 @@ impl App {
                 }
                 return true;
             }
-            if self.naming() && inside(p,rect(r.left+24.,r.top+56.,382.,42.)) {
+            if self.name_field_at(p) {
                 self.name_press(p,double);
                 return true
             }
@@ -1143,11 +1158,12 @@ impl App {
                     self.library.dialog,
                     Some(Dialog::Size | Dialog::Link | Dialog::Rename(_) | Dialog::Emoji(_))
                 );
-            if edited || inside(p, rect(r.left + 294., r.top + 122., 112., 38.)) {
+            let [cancelar, confirmar] = self.dialog_actions(r);
+            if edited || inside(p, confirmar) {
                 if let Err(e) = self.submit() {
                     self.error(e);
                 }
-            } else if !inside(p, r) || inside(p, rect(r.left + 180., r.top + 122., 105., 38.)) {
+            } else if !inside(p, r) || inside(p, cancelar) {
                 self.library.dialog = None;
             }
             return true;
@@ -1303,11 +1319,11 @@ impl App {
                 Dialog::Associar(_) => "Trocar a instalação que abre .nexo?",
                 Dialog::Delete(_) => "Excluir o quadro permanentemente?",
             };
-            t.text(g, title, rect(x + 24., y + 12., 390., 38.), 5, 0xffffff);
+            t.text(g, title, rect(x + 24., y + 12., r.right - x - 40., 38.), 5, 0xffffff);
+            let [cancelar, confirmar] = self.dialog_actions(r);
             if matches!(dialog,Dialog::Feedback) {
                 t.text(g,"Seu relato no GitHub pode ficar público. Evite dados pessoais e capturas privadas. Você decide o que enviar.",rect(x+24.,y+44.,382.,66.),7,0xe5e5e5);
-                let cancelar=rect(x+180.,y+122.,105.,38.);
-                let abrir=rect(x+294.,y+122.,112.,38.);
+                let abrir = confirmar;
                 g.round(cancelar,8.,if inside(self.cursor,cancelar){0x343434}else{0x222222},0);
                 g.icon(x + 233., y + 141., 20, 0xffffff);
                 g.round(abrir,8.,if inside(self.cursor,abrir){0xd0d0d0}else{0xf5f5f5},0);
@@ -1316,7 +1332,7 @@ impl App {
             }
             let del = matches!(dialog, Dialog::Delete(_));
             g.round(
-                rect(x + 24., y + 56., 382., 42.),
+                self.dialog_field(),
                 6.,
                 if self.library.replace && !del && !matches!(dialog,Dialog::Associar(_)) {
                     0x393939
@@ -1335,14 +1351,14 @@ impl App {
                 1,
                 0xffffff,
             );}
-            g.icon(x + 233., y + 141., 20, 0xffffff);
+            g.icon(((cancelar.left + cancelar.right) * 0.5).round(), y + 141., 20, 0xffffff);
             g.round(
-                rect(x + 294., y + 122., 112., 38.),
+                confirmar,
                 7.,
                 if del { 0xf77373 } else { 0xf5f5f5 },
                 0,
             );
-            g.icon(x + 350., y + 141., 22, 0x111111);
+            g.icon((confirmar.left + confirmar.right) * 0.5, y + 141., 22, 0x111111);
         }
     }
     // Renderiza cartões e controles da biblioteca.
@@ -1562,8 +1578,7 @@ mod names;
 // Áreas da biblioteca compartilham a geometria com os cliques.
 impl App {
     pub fn name_field_at(&self,p:Point)->bool {
-        let r=self.dialog_box();
-        self.naming() && inside(p,rect(r.left+24.,r.top+56.,382.,42.))
+        self.naming() && inside(p, self.dialog_field())
     }
     pub(super) fn library_hint(&self,p:Point)->Option<(BoxF,&'static str)> {
         if self.ajuda_aberta(){return None}
@@ -1578,7 +1593,8 @@ impl App {
                 let x=rect(r.right-44.,r.top+4.,40.,40.);
                 return inside(p,x).then_some((x,"Fechar"))
             }
-            return [(rect(r.left+180.,r.top+122.,105.,38.),"Cancelar"),(rect(r.left+294.,r.top+122.,112.,38.),if matches!(dialog,Dialog::Feedback){"Abrir GitHub"}else{"Confirmar"})].into_iter().find(|(b,_)|inside(p,*b))
+            let [cancelar, confirmar] = self.dialog_actions(r);
+            return [(cancelar,"Cancelar"),(confirmar,if matches!(dialog,Dialog::Feedback){"Abrir GitHub"}else{"Confirmar"})].into_iter().find(|(b,_)|inside(p,*b))
         }
         if !self.home() {return None}
         if inside(p,self.botao_inicio(0)) && !self.modal(){return Some((self.botao_inicio(0),"Configurações"))}

@@ -239,6 +239,25 @@ capturar reaberto
 test "$(convert "$dest/reaberto-$modo.png" -format '%[fx:p{257,265}.r<0.15&&p{257,272}.r>0.90&&p{257,280}.r<0.15]' info:)" = 1
 echo "Recortes da folha conferidos."
 registrar_consumo reaberto
+# O segundo arraste usa a alça da linha e da seta, sem pressionar V.
+passo=curvar_sem_trocar
+for ferramenta in l a; do
+  tecla "$ferramenta"; arrastar 490 162 846 162; arrastar 668 162 668 96
+  tecla ctrl+s; sleep .5
+  test "$(consulta)" = '7|4|1'
+  python3 - "$db" "$ferramenta" <<'PY'
+import json, sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as c:
+    imagens = json.loads(c.execute("SELECT json FROM document WHERE id=1").fetchone()[0])["board"]["images"]
+    forma = imagens[-1]["shape"]
+    assert forma["kind"] == "Line" and (forma["heads"] != 0) == (sys.argv[2] == "a")
+    assert abs(forma["bend"]["x"]) < 5 and forma["bend"]["y"] < -50, forma.get("bend")
+PY
+  capturar "curva-$ferramenta"
+  tecla ctrl+z; tecla ctrl+z; tecla ctrl+s; sleep .5
+  test "$(consulta)" = "$antes"
+done
+echo "Linha e seta curvadas sem V e desfeitas sem criar traço extra."
 xdotool mousemove 688 402
 for i in {1..12};do xdotool click --repeat 3 --delay 20 4;xdotool click --repeat 3 --delay 20 5;done
 tecla ctrl+1; sleep .4
@@ -260,6 +279,10 @@ with open(p,'w',encoding='utf8') as f:
     json.dump(dados,f)
 PY
 abrir; sleep .6; capturar claro
+# A tinta da marca nova é preta. O isqueiro fica fora da amostra.
+test "$(convert "$dest/claro-$modo.png" -crop 40x48+45+20 +repage -colorspace Gray -format '%[fx:minima<0.05]' info:)" = 1
+clique 1223 49; esperar '^Configura'; sleep .4; capturar configuracoes-claras
+tecla Escape; esperar '^Nexo$'
 clique 188 183; esperar '^Quadro .*Nexo$'
 xdotool mousemove 43 176
 sleep 1;foto_dica "$fotos/desativado.png"

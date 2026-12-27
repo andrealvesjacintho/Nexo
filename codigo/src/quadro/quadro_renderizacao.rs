@@ -76,6 +76,8 @@ impl App {
         }
         g.panel(r, grain);
         let hover=self.local_config(self.cursor);
+        // Uma subopção inativa conserva a posição salva, mas tem menos contraste que "desligado".
+        let texto_inativo = if self.settings.claro { 0x858585 } else { 0x787878 };
         // O botão de exportação fica fora do recorte rolável.
         unsafe {g.context.PushAxisAlignedClip(&rect(r.left,r.top+6.,316.,self.fim_opcoes(r)-r.top-6.),windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_ALIASED);}
         let y=|linha:usize|r.top+24.+36.*linha as f32-self.menu_scroll;
@@ -122,17 +124,23 @@ impl App {
             if i==3 { g.icon(311.,cy,7,0xffffff); }
             if ativo && alvo==Some(i) {g.hover_round(rect(88.,cy-16.,300.,32.));}
             let pos=self.posicao_opcao(if i==12{15}else{i},on as u8 as f32);
-            t.text(g,nome,rect(98.,cy-18.,218.,36.),0,if ativo{0xe5e5e5}else{0x787878});
-            g.round_raw(rect(342.,cy-9.,36.,18.),9.,if !ativo {0x353535} else if s.claro {0xc2c2c2-(pos*160.).round() as u32*0x010101} else {(53.+187.*pos).round() as u32*0x010101},0);
-            g.dot(351.+18.*pos,cy,6.,if !ativo {0x787878} else if s.claro {0xffffff} else if pos<0.35 {0xbdbdbd} else {0x161616});
+            t.text(g,nome,rect(98.,cy-18.,218.,36.),0,if ativo{0xe5e5e5}else{texto_inativo});
+            let (trilha, botao) = match (s.claro, ativo) {
+                (true, false) => (0xe4e4e4, 0xfafafa),
+                (false, false) => (0x353535, 0x787878),
+                (true, true) => (0xc2c2c2 - (pos*160.).round() as u32*0x010101, 0xffffff),
+                (false, true) => ((53.+187.*pos).round() as u32*0x010101, if pos<0.35 {0xbdbdbd} else {0x161616}),
+            };
+            g.round_raw(rect(342.,cy-9.,36.,18.),9.,trilha,0);
+            g.dot(351.+18.*pos,cy,6.,botao);
         }
         for (i,nome,valor) in [(7,"Zoom da interface",(self.ui_scale*100.).round() as u32),(9,"Intensidade",s.intensity as u32)] {
             let Some(cy)=linha(i) else {continue};
             let ativo=i!=9 || s.fade;
-            let cor=if ativo {0xe5e5e5}else{0x787878};
+            let cor=if ativo {0xe5e5e5}else{texto_inativo};
             t.text(g,nome,rect(98.,cy-18.,170.,36.),0,cor);
             for (x,icone) in [(287.,8),(365.,7)] {
-                g.icon(x,cy,icone,if ativo {0xffffff}else{0x676767});
+                g.icon(x,cy,icone,if ativo {0xffffff} else if s.claro {0xadadad} else {0x676767});
             }
             t.text(g,&format!("{valor}%"),rect(302.,cy-18.,48.,36.),6,cor);
         }

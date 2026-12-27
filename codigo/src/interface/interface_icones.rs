@@ -162,14 +162,18 @@ impl Graphics {
             .round()
             .max(1.) as u32;
         let mut cache = self.chalk_cache.borrow_mut();
-        let key = (id, if id==18 && self.claro.get(){0xffffff}else{tint});
+        // A logo mantém a arte original de cada tema, independente da tinta dos ícones.
+        let marca_preta = id == 18 && self.claro.get();
+        let key = (id, if id == 18 { u32::from(marca_preta) } else { tint });
         if let std::collections::hash_map::Entry::Vacant(entry) = cache.entry(key) {
-            let Ok(mut pixels) = crate::media::decode(bytes, if id == 18 { 192 } else { 128 }) else {
+            let arquivo: &[u8] = if marca_preta {
+                include_bytes!("../../../recursos/logo/nexo_preto.png")
+            } else {
+                bytes
+            };
+            let Ok(mut pixels) = crate::media::decode(arquivo, if id == 18 { 192 } else { 128 }) else {
                 return false;
             };
-            if id==18 && self.claro.get() {
-                for p in pixels.bytes.chunks_exact_mut(4) {let a=p[3];for v in &mut p[..3] {*v=a.saturating_sub(*v);}}
-            }
             if id != 18 {
                 // BGRA pré-multiplicado. Os arquivos sem transparência usam luminância invertida.
                 let opaque = pixels.bytes.chunks_exact(4).all(|p| p[3] == 255);
