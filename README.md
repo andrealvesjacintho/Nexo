@@ -340,7 +340,7 @@ O Nexo usa Rust e mantém cada quadro em um arquivo SQLite `.nexo` com a mídia 
 | 1.9.0 | Ajuda com 116 demonstrações, três pontos nas configurações, indicador de carregamento nos dois temas, instalador do Windows e versão nativa para Linux. |
 | 2.0.0 | Vários pinos por elemento, cordas por área, seleção de curvas, configurações na biblioteca, margem de papel com recortes vetoriais e 23 demonstrações na ajuda. |
 | 2.0.1 | Windows · Busca de fontes com campo e cursor, contraste no tema claro e remoção do aviso do F1. |
-| 2.0.2 | Transição circular entre temas, checklist vetorial, ícones com contraste automático, edição HEX e seleção de cordas com Shift + clique. |
+| 2.0.2 | Transição circular entre temas, checklist vetorial, ícones com contraste automático, edição HEX e seleção de cordas com Shift + clique. Arraste a ponta comum para reconectar as cordas selecionadas de uma vez. |
 
 O Nexo é um quadro pessoal e local para Windows e Linux. Ficam fora do escopo login, sincronização em nuvem, vídeo, áudio, PDF incorporado, cartões de link, pesquisa, guias de alinhamento e caneta inteligente.
 

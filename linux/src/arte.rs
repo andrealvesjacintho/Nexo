@@ -396,7 +396,12 @@ impl Bloco {
                         break;
                     }
                 }
-                s.push_str(&marca(&t.runs[idx].style, &resto[..bytes], fator));
+                // A reserva ocupa os mesmos três bytes UTF-8 da caixa original.
+                if tarefa.is_some() && resto.len()==linha.len() {
+                    s.push_str(&marca(&t.runs[idx].style, &format!("\u{2003}{}", &resto[3..bytes]), fator));
+                } else {
+                    s.push_str(&marca(&t.runs[idx].style, &resto[..bytes], fator));
+                }
                 resto = &resto[bytes..];
             }
             if linha.is_empty() {
@@ -502,14 +507,10 @@ impl Bloco {
                 }
                 c.set_line_width(d*0.11);
                 let _=c.stroke();
-                c.rectangle(0.,0.,self.tam.x,self.tam.y);
-                c.rectangle(x,y,w,h);
-                c.set_fill_rule(cairo::FillRule::EvenOdd);
-                c.clip();
+                let _=c.restore();
             }
             c.move_to(0., topo);
             pangocairo::functions::show_layout(c, &linha.layout);
-            if linha.tarefa.is_some(){let _=c.restore();}
         }
         if pauta {
             while y < self.tam.y {

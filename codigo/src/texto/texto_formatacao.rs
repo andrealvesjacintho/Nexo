@@ -274,7 +274,7 @@ impl App {
             "Link",
             "",
             "",
-            "☑",
+            "",
         ];
         let top = b[0].top;
         g.panel(
@@ -369,6 +369,18 @@ impl App {
                     if n == 1 { 8 } else { 7 },
                     0xffffff,
                 );
+            } else if n == 14 {
+                // O botão da checklist usa o visto do Nexo nos dois temas.
+                let x=(r.left+r.right)*0.5;
+                let y=r.top+17.;
+                g.round(rect(x-8.,y-8.,16.,16.),4.,0xeeeeee,0);
+                let cor=rgb(g.ui(0x101010));
+                let meio=Point::new((x-1.) as _,(y+3.) as _);
+                g.line(Point::new((x-4.5) as _,(y-0.5) as _),meio,cor,2.);
+                g.line(meio,Point::new((x+4.5) as _,(y-3.) as _),cor,2.);
+                for (dx,dy) in [(-4.5,-0.5),(-1.,3.),(4.5,-3.)] {
+                    g.dot_alpha(x+dx,y+dy,1.,cor);
+                }
             } else if n == 2 {
                 // Usa o campo inteiro para centralizar também valores com vários dígitos.
                 theme.text(g, labels[n], r, 6, c);

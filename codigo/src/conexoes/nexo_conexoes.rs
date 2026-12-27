@@ -139,9 +139,14 @@ impl App {
         buf: &'a mut [Point; 129],
     ) -> Option<&'a [Point]> {
         let (mut a, mut b) = (*anchors.get(&c.from)?, *anchors.get(&c.to)?);
-        if let Some(Gesture::Relink { id, from_end }) = self.gesture
-            && id == c.id
-        {
+        // A prévia segue o pino compartilhado, mesmo quando ele é a outra ponta.
+        let movendo=if let Some(Gesture::Relink { id, from_end }) = self.gesture
+            && (id==c.id || self.cordas_extras.contains(&c.id))
+            && let Some(base)=self.board().cords.iter().find(|l| l.id==id) {
+            let pin=if from_end {base.from} else {base.to};
+            (pin==c.from || pin==c.to).then_some(pin==c.from)
+        } else {None};
+        if let Some(from_end)=movendo {
             if from_end {
                 a = self
                     .destino_com_pino(self.cursor)
@@ -172,7 +177,7 @@ impl App {
             let n = crate::rope::detail(a, b, 1.);
             if self.settings.physics
                 && let Some(r) = self.ropes.get(&c.id)
-                && !matches!(self.gesture,Some(Gesture::Relink{id,..}) if id==c.id)
+                && movendo.is_none()
             {
                 let n = r.points.len() - 1;
                 for (i, p) in buf.iter_mut().take(n + 1).enumerate() {

@@ -845,7 +845,8 @@ impl Sessao {
                 if pixels >= 4.
                     && let Some(ate) = alvo_corda(self.b(), q, z)
                 {
-                    self.m().relink(id, origem, ate);
+                    let extras=self.cordas_extras.clone();
+                    self.m().religar_selecao(id, origem, &extras, ate);
                 }
             }
             Tipo::Mover if pixels < 2. => {
@@ -1054,7 +1055,17 @@ impl Sessao {
                     f.width = pref.espessuras[k - 6] as f32;
                     vetor(c, &[inicio, inicio + trava(q - inicio, g.shift)], f)
                 }
-                Tipo::PontaCorda(_, _) => poligono(c, &[inicio, q], 0xffffff, 0.8, 1.6 * a),
+                Tipo::PontaCorda(id, origem) => {
+                    if let Some(base)=self.b().cords.iter().find(|l|l.id==id) {
+                        let pin=if origem {base.from} else {base.to};
+                        for l in &self.b().cords {
+                            if (l.id==id || self.cordas_extras.contains(&l.id)) && (pin==l.from || pin==l.to)
+                                && let Some(ponta)=no(self.b(),if l.from==pin {l.to} else {l.from}) {
+                                poligono(c,&[ponta,q],l.color,0.8,1.6*a);
+                            }
+                        }
+                    }
+                },
                 Tipo::Desenhar => {
                     let j = self.ferramenta - 6;
                     let ink = pref.canetas[j];

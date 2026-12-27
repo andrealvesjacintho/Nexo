@@ -2066,7 +2066,7 @@ impl App {
             Some(Gesture::Relink { id, from_end }) => {
                 if let Some(target) = self.destino_com_pino(p) {
                     let before = self.board().clone();
-                    if self.editor.board.relink(id, from_end, target) {
+                    if self.editor.board.religar_selecao(id, from_end, &self.cordas_extras, target) {
                         self.commit(before, Assets::new());
                     }
                 }

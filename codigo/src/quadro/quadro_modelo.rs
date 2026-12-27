@@ -598,6 +598,22 @@ impl Board {
         }
         true
     }
+    // Religa em uma única ação inclusive quando as cordas têm sentidos opostos.
+    pub fn religar_selecao(&mut self, id: Id, inicio: bool, extras: &[Id], alvo: Id) -> bool {
+        let Some(c)=self.cords.iter().find(|c| c.id==id) else {return false};
+        let pino=if inicio {c.from} else {c.to};
+        if alvo==pino {return false}
+        if extras.is_empty() {return self.relink(id,inicio,alvo)}
+        let anteriores=self.cords.clone();
+        for c in &anteriores {
+            if (c.id==id || extras.contains(&c.id)) && (c.from==pino || c.to==pino)
+                && !self.relink(c.id,c.from==pino,alvo) {
+                self.cords=anteriores;
+                return false;
+            }
+        }
+        true
+    }
     // Dissolve grupos reduzidos a um membro por remoção ou cópia interna.
     pub fn clean_groups(&mut self) {
         let mut counts = std::collections::HashMap::new();

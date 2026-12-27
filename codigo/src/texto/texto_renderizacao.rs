@@ -213,9 +213,20 @@ impl Typeset {
                 indice+=1;
             }
             unsafe {
+            // Um espaço tipográfico mantém o índice UTF-16 e evita o emoji colorido sob a caixa.
+            let mut reserva=Vec::new();
+            let visual=if units.contains(&0x2610) || units.contains(&0x2611) {
+                reserva.extend_from_slice(units);
+                for (k,u) in reserva.iter_mut().enumerate() {
+                    if matches!(*u,0x2610|0x2611) && (k==0 || units[k-1]==10) && units.get(k+1)==Some(&32) {
+                        *u=0x2003;
+                    }
+                }
+                reserva.as_slice()
+            } else {units};
             let l = self
                 .factory
-                .CreateTextLayout(units, &self.format, width, 10_000_000.)?;
+                .CreateTextLayout(visual, &self.format, width, 10_000_000.)?;
             if r.note == 3 {
                 let (step, base) = ruling(r);
                 l.SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, step, base)?;
@@ -283,14 +294,12 @@ impl Typeset {
             // Mede depois de aplicar todas as fontes e alinhamentos, inclusive nas linhas seguintes.
             let mut tarefas=Vec::new();
             if !marcadores.is_empty() {
-                let vazio=g.context.CreateSolidColorBrush(&color(0.,0.,0.,0.),None)?;
                 for (pos,feito,ink) in marcadores {
                     let mut hit=DWRITE_HIT_TEST_METRICS::default();
                     let (mut x,mut y)=(0.,0.);
                     l.HitTestTextPosition(pos,false,&mut x,&mut y,&mut hit)?;
                     let d=(hit.width*0.87).min(hit.height*0.68);
                     tarefas.push((x+(hit.width-d)*0.5,y+(hit.height-d)*0.5,d,feito,ink));
-                    l.SetDrawingEffect(&vazio,DWRITE_TEXT_RANGE{startPosition:pos,length:1})?;
                 }
             }
             partes.push(Trecho{tarefas,inicio,fim,topo:altura,altura:m.height,layout:l});
@@ -625,7 +634,8 @@ impl App {
                     cor.a=ink.alpha;
                     let pt=|u:f32,v:f32| Point::new((x+d*u) as _,(y+d*v) as _);
                     g.line(pt(0.19,0.51),pt(0.42,0.73),cor,d*0.13);
-                    g.line(pt(0.38,0.73),pt(0.82,0.28),cor,d*0.13);
+                    g.line(pt(0.42,0.73),pt(0.82,0.28),cor,d*0.13);
+                    g.dot_alpha(x+d*0.42,y+d*0.73,d*0.065,cor);
                 } else {g.context.DrawRoundedRectangle(&rr,&g.brush,d*0.095,None);}
             }
             }
