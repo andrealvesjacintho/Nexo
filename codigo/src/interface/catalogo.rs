@@ -58,7 +58,7 @@ pub static EXEMPLOS: &[Exemplo] = &[
     cena!(17, "checklist", "Checklist", "", "Crie uma lista de tarefas e clique na caixa de cada linha para marcar ou desmarcar."),
     cena!(13, "link", "Link", "Ctrl + clique", "Selecione o trecho, use Ctrl + K e informe um endereço HTTP ou HTTPS. Segure Ctrl e clique no link para abrir."),
     // Conexões
-    cena!(9, "encaixe", "Nove posições", "Shift", "Durante o arraste do pino, segure Shift para encaixar nas bordas, nos cantos ou no centro."),
+    cena!(9, "encaixe", "Nove posições", "Shift", "Arraste o pino e segure Shift. Solte o botão do mouse na posição destacada e depois solte Shift."),
     cena!(3, "lote", "Ligar vários pinos", "C", "Com C, arraste no fundo para cercar as origens. Clique no destino para ligar todas de uma só vez."),
     cena!(27, "religar", "Religar uma ponta", "", "Arraste uma extremidade da corda até outro pino para trocar a ligação."),
     cena!(15, "bordas", "Encaixar na borda", "", "Solte uma extremidade sobre uma borda. Para soltar os vínculos, arraste pelo corpo da linha."),

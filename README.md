@@ -73,11 +73,11 @@ Arraste um canto do grupo para redimensioná-lo proporcionalmente. Os pinos e as
 
 | Shift · Seleção múltipla | Ctrl + G · Agrupar |
 | :---: | :---: |
-| <img src="recursos/dicas/multiplos.gif" width="288" alt="Adicionar e retirar uma foto da seleção"> | <img src="recursos/dicas/grupo.gif" width="288" alt="Mover a foto e a nota como um grupo"> |
+| <img src="recursos/dicas/multiplos.gif" width="288" alt="Manter Shift pressionado durante dois cliques para incluir e retirar a foto da seleção"> | <img src="recursos/dicas/grupo.gif" width="288" alt="Pressionar Ctrl + G para agrupar a foto e a nota e arrastá-las juntas"> |
 
-| PgUp · Camadas |
+| PgUp e PgDn · Camadas |
 | :---: |
-| <img src="recursos/dicas/camadas.gif" width="288" alt="Trazer uma nota para a frente da foto"> |
+| <img src="recursos/dicas/camadas.gif" width="288" alt="Usar PgUp para trazer a nota à frente da foto e PgDn para devolvê-la à camada anterior"> |
 
 </details>
 
@@ -104,7 +104,7 @@ A foto mantém a proporção original. Ao voltar à visualização normal, os ca
 <details>
 <summary><picture><source media="(prefers-color-scheme: dark)" srcset="recursos/icones/nexo_branco.png"><img src="recursos/icones/nexo.png" width="26" align="absmiddle" alt=""></picture> &nbsp;<strong>Pinos e posições</strong></summary>
 
-Pressione **P** para colocar um pino. Com **V**, clique no próprio pino para editar cor e tamanho ou arraste-o livremente. Segure **Shift** durante o arraste para encaixá-lo em uma das nove posições.
+Pressione **P** para colocar um pino. Com **V**, clique no próprio pino para editar cor e tamanho ou arraste-o livremente. Durante o arraste, segure **Shift** para mostrar as nove posições. Solte o botão do mouse no ponto destacado e depois solte **Shift**.
 
 Para adicionar **mais de um pino** à mesma foto, nota ou caixa de texto, clique em outros pontos sem sair do elemento. Ao afastar o ponteiro, o Nexo volta à ferramenta de seleção. Cada pino tem posição, cor, tamanho e conexões próprios. Arrastar um deles move apenas as cordas presas a ele.
 
@@ -112,7 +112,7 @@ Para adicionar **mais de um pino** à mesma foto, nota ou caixa de texto, clique
 
 | P · Adicionar pinos | Shift · Encaixar |
 | :---: | :---: |
-| <img src="recursos/dicas/pino.gif" width="288" alt="Colocar um segundo pino na nota e sair para voltar à seleção"> | <img src="recursos/dicas/encaixe.gif" width="288" alt="Posicionar um pino em um dos nove pontos de encaixe"> |
+| <img src="recursos/dicas/pino.gif" width="288" alt="Colocar um segundo pino na nota e sair para voltar à seleção"> | <img src="recursos/dicas/encaixe.gif" width="288" alt="Arrastar o pino com Shift, observar o destaque mudar e soltá-lo no canto inferior direito"> |
 
 </details>
 
@@ -139,7 +139,7 @@ Ao curvar uma linha ou seta, a caixa de seleção acompanha a curva. Depois de c
 
 | L · Linha | A · Seta |
 | :---: | :---: |
-| <img src="recursos/dicas/linha.gif" width="288" alt="Traçar uma linha com Shift e curvá-la pela alça central"> | <img src="recursos/dicas/seta.gif" width="288" alt="Desenhar uma seta na direção do arraste"> |
+| <img src="recursos/dicas/linha.gif" width="288" alt="Segurar Shift para traçar uma linha, pressionar V e curvá-la pela alça central"> | <img src="recursos/dicas/seta.gif" width="288" alt="Desenhar uma seta na direção do arraste"> |
 
 | Religar uma corda | Prender à borda |
 | :---: | :---: |
@@ -176,9 +176,9 @@ Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc*
 | :---: | :---: |
 | <img src="recursos/dicas/borracha.gif" width="288" alt="Apagar dois rabiscos e preservar os outros traços"> | <img src="recursos/dicas/checklist.gif" width="288" alt="Transformar parágrafos em uma lista e marcar uma tarefa"> |
 
-| Inserir link |
+| Inserir link · Enter para confirmar |
 | :---: |
-| <img src="recursos/dicas/link.gif" width="288" alt="Associar um endereço ao texto selecionado"> |
+| <img src="recursos/dicas/link.gif" width="288" alt="Clicar em Link, digitar o endereço e pressionar Enter para aplicá-lo ao texto selecionado"> |
 
 </details>
 

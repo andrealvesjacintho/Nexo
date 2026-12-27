@@ -32,10 +32,13 @@ impl App {
         if inside(local,r) && inside(local,b) {
             return Some((rect(b.left*k,b.top*k,38.*k,36.*k),"Enviar feedback"));
         }
-        for (indice,n) in [1,8,12].into_iter().enumerate(){
+        // O título continua clicável, mas a seta já indica o estado da categoria.
+        for n in [1, 8, 12] {
             if !inside(local,r) || local.y >= self.fim_opcoes(r) as f64 {break}
             let y=r.top+6.+36.*self.linha_menu(n)? as f32-self.menu_scroll;
-            if inside(local,rect(r.left,y,316.,36.)){return Some((rect(r.left*k,y*k,316.*k,36.*k),if self.settings.categorias[indice]{"Recolher"}else{"Expandir"}))}
+            if inside(local, rect(r.left, y, 316., 36.)) {
+                return Some((rect(r.left*k, y*k, 316.*k, 36.*k), ""));
+            }
         }
         let i=self.opcao_em(local)?;
         let y=if i==6 {r.bottom-42.} else {r.top+6.+self.linha_menu(Self::OPCOES[i])? as f32*36.-self.menu_scroll};
