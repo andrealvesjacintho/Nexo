@@ -18,17 +18,25 @@ Na [versão mais recente](https://github.com/andrealvesjacintho/Nexo/releases/la
 | Linux x86-64 · Flatpak | `Nexo-2.0.0-x86_64.flatpak` | Com o Flatpak disponível, abra o pacote e aceite o download da plataforma GNOME 50 se solicitado. |
 
 > [!IMPORTANT]
-> Os dois arquivos do Windows ainda não têm assinatura digital. O SmartScreen pode exibir um aviso. Para conferir o download, compare o SHA-256 do arquivo com a linha correspondente em `SHA256SUMS.txt`. Se forem diferentes, descarte a cópia. [Como funciona a reputação no Windows](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
+> O GitHub Actions assina a procedência dos quatro pacotes, do `Nexo.exe` e de `SHA256SUMS.txt` em nome do repositório `andrealvesjacintho/Nexo`. Os executáveis do Windows continuam sem assinatura Authenticode e o [SmartScreen pode exibir um aviso](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).
 
 <details>
-<summary><strong>Como conferir o SHA-256</strong></summary>
+<summary><strong>Como conferir a procedência e o SHA-256</strong></summary>
 
-Abra um terminal na pasta do download e use o nome do arquivo escolhido.
+**Procedência.** Com o [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) instalado e conectado, execute o comando na pasta do download. Troque o nome do ZIP pelo arquivo que você baixou.
+
+```sh
+gh attestation verify Nexo-2.0.0.zip --repo andrealvesjacintho/Nexo --signer-workflow andrealvesjacintho/Nexo/.github/workflows/validar-nativo.yml
+```
+
+Uma verificação bem-sucedida confirma que o fluxo de distribuição do Nexo assinou aquele arquivo. Para conferir a revisão exata, consulte o link da validação nas notas do release.
+
+**Integridade.** Baixe também `SHA256SUMS.txt` no mesmo release. Compare a linha do seu pacote com o resultado do comando correspondente.
 
 - Windows PowerShell — `Get-FileHash .\Nexo-2.0.0.zip -Algorithm SHA256`
 - Linux — `sha256sum Nexo-2.0.0-amd64.deb`
 
-Letras maiúsculas e minúsculas representam o mesmo valor. Essa comparação verifica a integridade do download. A assinatura digital do editor é uma verificação separada.
+Letras maiúsculas e minúsculas representam o mesmo valor. Se as somas forem diferentes, descarte a cópia.
 
 </details>
 
@@ -174,7 +182,7 @@ Durante a edição, **Ctrl + Z** desfaz a digitação. Depois de sair com **Esc*
 
 | E · Borracha | Lista de tarefas |
 | :---: | :---: |
-| <img src="recursos/dicas/borracha.gif" width="288" alt="Apagar dois rabiscos e preservar os outros traços"> | <img src="recursos/dicas/checklist.gif" width="288" alt="Transformar parágrafos em uma lista e marcar uma tarefa"> |
+| <img src="recursos/dicas/borracha.gif" width="288" alt="Apagar dois rabiscos e preservar os outros traços"> | <img src="recursos/dicas/checklist.gif" width="288" alt="Criar uma lista com três tarefas e marcar Escolher tema como concluída"> |
 
 | Inserir link · Enter para confirmar |
 | :---: |
