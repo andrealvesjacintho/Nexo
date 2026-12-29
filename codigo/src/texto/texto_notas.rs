@@ -76,12 +76,16 @@ pub(super) fn proporcao(size: &mut Point, kind: u8) {
 impl App {
     // Cria nota quadrada com fundo amarelo claro e texto escuro, e abre o editor.
     pub(super) fn create_note(&mut self, p: Point) {
+        self.nota_com_tamanho(p,Point::new(220.,220.));
+    }
+    pub(super) fn nota_com_tamanho(&mut self,p:Point,tamanho:Point) {
         self.finish_edit();
         self.cancel_gesture();
         self.tool = Tool::Select;
         let before = self.board().clone();
         let mut r = RichText::new("");
         r.note = 1;
+        r.runs[0].style.size=(tamanho.x.min(tamanho.y)/10.).round().clamp(22.,2048.) as u16;
         // Conserva a família padrão nos computadores sem Segoe Print.
         if self.typeset.resolve("Segoe Print") == "Segoe Print" {
             r.runs[0].style.family = "Segoe Print".into();
@@ -92,7 +96,7 @@ impl App {
         };
         r.runs[0].style.ink.rgb = 0x292524;
         let id = self.editor.board.add_text(self.world(p), r);
-        self.editor.board.image_mut(id).unwrap().size = Point::new(220., 220.);
+        self.editor.board.image_mut(id).unwrap().size = tamanho;
         self.begin_edit(id);
         self.writing.as_mut().unwrap().before = before;
         self.persist(Assets::new());
@@ -124,28 +128,13 @@ impl App {
         c.a = t.background.alpha;
         if t.note == 3 {
             let w = r.right - r.left;
-            let h = r.bottom - r.top;
             let (pitch, baseline) = typeset::ruling(t);
             let step = pitch * z;
             let half = self.view() / 2.;
             let center = frame.unproject(half).y as f32;
             let extent = (half.x * frame.sin.abs() + half.y * frame.cos.abs()) as f32;
-            let inset = (14. * z).min(w * 0.35);
-            // A sombra fica recuada em relação aos furos.
-            for n in 1..=8 {
-                let d = n as f32 * z;
-                // A luz continua vindo de cima mesmo quando a folha gira.
-                let delta = frame.undo(Point::new(0.05, 0.85)) * d as f64;
-                g.fill(
-                    rect(
-                        r.left + inset - d * 0.5 + delta.x as f32,
-                        r.top - d * 0.25 + delta.y as f32,
-                        w - inset + d,
-                        h + d * 0.5,
-                    ),
-                    color(0., 0., 0., 0.035 * c.a),
-                );
-            }
+            let escala = w.min(r.bottom - r.top) / 220.;
+            let inset = 14. * escala;
             let mut cache = self.paper.borrow_mut();
             let key = (t.note, t.background.rgb);
             if !cache.contains_key(&key) && cache.len() >= 48 {
@@ -184,7 +173,7 @@ impl App {
             }
             {
                 let mut y = r.top + (typeset::padding(t) + baseline + pitch / 15. - scroll) * z;
-                let x = r.left + 34. * z;
+                let x = r.left + 34. * escala;
                 if x < r.right {
                     g.line(
                         Point::new(x as _, r.top as _),
@@ -214,8 +203,8 @@ impl App {
                 g.context.FillRoundedRectangle(
                     &D2D1_ROUNDED_RECT {
                         rect: r,
-                        radiusX: 5. * z,
-                        radiusY: 5. * z,
+                        radiusX: (r.right-r.left).min(r.bottom-r.top)/44.,
+                        radiusY: (r.right-r.left).min(r.bottom-r.top)/44.,
                     },
                     &g.brush,
                 );
@@ -259,7 +248,7 @@ impl App {
         let x = r.left;
         let y = r.top;
         g.panel(r, self.settings.grain);
-        if r.right-x>48. {g.divider(x + 48., y, 38.);g.dot(x+72.,y+19.,9.,t.rgb);}
+        if r.right-x>48. {g.divider(x + 48., y, 38.);g.amostra_cor(x+72.,y+19.,9.,t.rgb);}
         g.icon(x + 24., y + 19., 19, 0xffffff);
 
     }

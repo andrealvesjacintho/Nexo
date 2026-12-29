@@ -148,8 +148,10 @@ impl App {
                 0,
                 0xcdcdcd,
             );
-            g.icon(x + 83., y + 165., 20, 0xf5f5f5);
-            g.icon(r.right - 90., y + 165., 22, 0xff5757);
+            for (caixa,id) in [(rect(x+18.,y+146.,130.,38.),20),(rect(r.right-161.,y+146.,143.,38.),22)] {
+                if inside(self.cursor,caixa) {g.hover_round(caixa);}
+                g.icon((caixa.left+caixa.right)*0.5,y+165.,id,0xffffff);
+            }
             return;
         }
         let mut tip = None;
@@ -163,11 +165,7 @@ impl App {
                 (row.left + row.right) / 2.,
                 (row.top + row.bottom) / 2.,
                 id,
-                if id == 20 && hover {
-                    0xff5757
-                } else {
-                    0xf5f5f5
-                },
+                0xffffff,
             );
         };
         for (n, title) in ["Exportar backup", "Importar backup"]
@@ -183,9 +181,9 @@ impl App {
         g.fill(rect(x + 16., y + 49., w - 32., 1.), rgb(0x363636));
         if l.automatic.is_empty() {
             label(
-                "Nenhuma cópia automática.",
-                rect(x + 18., y + 55., w - 36., 36.),
-                0,
+                "Nenhum backup feito.",
+                rect(x + 18., y + 50., w - 36., r.bottom-y-50.),
+                6,
                 0xaaaaaa,
             );
         }

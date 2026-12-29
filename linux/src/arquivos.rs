@@ -551,7 +551,7 @@ impl Ui {
             }
         };
         if copias.is_empty() {
-            lista.append(&legenda("Nenhuma cópia disponível."))
+            lista.append(&legenda("Nenhum backup feito."))
         }
         for c in copias {
             let l = linha(5);

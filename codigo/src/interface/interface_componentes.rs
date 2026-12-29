@@ -295,6 +295,12 @@ impl Graphics {
             }
         }
     }
+    pub fn amostra_cor(&self, x: f32, y: f32, raio: f32, cor: u32) {
+        if self.claro.get() {
+            self.dot(x, y, raio + 1., 0xaaaaaa);
+        }
+        self.dot(x, y, raio, cor);
+    }
     // Desenha um marcador circular.
     pub fn dot(&self, x: f32, y: f32, r: f32, c: u32) {
         self.dot_alpha(x,y,r,rgb(c));

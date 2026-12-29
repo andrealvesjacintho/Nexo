@@ -490,7 +490,7 @@ impl Ui {
             1 => {
                 let (w, b) = dialogo(&self.win, "Escolher ícone", 388);
                 let grade = gtk::Grid::new();
-                for k in 0..ART.len() {
+                for (pos,k) in (0..ART.len()).filter(|k|!(50..=54).contains(k)).enumerate() {
                     let dest = p.clone();
                     let d = w.downgrade();
                     let x = self.icone(
@@ -509,7 +509,7 @@ impl Ui {
                             );
                         }),
                     );
-                    grade.attach(&x, k as i32 % 6, k as i32 / 6, 1, 1);
+                    grade.attach(&x, pos as i32 % 6, pos as i32 / 6, 1, 1);
                 }
                 grade.set_column_homogeneous(true);
                 grade.set_row_spacing(5);

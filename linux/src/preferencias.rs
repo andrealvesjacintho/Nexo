@@ -176,7 +176,7 @@ impl Ui {
         let i = self.categoria(&lista, 2, "Integrações e arquivos");
         let r = item(&i, "Discord Rich Presence");
         r.append(&self.icone(
-            7,
+            37,
             "Reconectar ao Discord",
             agir!(self, |u| {
                 u.atividade.borrow_mut().parar();
@@ -203,7 +203,9 @@ impl Ui {
             ));
         }
         let d = w.downgrade();
-        item(&i,"Enviar feedback").append(&self.icone(33,"Relatar um problema",agir!(self,|u|{
+        let enviar=linha(6);
+        enviar.append(&legenda("Enviar feedback"));
+        enviar.append(&self.icone(33,"Relatar um problema",agir!(self,|u|{
             if let Some(d)=d.upgrade(){
                 confirmar_dialogo(&d,"Enviar feedback","A issue do GitHub pode ser pública. Revise o texto e evite informações pessoais. O Nexo não envia dados automaticamente.","Abrir GitHub",Some(&u),agir!(&u,|u|u.site("https://github.com/andrealvesjacintho/Nexo/issues/new")));
             }
@@ -228,6 +230,7 @@ impl Ui {
             x.set_sensitive(ok);
             rodape.append(&x);
         }
+        rodape.append(&enviar);
         rodape.append(&esticar());
         rodape.append(&fechar(&w, "Fechar"));
         b.append(&rodape);

@@ -356,7 +356,7 @@ fn medidas(i: &Image, t: &RichText) -> (Point, Point) {
         );
     }
     let m = match t.note {
-        3 => p(i.size.x * 0.116, 10.),
+        3 => p(40. * (i.size.x.min(i.size.y) / 220.), 10.),
         1 | 2 => p(12., 10.),
         _ => p(3., 2.),
     };
@@ -562,23 +562,28 @@ pub fn indice(i: &Image, q: Point, rolagem: f64) -> Option<usize> {
 }
 fn letras(c: &C, i: &Image, t: &RichText, z: f64, scroll: f64, detalhe: bool) {
     let estilo = &t.runs[0].style;
-    if !detalhe && z < 0.45 && estilo.size as f64 * z < 5. {
+    if !detalhe && !i.polaroid() && i.size.x.max(i.size.y)*z<=88. {
         if t.text.is_empty() {
             return;
         }
-        let (m, s) = medidas(i, t);
-        for k in 0..3 {
-            let y = m.y + s.y * (0.31 + k as f64 * 0.19);
-            poligono(
-                c,
-                &[
-                    p(m.x + s.x * 0.1, y),
-                    p(m.x + s.x * (if k == 2 { 0.65 } else { 0.85 }), y),
-                ],
-                estilo.ink.rgb,
-                0.65,
-                (s.y * 0.045).min(3. / z),
-            );
+        let (m,s)=medidas(i,t);
+        if s.x<=0. {return}
+        let em=estilo.size as f64;
+        let passo=(em*1.36).max(1.5/z);
+        let mut y=m.y+passo*0.5;
+        for (n,linha) in t.text.split('\n').enumerate() {
+            let mut w=linha.chars().take(8192).count() as f64*em*0.53;
+            let a=t.alinhamentos.get(n).copied().unwrap_or(t.align);
+            loop {
+                if y>=m.y+s.y {return}
+                let trecho=w.min(s.x);
+                let x=m.x+(s.x-trecho)*if a==1 {0.5} else if a==2 {1.} else {0.};
+                if trecho>0. {poligono(c,&[p(x,y),p(x+trecho,y)],estilo.ink.rgb,
+                    0.58*estilo.ink.alpha as f64,(em*0.36).clamp(0.6/z,1.8/z));}
+                y+=passo;
+                w-=trecho;
+                if w<=0. {break}
+            }
         }
     } else {
         Bloco::novo(c, i, t).desenhar(c, scroll, t.note == 3);
@@ -586,7 +591,8 @@ fn letras(c: &C, i: &Image, t: &RichText, z: f64, scroll: f64, detalhe: bool) {
 }
 fn suporte(c: &C, i: &Image, t: &RichText, z: f64) {
     let s = i.size;
-    let margem = (s.x * 0.35).min(14.);
+    let escala = s.x.min(s.y) / 220.;
+    let margem = 14. * escala;
     if t.note == 3 && margem * z >= 2. {
         // O recorte mostra a cor real do quadro ou da imagem que estiver atrás.
         let raio = margem * 0.19;
@@ -605,14 +611,14 @@ fn suporte(c: &C, i: &Image, t: &RichText, z: f64) {
         c.line_to(s.x, 0.);
         c.close_path();
     } else {
-        caixa(c, p(0., 0.), s, if t.note == 1 { 5. } else { 0. });
+        caixa(c, p(0., 0.), s, if t.note == 1 { s.x.min(s.y)/44. } else { 0. });
     }
     cor(c, t.background.rgb, t.background.alpha as f64);
     let _ = c.fill();
     if t.note == 3 {
         poligono(
             c,
-            &[p(s.x * 0.101, 0.), p(s.x * 0.101, s.y)],
+            &[p(34. * escala, 0.), p(34. * escala, s.y)],
             0xef7478,
             0.66,
             0.8,

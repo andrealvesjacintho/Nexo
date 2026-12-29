@@ -53,17 +53,17 @@ impl App {
     }
     pub(super) fn previa_ancora(&self,id:Id)->Option<Point> {
         let i=self.board().image(id)?;
-        let p=i.inactive_pin.as_ref().unwrap_or(&self.settings.pin);
+        let p=i.inactive_pin.clone().unwrap_or_else(||self.settings.pin.clone().para_elemento(i.size));
         Some(self.screen(i.frame().project(i.position+Point::new(i.size.x*p.offset.x,i.size.y*p.offset.y))+p.neck_offset()))
     }
     pub(super) fn concluir_corda(&mut self, origem:Id, p:Point) {
-        let Some(alvo)=self.alvo_corda(p) else { self.origem_corda=None;return };
-        let lote=self.selected.len()>1;
+        let Some(alvo)=self.alvo_corda(p) else { self.origem_corda=None; self.pinos_area.clear();return };
+        let lote=self.pinos_area.is_empty() && self.selected.len()>1;
         if (lote && self.board().dono_pino(alvo).is_some_and(|i| self.selected.contains(&i.id))) || (!lote && alvo==origem) {
             self.origem_corda=Some(origem);
             return;
         }
-        let origens:Vec<_>=if lote {self.selected.iter().copied().collect()} else {vec![origem]};
+        let origens:Vec<_>=if !self.pinos_area.is_empty(){self.pinos_area.clone()} else if lote {self.selected.iter().copied().collect()} else {vec![origem]};
         let antes=self.board().clone();
         let mut ultima=None;
         for id in origens {
@@ -82,7 +82,7 @@ impl App {
                 ultima=Some(c.id);
             }
         }
-        self.origem_corda=None;
+        self.origem_corda=None; self.pinos_area.clear();
         if let Some(id)=ultima {
             self.destino_corda=Some(alvo);
             self.cord_menu=false;

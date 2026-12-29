@@ -8,11 +8,12 @@ use anyhow::{Context, bail};
 use std::sync::mpsc::{Receiver, TryRecvError};
 // Chaves internas antigas continuam legíveis. Novas capas usam os PNGs do Nexo.
 // Mantém os identificadores das capas antigas e acrescenta os demais ícones.
-const ICONS: [usize; 32] = [
+const ICONS: [usize; 50] = [
     0, 1, 2, 3, 9, 11, 12, 13,
     14, 15, 17, 18, 19, 20, 21, 22,
     23, 26, 4, 5, 6, 7, 8, 10,
     16, 24, 25, 27, 28, 29, 30, 31,
+    37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 55, 56, 57, 58, 59,
 ];
 fn icon_slot(r: BoxF, index: usize) -> BoxF {
     rect(r.left + 23. + (index % 8) as f32 * 49., r.top + 59. + (index / 8) as f32 * 48., 39., 40.)
@@ -556,7 +557,7 @@ impl App {
     // Conclui a troca de quadro após gravar os dados.
     fn after_close(&mut self, next: Next) {
         self.library.configurando=false;
-        self.origem_corda=None;
+        self.origem_corda=None; self.pinos_area.clear();
         self.destino_corda=None;
         self.elemento_pinos=None;
         let old = std::mem::take(&mut self.path);
@@ -871,13 +872,14 @@ impl App {
         self.menu=false;
         self.prompt(Dialog::Feedback,String::new());
     }
-    pub(super) fn botao_feedback(r:BoxF,deslocamento:f32)->BoxF {
-        rect(r.right-48.,r.top+5.-deslocamento,38.,36.)
+    pub(super) fn botao_feedback(r:BoxF,_deslocamento:f32)->BoxF {
+        rect(r.left+8.,r.bottom-42.,300.,36.)
     }
     pub(super) fn desenhar_feedback(&self,b:BoxF,p:Point) {
         let g=&self.graphics;
         if inside(p,b) {g.hover_round(b);}
-        g.chalk_scaled(b.left+19.,b.top+18.,33,0xf5f5f5,1.,0.84);
+        self.theme.text(g,"Enviar feedback",rect(b.left+10.,b.top,220.,36.),0,0xffffff);
+        g.chalk_scaled(b.left+272.,b.top+18.,33,0xf5f5f5,1.,0.84);
     }
     // Substituir o comando de outra cópia exige confirmação do caminho registrado.
     pub(super) fn pedir_associacao(&mut self)->Result<()> {
@@ -1092,7 +1094,7 @@ impl App {
     }
     // Centraliza o diálogo na área útil.
     fn dialog_box(&self) -> BoxF {
-        let height = if matches!(self.library.dialog, Some(Dialog::Emoji(_))) { 264. } else { 180. };
+        let height = if matches!(self.library.dialog, Some(Dialog::Emoji(_))) { 408. } else { 180. };
         let width = if matches!(self.library.dialog, Some(Dialog::Size)) { 216. } else { 430. };
         rect(
             (self.view().x as f32 - width) / 2.,
@@ -1319,7 +1321,8 @@ impl App {
                 Dialog::Associar(_) => "Trocar a instalação que abre .nexo?",
                 Dialog::Delete(_) => "Excluir o quadro permanentemente?",
             };
-            t.text(g, title, rect(x + 24., y + 12., r.right - x - 40., 38.), 5, 0xffffff);
+            let margem=if matches!(dialog,Dialog::Feedback) {g.chalk_scaled(x+34.,y+31.,33,0xffffff,1.,0.84); 54.} else {24.};
+            t.text(g, title, rect(x + margem, y + 12., r.right - x - margem - 16., 38.), 5, 0xffffff);
             let [cancelar, confirmar] = self.dialog_actions(r);
             if matches!(dialog,Dialog::Feedback) {
                 t.text(g,"Seu relato no GitHub pode ficar público. Evite dados pessoais e capturas privadas. Você decide o que enviar.",rect(x+24.,y+44.,382.,66.),7,0xe5e5e5);
@@ -1355,7 +1358,7 @@ impl App {
             g.round(
                 confirmar,
                 7.,
-                if del && g.claro.get() { 0x000000 } else if del { 0xf77373 } else { 0xf5f5f5 },
+                if inside(self.cursor,confirmar) {0xdddddd} else {0xffffff},
                 0,
             );
             g.icon((confirmar.left + confirmar.right) * 0.5, y + 141., 22, 0x111111);
@@ -1453,7 +1456,7 @@ impl App {
                 let dh = z * size.height as f32;
                 g.bitmap(bitmap, rect(cx - dw / 2., cy - dh / 2., dw, dh), 1.);
             } else if let Some(id) = card.emoji.strip_prefix("nexo:")
-                .and_then(|s| s.parse::<usize>().ok()).filter(|id| ICONS.contains(id)) {
+                .and_then(|s| s.parse::<usize>().ok()).filter(|id| ICONS.contains(id) || (50..=54).contains(id)) {
                 // Escolhe o contraste pelo fundo composto da capa, independentemente do tema.
                 let cor=contraste_capa(canal(16)|canal(8)|canal(0));
                 g.chalk_scaled(cx, cy, id, cor, 1., 2.);
@@ -1555,7 +1558,7 @@ impl App {
                     label,
                     rect(row.left + 10., row.top, 170., 35.),
                     0,
-                    if j == 6 && g.claro.get() { 0x000000 } else if j == 6 { 0xff8080 } else { 0xffffff },
+                    0xffffff,
                 );
             }
         }

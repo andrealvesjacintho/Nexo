@@ -34,7 +34,7 @@ impl App {
         let r=self.settings_rect();
         let b=Self::botao_feedback(r,self.menu_scroll);
         if inside(local,r) && inside(local,b) {
-            return Some((rect(b.left*k,b.top*k,38.*k,36.*k),"Enviar feedback"));
+            return Some((rect(b.left*k,b.top*k,300.*k,36.*k),"Enviar feedback"));
         }
         // O título continua clicável, mas a seta já indica o estado da categoria.
         for n in [1, 8, 12] {
@@ -45,7 +45,7 @@ impl App {
             }
         }
         let i=self.opcao_em(local)?;
-        let y=if i==6 {r.bottom-42.} else {r.top+6.+self.linha_menu(Self::OPCOES[i])? as f32*36.-self.menu_scroll};
+        let y=if i==6 {r.bottom-78.} else {r.top+6.+self.linha_menu(Self::OPCOES[i])? as f32*36.-self.menu_scroll};
         if i==0 {
             for n in 0..=self.settings.grid as usize {
                 let a=self.amostra_quadro(n);

@@ -264,6 +264,13 @@ impl Document {
         self.replace(range, &[], self.typing.clone());
     }
     // Aplica o estilo à seleção ou à digitação futura.
+    // Mantém a posição do cursor mesmo ao aplicar o estilo ao documento inteiro.
+    pub fn formatar_texto(&mut self, f: impl Fn(Style) -> Style) {
+        let (inicio,fim)=(self.anchor,self.caret);
+        if inicio==fim { self.anchor=0; self.caret=self.text.len(); }
+        self.format(f);
+        (self.anchor,self.caret)=(inicio,fim);
+    }
     pub fn format(&mut self, f: impl Fn(Style) -> Style) {
         let range = self.range();
         for style in &mut self.styles[range] {

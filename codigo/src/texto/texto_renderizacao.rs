@@ -13,8 +13,8 @@ pub(super) fn padding(t: &RichText) -> f32 {
     if t.auto_size == 0 { PAD } else { 4. }
 }
 // Reserva a margem vermelha no desenho e nos testes de posição do cursor.
-pub(super) fn left(t: &RichText) -> f32 {
-    if t.note == 3 { 40. } else { padding(t) }
+pub(super) fn left(t: &RichText, lado: f32) -> f32 {
+    if t.note == 3 { 40. * (lado / 220.) } else { padding(t) }
 }
 // A pauta e o DirectWrite usam a mesma métrica, mesmo com fontes ampliadas.
 pub(super) fn ruling(t: &RichText) -> (f32, f32) {
@@ -137,7 +137,7 @@ impl Typeset {
     pub fn layout(&self, g: &Graphics, i: &Image) -> Option<Composicao> {
         let text = i.text.as_ref()?;
         let altura=if i.polaroid(){i.altura_texto() as f32}else{0.};
-        let width = if i.polaroid(){(i.size.x as f32*0.92).max(1.)}else{(i.size.x as f32 - padding(text) - left(text)).max(1.)};
+        let width = if i.polaroid(){(i.size.x as f32*0.92).max(1.)}else{(i.size.x as f32 - padding(text) - margem_x(i)).max(1.)};
         let mut cache = self.cache.borrow_mut();
         if let Some(c) = cache.get(&i.id)
             && c.width == width && c.altura==altura
@@ -312,8 +312,8 @@ impl Typeset {
         Ok(Composicao{partes:std::rc::Rc::new(partes),altura,largura,largura_espacos})
     }
 }
-fn texto_distante(t:&RichText,z:f32)->bool {
-    !t.text.is_empty() && t.runs.iter().all(|run|run.style.size as f32*z<5.)
+fn texto_distante(t:&RichText,r:BoxF)->bool {
+    !t.text.is_empty() && (r.right-r.left).max(r.bottom-r.top)<=88.
 }
 // Localiza o cursor no layout pela posição UTF-16.
 pub(super) fn caret(l: &Composicao, at: usize) -> (f32, f32, f32) {
@@ -354,7 +354,7 @@ pub(super) fn locate(l: &Composicao, x: f32, y: f32) -> (usize, Option<usize>) {
 }
 // Mantém o cursor e a seleção no mesmo lugar da legenda centralizada.
 pub(super) fn margem_x(i:&Image)->f32 {
-    if i.polaroid(){i.size.x as f32*0.04}else{left(i.text.as_ref().unwrap())}
+    if i.polaroid(){i.size.x as f32*0.04}else{left(i.text.as_ref().unwrap(), i.size.x.min(i.size.y) as f32)}
 }
 pub(super) fn margem_y(i:&Image,l:&Composicao)->f32 {
     if !i.polaroid(){return padding(i.text.as_ref().unwrap())}
@@ -461,7 +461,8 @@ impl App {
         let g=&self.graphics;
         if texto.note != 0 { self.draw_note_paper(texto,r,frame,z,0.); }
         else if texto.background.alpha>0. {g.fill(r,rgba(texto.background));}
-        let largura=r.right-r.left-(left(texto)+padding(texto))*z;
+        let margem=left(texto,(r.right-r.left).min(r.bottom-r.top)/z)*z;
+        let largura=r.right-r.left-margem-padding(texto)*z;
         if largura<0.5 {return}
         let em=texto.runs[0].style.size as f32*z;
         let mut tinta=rgba(texto.runs[0].style.ink);
@@ -477,7 +478,7 @@ impl App {
             loop {
                 if y>limite || linhas>=256 {return;}
                 let trecho=w.min(largura);
-                let x=r.left+left(texto)*z+(largura-trecho)*if a==1 {0.5} else if a==2 {1.} else {0.};
+                let x=r.left+margem+(largura-trecho)*if a==1 {0.5} else if a==2 {1.} else {0.};
                 if trecho>0. {g.fill(rect(x,y,trecho,altura),tinta);}
                 linhas+=1;
                 y+=passo;
@@ -516,8 +517,8 @@ impl App {
         if i.polaroid(){r.top+=0.8*(r.bottom-r.top);}
         let g = &self.graphics;
         let edit = self.writing.as_ref().filter(|w| !mini && w.id == i.id);
-        if !mini && !self.offscreen && edit.is_none() && !i.polaroid() && z<0.45
-            && texto_distante(text,z) {
+        if !mini && !self.offscreen && edit.is_none() && !i.polaroid()
+            && texto_distante(text,r) {
             self.previa_distante(text,r,z,frame);
             return;
         }

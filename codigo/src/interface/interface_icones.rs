@@ -97,7 +97,7 @@ fn icon_box(x: f32, y: f32, dpi: f32) -> (Matrix3x2, f32) {
     )
 }
 // PNGs fornecidos para a Etapa 6. O WIC reduz com Fant antes da pintura do alfa.
-const ART: [&[u8]; 37] = [
+const ART: [&[u8]; 60] = [
     include_bytes!("../../../recursos/icones/selecionar.png"),
     include_bytes!("../../../recursos/icones/mover.png"),
     include_bytes!("../../../recursos/icones/nexo.png"),
@@ -135,6 +135,29 @@ const ART: [&[u8]; 37] = [
     include_bytes!("../../../recursos/icones/ajuda.png"),
     include_bytes!("../../../recursos/icones/ajuda_alt.png"),
     include_bytes!("../../../recursos/icones/info.png"),
+    include_bytes!("../../../recursos/icones/reconectar.png"),
+    include_bytes!("../../../recursos/icones/anfitriao.png"),
+    include_bytes!("../../../recursos/icones/board_compartilhado.png"),
+    include_bytes!("../../../recursos/icones/conexao_1.png"),
+    include_bytes!("../../../recursos/icones/conexao_2.png"),
+    include_bytes!("../../../recursos/icones/convidar.png"),
+    include_bytes!("../../../recursos/icones/convite.png"),
+    include_bytes!("../../../recursos/icones/editor.png"),
+    include_bytes!("../../../recursos/icones/encerrar_sessao.png"),
+    include_bytes!("../../../recursos/icones/espectador.png"),
+    include_bytes!("../../../recursos/icones/expulsar.png"),
+    include_bytes!("../../../recursos/icones/juntar-se.png"),
+    include_bytes!("../../../recursos/icones/link.png"),
+    include_bytes!("../../../recursos/icones/mouse1.png"),
+    include_bytes!("../../../recursos/icones/mouse2.png"),
+    include_bytes!("../../../recursos/icones/mouse3.png"),
+    include_bytes!("../../../recursos/icones/mouse4.png"),
+    include_bytes!("../../../recursos/icones/mouse5.png"),
+    include_bytes!("../../../recursos/icones/proibido.png"),
+    include_bytes!("../../../recursos/icones/relogio.png"),
+    include_bytes!("../../../recursos/icones/sair.png"),
+    include_bytes!("../../../recursos/icones/tranca_off.png"),
+    include_bytes!("../../../recursos/icones/tranca.png"),
 ];
 impl Graphics {
     // O zoom altera só o retângulo de destino. A textura serve a todas as escalas.

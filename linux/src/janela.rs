@@ -6,7 +6,7 @@ use gtk::{
     gdk_pixbuf::Pixbuf,
 };
 use std::time::Instant;
-pub const ART: [&[u8]; 37] = [
+pub const ART: [&[u8]; 60] = [
     include_bytes!("../../recursos/icones/selecionar.png"),
     include_bytes!("../../recursos/icones/mover.png"),
     include_bytes!("../../recursos/icones/nexo.png"),
@@ -44,6 +44,29 @@ pub const ART: [&[u8]; 37] = [
     include_bytes!("../../recursos/icones/ajuda.png"),
     include_bytes!("../../recursos/icones/ajuda_alt.png"),
     include_bytes!("../../recursos/icones/info.png"),
+    include_bytes!("../../recursos/icones/reconectar.png"),
+    include_bytes!("../../recursos/icones/anfitriao.png"),
+    include_bytes!("../../recursos/icones/board_compartilhado.png"),
+    include_bytes!("../../recursos/icones/conexao_1.png"),
+    include_bytes!("../../recursos/icones/conexao_2.png"),
+    include_bytes!("../../recursos/icones/convidar.png"),
+    include_bytes!("../../recursos/icones/convite.png"),
+    include_bytes!("../../recursos/icones/editor.png"),
+    include_bytes!("../../recursos/icones/encerrar_sessao.png"),
+    include_bytes!("../../recursos/icones/espectador.png"),
+    include_bytes!("../../recursos/icones/expulsar.png"),
+    include_bytes!("../../recursos/icones/juntar-se.png"),
+    include_bytes!("../../recursos/icones/link.png"),
+    include_bytes!("../../recursos/icones/mouse1.png"),
+    include_bytes!("../../recursos/icones/mouse2.png"),
+    include_bytes!("../../recursos/icones/mouse3.png"),
+    include_bytes!("../../recursos/icones/mouse4.png"),
+    include_bytes!("../../recursos/icones/mouse5.png"),
+    include_bytes!("../../recursos/icones/proibido.png"),
+    include_bytes!("../../recursos/icones/relogio.png"),
+    include_bytes!("../../recursos/icones/sair.png"),
+    include_bytes!("../../recursos/icones/tranca_off.png"),
+    include_bytes!("../../recursos/icones/tranca.png"),
 ];
 
 pub const BARRA: [usize; 12] = [0, 1, 2, 3, 13, 12, 14, 15, 20, 26, 23, 10];
@@ -189,6 +212,12 @@ pub fn confirmar_dialogo(
     f: impl Fn() + 'static,
 ) {
     let (w, b) = dialogo(pai, titulo, 410);
+    if titulo=="Enviar feedback" && let Some(ui)=icones {
+        let cabecalho=linha(8);
+        cabecalho.append(&ui.desenho(33,20,false));
+        cabecalho.append(&legenda(titulo));
+        b.append(&cabecalho);
+    }
     b.append(&legenda(aviso));
     let r = linha(8);
     r.append(&esticar());
@@ -434,7 +463,8 @@ impl Ui {
         };
         // Só as subopções bloqueadas no tema claro recebem a paleta atenuada.
         let subopcoes = if cfg.claro {
-            ".nexo .subopcao:disabled switch {background:#e4e4e4;border-color:#e4e4e4;box-shadow:none;}
+            ".nexo colorbutton colorswatch {box-shadow:inset 0 0 0 1px #aaa;}
+             .nexo .subopcao:disabled switch {background:#e4e4e4;border-color:#e4e4e4;box-shadow:none;}
              .nexo .subopcao:disabled switch slider {background:#fafafa;border-color:#dedede;box-shadow:none;}
              .nexo .subopcao:disabled label, .nexo .subopcao:disabled spinbutton {color:#858585;}"
         } else { "" };

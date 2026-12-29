@@ -463,7 +463,7 @@ impl Sessao {
                         id
                     } else {
                         let offset = self.b().image(id).unwrap().pin_uv(q);
-                        let pin = Pin { offset, ..Pin::default() };
+                        let pin = Pin { offset, ..Pin::default().para_elemento(self.b().image(id).unwrap().size) };
                         let Some(novo) = self.m().adicionar_pino(id, pin) else { return Ok(Nenhum) };
                         novo
                     }
@@ -751,9 +751,11 @@ impl Sessao {
                     )
                 }
                 if self.ferramenta == 3 {
-                    self.origens = self.escolhidas()
+                    let dentro=|p:Point|p.x>=a.x && p.x<=b.x && p.y>=a.y && p.y<=b.y;
+                    let pinos:Vec<_>=self.b().ancoras().filter_map(|(id,i,pin,q)| (!i.locked && (dentro(q)||dentro(q+pin.neck_offset()))).then_some(id)).collect();
+                    self.origens = if !pinos.is_empty(){pinos}else{self.escolhidas()
                         .filter(|i| i.shape.is_none() && !i.locked)
-                        .map(|i| i.id).collect();
+                        .map(|i| i.id).collect()};
                     self.ids.clear();
                 }
                 return Ok(Nenhum);
@@ -761,7 +763,7 @@ impl Sessao {
             Tipo::Recorte(..) => return Ok(Nenhum),
             Tipo::Criar(k) if k == 4 || k == 5 => {
                 let nota = k == 5;
-                let (origem, tamanho) = if d.x.abs() * z < 32. || pixels < 8. {
+                let (origem, tamanho) = if d.x.abs() * z < 32. || pixels < 8. || (nota && (d.y.abs()*z<16. || d.y.abs()<48.)) {
                     (inicio, if nota { p(230., 230.) } else { p(400., 140.) })
                 } else {
                     (
@@ -775,7 +777,7 @@ impl Sessao {
                 return Ok(Escrever(self.inserir_texto("", origem, tamanho, nota)?));
             }
             Tipo::Criar(k) => {
-                if pixels < 7. {
+                if pixels < 16. {
                     return Ok(Nenhum);
                 }
                 let a = self.b().nearest_edge(inicio, 11. / z);

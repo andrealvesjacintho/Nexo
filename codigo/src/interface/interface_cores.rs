@@ -224,7 +224,7 @@ impl App {
                                 let mut doc = crate::rich::Document::unpack(r);
                                 doc.anchor = range.start;
                                 doc.caret = range.end;
-                                doc.format(|s| crate::rich::Style { ink: c, ..s });
+                                doc.formatar_texto(|s| crate::rich::Style { ink: c, ..s });
                                 *r = doc.pack(r).into();
                             }
                         }
@@ -442,7 +442,7 @@ impl App {
                     0,
                 );
             }
-            g.fill(rect(x + 12., y, 264., 1.), rgb(0x333333));
+            g.fill(rect(x + 12., y, 264., 1.), rgb(if g.claro.get() { 0xdddddd } else { 0x333333 }));
         } else {
             g.panel(q.r, self.settings.grain);
         }
@@ -480,7 +480,7 @@ impl App {
         label("Recentes", 18., 339., 180., 4, 0xaaaaaa);
         for (i, c) in QUICK.iter().enumerate() {
             let a = x + 32. + 32. * i as f32;
-            g.dot(a, y + 315., 12., *c);
+            g.amostra_cor(a, y + 315., 12., *c);
             g.dot(a, y + 381., 12., 0x282828);
             if let Some(c) = self.settings.recent.get(i) {
                 g.dot(a, y + 381., 11., c.rgb);
@@ -492,7 +492,7 @@ impl App {
             0x080808,
             if q.hex.len() == 6 { 0xaaaaaa } else { 0xe69346 },
         );
-        g.dot(x + 34., y + 429., 10., q.ink().rgb);
+        g.amostra_cor(x + 34., y + 429., 10., q.ink().rgb);
         // O realce indica substituição e o cursor acompanha a entrada parcial.
         let largura=t.name_width(&q.hex.encode_utf16().collect::<Vec<_>>());
         let a=x+54.+t.name_width(&[35]);

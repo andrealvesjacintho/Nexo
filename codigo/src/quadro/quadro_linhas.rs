@@ -347,7 +347,7 @@ impl App {
 
         if todos().any(|v|v.stroke!=f.stroke) && let Some(roda)=self.color_disc() {
             g.bitmap(roda,rect(r.right-36.,r.top+10.,18.,18.),1.);
-        } else {g.dot(r.right - 27., r.top + 19., 8., f.stroke.rgb);}
+        } else {g.amostra_cor(r.right - 27., r.top + 19., 8., f.stroke.rgb);}
     }
     // Uma alteração da barra equivale a uma ação de histórico.
     pub(super) fn change_vector(&mut self, op: impl Fn(&mut Shape)) {

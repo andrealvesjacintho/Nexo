@@ -83,7 +83,7 @@ impl App {
         let y=|linha:usize|r.top+24.+36.*linha as f32-self.menu_scroll;
         let t=&self.theme;
         t.text(g,"Configurações",rect(98.,y(0)-18.,240.,36.),1,0xffffff);
-        self.desenhar_feedback(Self::botao_feedback(r,self.menu_scroll),hover);
+
         let s=&self.settings;
         let alvo=self.opcao_em(hover);
         let mut topo=y(1);
@@ -121,8 +121,12 @@ impl App {
                 ("Inverter botão de fechar o Nexo",s.fechar_direita)
             } else { (nome,on) };
             let ativo=(i!=4 || s.discord) && (i!=12 || s.tips);
-            if i==3 { g.icon(311.,cy,7,0xffffff); }
-            if ativo && alvo==Some(i) {g.hover_round(rect(88.,cy-16.,300.,32.));}
+            if ativo && alvo==Some(i) {
+                if i==3 && (290.0..332.0).contains(&hover.x) {
+                    g.hover_round(rect(295.,cy-16.,32.,32.));
+                } else {g.hover_round(rect(88.,cy-16.,300.,32.));}
+            }
+            if i==3 {g.chalk(311.,cy,37,0xffffff);}
             let pos=self.posicao_opcao(if i==12{15}else{i},on as u8 as f32);
             t.text(g,nome,rect(98.,cy-18.,218.,36.),0,if ativo{0xe5e5e5}else{texto_inativo});
             let (trilha, botao) = match (s.claro, ativo) {
@@ -139,6 +143,10 @@ impl App {
             let ativo=i!=9 || s.fade;
             let cor=if ativo {0xe5e5e5}else{texto_inativo};
             t.text(g,nome,rect(98.,cy-18.,170.,36.),0,cor);
+            if ativo && alvo==Some(i) && (272.0..380.0).contains(&hover.x) {
+                let (x,w)=if hover.x<302. {(272.,30.)} else if hover.x<350. {(302.,48.)} else {(350.,30.)};
+                g.hover_round(rect(x,cy-15.,w,30.));
+            }
             for (x,icone) in [(287.,8),(365.,7)] {
                 g.icon(x,cy,icone,if ativo {0xffffff} else if s.claro {0xadadad} else {0x676767});
             }
@@ -177,13 +185,15 @@ impl App {
         }
         unsafe {g.context.PopAxisAlignedClip();}
         if !self.config_inicio() {
-        let cy=r.bottom-24.;
+        let cy=r.bottom-60.;
         g.fill(rect(96.,cy-18.,284.,1.),rgb(g.ui(0x262626)));
         let cor=if self.board().images.is_empty(){0x676767}else{0xffffff};
         if alvo==Some(6) {g.hover_round(rect(88.,cy-16.,300.,32.));}
         t.text(g,"Exportar imagem",rect(98.,cy-18.,208.,36.),0,cor);
         g.icon(360.,cy,16,cor);
         }
+        g.fill(rect(96.,r.bottom-42.,284.,1.),rgb(g.ui(0x262626)));
+        self.desenhar_feedback(Self::botao_feedback(r,self.menu_scroll),hover);
         unsafe { g.context.SetTransform(&old); }
     }
     pub fn draw(&self) {
@@ -357,7 +367,9 @@ impl App {
                 .and_then(ponto)
                 .unwrap_or(self.cursor);
             // Mostra cada ligação antes de soltar o botão.
-            if self.selected.len() > 1 {
+            if !self.pinos_area.is_empty() {
+                for id in &self.pinos_area { if let Some(inicio)=ponto(*id) {g.line(inicio,target,white,1.5);} }
+            } else if self.selected.len() > 1 {
                 for origem in &self.selected {
                     if let Some(inicio) = ponto(*origem) {
                         g.line(inicio, target, white, 1.5);
@@ -477,8 +489,8 @@ impl App {
             self.theme.text(
                 g,
                 &format!("{:.0}%", self.camera.zoom * 100.),
-                rect(x + 106., h, 54., 44.),
-                1,
+                rect(x + 100., h, 58., 44.),
+                6,
                 0xffffff,
             );
         }

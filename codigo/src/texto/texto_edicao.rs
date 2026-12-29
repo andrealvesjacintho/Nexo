@@ -454,7 +454,7 @@ impl App {
     }
     // Atualiza um atributo dos trechos selecionados.
     pub(super) fn mark(&mut self, f: impl Fn(Style) -> Style) {
-        self.update_doc(|d| d.format(f))
+        self.update_doc(|d| d.formatar_texto(f))
     }
     // Associa o endereço validado ao trecho selecionado.
     pub(super) fn apply_link(&mut self, s: &str) -> Result<()> {

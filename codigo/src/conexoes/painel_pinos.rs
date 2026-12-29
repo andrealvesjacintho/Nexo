@@ -16,8 +16,8 @@ impl App {
             .image(id)
             .is_some_and(|i| i.pin.is_none() && i.inactive_pin.is_none());
         self.editor.board.toggle_pin(id);
-        if fresh && let Some(p) = self.editor.board.image_mut(id).and_then(|i| i.pin.as_mut()) {
-            *p = self.settings.pin.clone();
+        if fresh && let Some(i) = self.editor.board.image_mut(id) && let Some(p)=i.pin.as_mut() {
+            *p = self.settings.pin.clone().para_elemento(i.size);
         }
     }
     pub(super) fn open_pins(&mut self, p: Point, defaults: bool) {

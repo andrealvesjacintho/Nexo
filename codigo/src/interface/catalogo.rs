@@ -45,7 +45,7 @@ pub static EXEMPLOS: &[Exemplo] = &[
     cena!(15, "seta", "Seta", "A", "Arraste entre duas bordas para ligar os elementos. Para curvar a seta, arraste a alça central."),
     cena!(20, "caneta", "Caneta", "B", "Arraste para desenhar à mão livre. A barra da ferramenta ajusta a cor e a espessura."),
     cena!(26, "marca_texto", "Marca-texto", "Shift + B", "Passe sobre uma frase para destacá-la com um traço translúcido."),
-    cena!(23, "borracha", "Borracha", "E", "Arraste sobre os rabiscos. Cada traço tocado é apagado por inteiro. Ctrl + Z desfaz."),
+    cena!(23, "borracha", "Borracha", "E", "Arraste sobre os rabiscos. Cada traço tocado é apagado por inteiro."),
     // Seleção
     cena!(0, "multiplos", "Seleção múltipla", "Shift", "Arraste uma caixa com V. Use Shift + clique para adicionar ou retirar um item."),
     cena!(19, "grupo", "Agrupar", "Ctrl + G", "Selecione os elementos e agrupe. Use Ctrl + Shift + G para desagrupar."),

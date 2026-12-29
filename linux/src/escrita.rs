@@ -88,7 +88,7 @@ impl Escrita {
         self.view.grab_focus();
     }
     fn estilo(&self, f: impl Fn(Style) -> Style) {
-        self.alterar(|d| d.format(f))
+        self.alterar(|d| d.formatar_texto(f))
     }
     fn alternar(&self, k: char) {
         self.sincronizar();

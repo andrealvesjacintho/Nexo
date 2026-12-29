@@ -431,7 +431,7 @@ impl Board {
     pub fn pino_proximo(&self, i: &Image, cursor: Point) -> Id {
         if i.pinos_extras.is_empty() { return i.id }
         i.pinos()
-            .map(|(id, p)| (id, (self.ancora_pino(i, id, p) - cursor).length()))
+            .map(|(id, p)| (id, (self.ancora_pino(i, id, p) + p.neck_offset() - cursor).length()))
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map_or(i.id, |(id, _)| id)
     }
@@ -540,7 +540,7 @@ impl Board {
             self.dormant.extend(off);
             self.cords = on;
         } else if i.inactive_pin.is_some() || !i.shape.is_some_and(|s| s.kind == Kind::Line) {
-            i.pin = Some(i.inactive_pin.take().unwrap_or_default());
+            i.pin = Some(i.inactive_pin.take().unwrap_or_else(||Pin::default().para_elemento(i.size)));
             if self.dormant.is_empty() {return}
             let active: std::collections::HashSet<_> = self.images.iter().filter(|i| i.pin.is_some()).flat_map(Image::ids_pinos).collect();
             let (on,off) = self.dormant.drain(..).partition::<Vec<_>,_>(|c| active.contains(&c.from) && active.contains(&c.to));
@@ -778,6 +778,13 @@ pub fn line_red() -> u32 {
     0xeb4040
 }
 impl Pin {
+    // Crescimento suave, respeitando o tamanho base escolhido e os limites do formato.
+    pub fn para_elemento(mut self, tamanho: Point) -> Self {
+        let lado=(tamanho.x*tamanho.y).sqrt();
+        let fator=(lado/220.).sqrt().clamp(0.5,4.);
+        self.size=(self.size*fator).round().clamp(4.,256.);
+        self
+    }
     // Referências em pixels da imagem original de 1280 × 1204.
     pub const WIDTH: f64 = 1280.;
     pub const HEIGHT: f64 = 1204.;

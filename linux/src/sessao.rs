@@ -458,6 +458,7 @@ impl Sessao {
         let mut t = RichText::new(s);
         if nota {
             t.note = 1;
+            t.runs[0].style.size=(tam.x.min(tam.y)/10.).round().clamp(22.,2048.) as u16;
             t.background = tinta(0xffea94);
             t.runs[0].style.ink = tinta(0x222222);
             t.runs[0].style.family = "Segoe Print".into();

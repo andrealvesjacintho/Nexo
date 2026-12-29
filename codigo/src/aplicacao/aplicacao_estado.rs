@@ -184,6 +184,7 @@ pub struct App {
     destino_corda: Option<Id>,
     elemento_pinos: Option<Id>,
     origem_corda: Option<Id>,
+    pinos_area: Vec<Id>,
     direita: Option<Point>,
     ropes: HashMap<Id, crate::rope::Rope>,
     anchor_cache: std::cell::RefCell<HashMap<Id, Point>>,
@@ -311,6 +312,7 @@ impl App {
             destino_corda: None,
             elemento_pinos: None,
             origem_corda: None,
+            pinos_area: Vec::new(),
             direita: None,
             ropes: HashMap::new(),
             anchor_cache: Default::default(),
@@ -792,14 +794,14 @@ impl App {
         }
         (n == 16 && !self.config_inicio()).then_some(linha)
     }
-    fn altura_base(&self) -> f32 { if self.config_inicio() {156.} else {192.} }
+    fn altura_base(&self) -> f32 { if self.config_inicio() {192.} else {228.} }
     fn altura_menu(&self) -> f64 {
         let linhas: usize = (0..3).filter(|&k| self.settings.categorias[k])
             .map(|k| self.itens_secao(k).len()).sum();
         self.altura_base() as f64 + 36. * linhas as f64
     }
     fn fim_opcoes(&self, r: BoxF) -> f32 {
-        r.bottom - if self.config_inicio() { 6. } else { 42. }
+        r.bottom - if self.config_inicio() { 42. } else { 78. }
     }
     // As coordenadas internas são as da barra do editor. Na tela inicial,
     // apenas a origem horizontal se desloca para acompanhar o cabeçalho.
@@ -812,7 +814,7 @@ impl App {
     fn opcao_em(&self,p:Point)->Option<usize> {
         let r=self.settings_rect();
         if !inside(p,r) || p.y<r.top as f64+6. {return None}
-        if p.y >= self.fim_opcoes(r) as f64 {return (!self.config_inicio() && p.y < (r.bottom-6.) as f64).then_some(6)}
+        if p.y >= self.fim_opcoes(r) as f64 {return (!self.config_inicio() && p.y < (r.bottom-42.) as f64).then_some(6)}
         let linha=((p.y-r.top as f64-6.+self.menu_scroll as f64)/36.) as usize;
         Self::OPCOES.iter().position(|&n|self.linha_menu(n)==Some(linha))
     }
@@ -853,11 +855,11 @@ impl App {
         let p = self.local_config(p);
         let r = self.settings_rect();
         if inside(p, r) {
-            if p.y < self.fim_opcoes(r) as f64 {
             if inside(p,Self::botao_feedback(r,self.menu_scroll)) {
                 self.pedir_feedback();
                 return true;
             }
+            if p.y < self.fim_opcoes(r) as f64 {
             for (k,n) in [1,8,12].into_iter().enumerate(){
                 let y=r.top+6.+36.*self.linha_menu(n).unwrap() as f32-self.menu_scroll;
                 if inside(p,rect(r.left,y,316.,36.)){
@@ -960,7 +962,7 @@ impl App {
             && !(self.menu && inside(p / self.menu_factor(), self.settings_rect())) {
             self.popup = 0;
             self.cord_menu = false;
-            self.origem_corda=None;
+            self.origem_corda=None; self.pinos_area.clear();
             self.destino_corda=None;
             self.elemento_pinos=None;
             let slot = ((p.y - top as f64 - 6.) / self.step_tool() as f64).floor() as usize;
@@ -1138,7 +1140,7 @@ impl App {
     pub fn tool_key(&mut self, key: u32) {
         self.elemento_pinos=None;
         self.destino_corda=None;
-        self.origem_corda=None;
+        self.origem_corda=None; self.pinos_area.clear();
         self.popup = 0;
 
         self.tool = match key {
@@ -1254,7 +1256,7 @@ impl App {
         }
         // Evita acionar opções que ainda estão se movendo.
         if self.menu && self.transicoes[12..15].iter().any(|(_,s)|s.start.is_some())
-            && inside(p/self.menu_factor(),self.painel_altura((192.+self.alturas_secoes().iter().sum::<f32>()).max(self.altura_menu() as f32))) {return true}
+            && inside(p/self.menu_factor(),self.painel_altura((self.altura_base()+self.alturas_secoes().iter().sum::<f32>()).max(self.altura_menu() as f32))) {return true}
         if self.controls(p) {
             return false;
         }
@@ -1272,11 +1274,7 @@ impl App {
             self.start_vector(p);
             return true;
         }
-        if self.tool == Tool::Note {
-            self.create_note(p);
-            return false;
-        }
-        if self.tool == Tool::Text {
+        if matches!(self.tool,Tool::Note|Tool::Text) {
             self.gesture = Some(Gesture::TextBox(p));
             return true;
         }
@@ -1390,7 +1388,7 @@ impl App {
             self.destino_corda=None;
             let Some(alvo)=self.alvo_corda(p) else {
                 // Uma caixa começada no fundo prepara as origens sem criar pinos.
-                self.origem_corda = None;
+                self.origem_corda=None; self.pinos_area.clear();
                 if !shift {
                     self.selected.clear();
                     self.selection = None;
@@ -1508,7 +1506,7 @@ impl App {
                 let before = self.board().clone();
                 if i.pin.is_some() {
                     // Clicar no corpo com P não arrasta nem desloca um pino anterior.
-                    let pin = Pin { offset: i.pin_uv(self.world(p)), auto: false, ..self.settings.pin.clone() };
+                    let pin = Pin { offset: i.pin_uv(self.world(p)), auto: false, ..self.settings.pin.clone().para_elemento(i.size) };
                     self.editor.board.adicionar_pino(i.id, pin);
                 } else {
                     self.switch_pin(i.id);
@@ -1656,7 +1654,7 @@ impl App {
             .and_then(|id| self.board().image(*id))
             .and_then(|i| i.text.as_ref())
             .map(|r| r.note);
-        let free_resize = note.map_or(free_resize, |n| n != 0);
+        let free_resize = !shift && note.is_some_and(|n| n != 0);
         let world = self.world(p);
         if let Some(Gesture::Radius { before, id, frame, start }) = &self.gesture {
             let delta = frame.undo(p - *start);
@@ -1963,7 +1961,8 @@ impl App {
     }
     // Ignora pequenos desvios do clique e evita caixas estreitas em zoom alto.
     fn arraste_texto(&self, inicio: Point, fim: Point) -> bool {
-        (fim.x-inicio.x).abs() >= 16_f64.max(48. * self.logical_camera().zoom)
+        let minimo=16_f64.max(48. * self.logical_camera().zoom);
+        (fim.x-inicio.x).abs() >= minimo && (self.tool!=Tool::Note || (fim.y-inicio.y).abs()>=minimo)
     }
     // Confirma o gesto como ação do quadro.
     pub fn finish_gesture(&mut self, p: Point) {
@@ -1998,7 +1997,7 @@ impl App {
         // Em pixels lógicos, independentemente do zoom e do encaixe nas bordas.
         if let Some(Gesture::Vector { inicio, before, id, .. }) = &self.gesture
             && before.image(*id).is_none()
-            && ((p - *inicio).length() < 6. || self.selected_line().is_some_and(|(_, a, b)| (b-a).length() < 6.))
+            && ((p - *inicio).length() < 16. || self.selected_line().is_some_and(|(_, a, b)| (b-a).length() < 16.))
         {
             self.cancel_gesture();
             return;
@@ -2017,6 +2016,12 @@ impl App {
                 } else {
                     start
                 };
+                if self.tool==Tool::Note {
+                    let delta=(p-start)/self.logical_camera().zoom;
+                    if drag {self.nota_com_tamanho(pos,Point::new(delta.x.abs(),delta.y.abs()));}
+                    else {self.create_note(pos);}
+                    return;
+                }
                 self.create_text(pos, "", true);
                 if drag {
                     let id = self.writing.as_ref().unwrap().id;
@@ -2059,8 +2064,19 @@ impl App {
                 }
                 self.commit(before, Assets::new())
             }
-            Some(Gesture::Marquee { .. }) if self.tool == Tool::Cord => {
-                self.origem_corda = self.selected.first().copied();
+            Some(Gesture::Marquee { start, .. }) if self.tool == Tool::Cord => {
+                // Uma caixa sobre pinos seleciona as âncoras, inclusive as do mesmo elemento.
+                let caixa=area(start,p);
+                self.pinos_area=self.board().ancoras().filter_map(|(id,i,pin,ponta)| {
+                    if i.locked {return None}
+                    let centro=self.screen(ponta+pin.neck_offset());
+                    (inside(centro,caixa)||inside(self.screen(ponta),caixa)).then_some(id)
+                }).collect();
+                if !self.pinos_area.is_empty() {
+                    self.selected=self.pinos_area.iter().filter_map(|id|self.board().dono_pino(*id).map(|i|i.id)).collect();
+                    self.selection=self.selected.first().copied().map(Selection::Image);
+                }
+                self.origem_corda=self.pinos_area.first().or(self.selected.first()).copied();
             }
             Some(Gesture::Connect(id)) => self.concluir_corda(id,p),
             Some(Gesture::Relink { id, from_end }) => {
@@ -2256,7 +2272,7 @@ impl App {
     // Cancela a interação e volta à seleção.
     pub fn escape(&mut self) {
         self.elemento_pinos=None;
-        self.origem_corda=None;
+        self.origem_corda=None; self.pinos_area.clear();
         self.destino_corda=None;
         self.finish_edit();
         self.tool = Tool::Select;
