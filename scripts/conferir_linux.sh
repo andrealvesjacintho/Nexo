@@ -183,11 +183,11 @@ xdotool mousemove 548 375; clique 630 375
 # O destino fica no interior da nota, perto do segundo pino, sem tocar a cabeça dele.
 tecla c; clique 812 282; clique 382 350
 xdotool mousemove 555 446; sleep .2
-# Duas origens com a ferramenta C, um destino, um único desfazer/refazer.
+# Apenas os dois pinos extras da mesma nota. O principal fica acima da área.
 passo=cordas_por_area
 tecla n; clique 535 468; esperar '^Editar texto'
 xdotool type --delay 35 'Destino'; tecla Escape; esperar '^Quadro .*Nexo$'
-tecla c; arrastar 178 155 960 410; clique 609 566
+tecla c; arrastar 178 330 520 410; clique 609 566
 xdotool mousemove 928 455; tecla ctrl+z; tecla ctrl+y; tecla Escape
 passo=desenho
 tecla b; arrastar 245 540 475 620
@@ -215,6 +215,16 @@ test "$(sqlite3 "$db" "SELECT json_array_length(cast(json as text),'$.board.imag
 # Uma das ligações deve chegar ao pino adicional, não à âncora principal.
 test "$(sqlite3 "$db" "SELECT COUNT(*) FROM document, json_each(cast(document.json as text), '$.board.cords') AS c WHERE json_extract(c.value,'$.to')=json_extract(cast(document.json as text),'$.board.images[0].pinos_extras[0][0]')")" = 1
 compgen -G "$dados/Quadro.v*.bak.nexo" >/dev/null
+# As duas novas cordas devem partir exatamente dos extras e terminar na terceira peça.
+python3 - "$db" <<'PY'
+import json, sqlite3, sys
+with sqlite3.connect(sys.argv[1]) as db:
+    board = json.loads(db.execute("SELECT json FROM document WHERE id=1").fetchone()[0])["board"]
+extras = {p[0] for p in board["images"][0]["pinos_extras"]}
+destino = board["images"][2]["id"]
+origens = [c["from"] for c in board["cords"] if c["to"] == destino]
+assert len(origens) == 2 and set(origens) == extras, (origens, extras, destino)
+PY
 echo 'Pinos independentes, migração e duas origens por área OK.'
 test "$(sqlite3 "$db" "SELECT instr(cast(json as text),'Olá, ação')>0 FROM document")" = 1
 passo=reabrir
@@ -236,7 +246,7 @@ PY
 abrir; sleep .6; clique 188 183; esperar '^Quadro .*Nexo$'
 capturar reaberto
 # Na escala original, os centros mostram o fundo e entre eles o papel permanece íntegro.
-test "$(convert "$dest/reaberto-$modo.png" -format '%[fx:p{257,265}.r<0.15&&p{257,272}.r>0.90&&p{257,280}.r<0.15]' info:)" = 1
+test "$(convert "$dest/reaberto-$modo.png" -format '%[fx:p{257,267}.r<0.15&&p{257,275}.r>0.90&&p{257,282}.r<0.15]' info:)" = 1
 echo "Recortes da folha conferidos."
 registrar_consumo reaberto
 # O segundo arraste usa a alça da linha e da seta, sem pressionar V.
