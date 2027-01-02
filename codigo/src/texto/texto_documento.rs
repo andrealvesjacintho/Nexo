@@ -356,8 +356,15 @@ impl Document {
             .take(8)
             .take_while(|&&v| (48..=57).contains(&v))
             .count();
-        if n > 0 && tail[n..].starts_with(&[46, 32]) {
-            return (n + 2, String::from_utf16_lossy(&tail[..n]).parse().ok());
+        if n > 0 && tail[0] != 48 && tail[n..].starts_with(&[46, 32]) {
+            // Uma sequência pode ultrapassar 999, mas um ano isolado não inicia uma lista.
+            let valor: u32 = String::from_utf16_lossy(&tail[..n]).parse().unwrap();
+            if n > 3 {
+                let anterior = &self.text[..start.saturating_sub(1)];
+                let linha = anterior.rsplit(|&c| c == 10).next().unwrap_or_default();
+                if !linha.starts_with(&format!("{}. ",valor-1).encode_utf16().collect::<Vec<_>>()) {return (0,None);}
+            }
+            return (n+2,Some(valor));
         }
         (0, None)
     }
@@ -411,10 +418,36 @@ impl Document {
     pub fn newline(&mut self) {
         let at = self.paragraph_start();
         let (n, num) = self.prefix(at);
+        if n > 0 && self.range().is_empty() && self.caret < at+n {
+            // Enter antes do marcador preserva a linha original inteira.
+            self.set_caret(at,false);
+            self.insert_str("\n");
+            return;
+        }
         if n > 0 && self.paragraph_end() == at + n && self.range().is_empty() {
             self.replace(at..at + n, &[], self.typing.clone());
         } else if let Some(i) = num {
-            self.insert_str(&format!("\n{}. ", i + 1))
+            self.insert_str(&format!("\n{}. ", i + 1));
+            let pos=self.caret;
+            let estilo=self.typing.clone();
+            let mut linha=self.paragraph_end()+1;
+            let mut esperado=i+1;
+            let mut itens=Vec::new();
+            while linha<self.text.len() {
+                let (tam,numero)=self.prefix(linha);
+                if numero!=Some(esperado) {break;}
+                itens.push((linha,tam,esperado));
+                esperado+=1;
+                let Some(fim)=self.text[linha..].iter().position(|&c|c==10) else {break};
+                linha+=fim+1;
+            }
+            for (inicio,tam,numero) in itens.into_iter().rev() {
+                let digitos=(numero+1).to_string().encode_utf16().collect::<Vec<_>>();
+                self.replace(inicio..inicio+tam-2,&digitos,self.styles[inicio].clone());
+            }
+            self.anchor=pos;
+            self.caret=pos;
+            self.typing=estilo;
         } else if self.caixa(at) {
             self.insert_str("\n☐ ")
         } else if n > 0 {
@@ -433,4 +466,141 @@ pub fn web_url(s: &str) -> bool {
                 && !path.is_empty()
                 && !path.starts_with('/')
         })
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn enter_em_listas_e_datas() {
+        for (texto,pos,finalizado) in [
+            ("2026. ",6,"2026. \n"),
+            ("2026. evento",12,"2026. evento\n"),
+            ("1. a",4,"1. a\n2. "),
+            ("16. a\n17. b\n18. c",5,"16. a\n17. \n18. b\n19. c"),
+            ("8. a\n9. b\n10. c\n1. d",4,"8. a\n9. \n10. b\n11. c\n1. d"),
+            ("16. a\n17. b",6,"16. a\n\n17. b"),
+            ("• texto",0,"\n• texto"),
+            ("• ",0,"\n• "),
+            ("• ",2,""),
+            ("• a",3,"• a\n• "),
+        ] {
+            let base=RichText::new(texto);
+            let mut d=Document::unpack(&base);
+            d.set_caret(pos,false);
+            d.newline();
+            let result=d.pack(&base);
+            assert_eq!(result.text,finalizado);
+            assert!(result.valid());
+        }
+    }
+    #[test]
+    fn linhas_palavras_e_tarefas110() {
+        let base=RichText::new("ação 🎨\nlinha dois\nfim");
+        let mut d=Document::unpack(&base);
+        d.set_caret(8,false);
+        d.alinhar();
+        assert_eq!(d.pack(&base).alinhamentos,[0,1,0]);
+        d.lista(false,true);
+        d.marcar(8);
+        d.set_caret(d.paragraph_end(),false);
+        d.newline();
+        assert_eq!(d.pack(&base).text,"ação 🎨\n☑ linha dois\n☐ \nfim");
+        assert_eq!(d.alinhamentos,[0,1,1,0]);
+        d.newline();
+        d.erase(true);
+        let r=d.pack(&base);
+        assert!(r.valid());
+        assert_eq!(r.alinhamentos,[0,1,0]);
+        let mut d=Document::unpack(&RichText::new("Olá 🎨 ação"));
+        assert_eq!(d.palavra(false),7);
+        d.set_caret(7,false);
+        assert_eq!(d.palavra(false),4);
+        d.set_caret(4,false);
+        assert_eq!(d.palavra(true),7);
+    }
+    #[test]
+    // Teste de regressão de trechos, listas e índices utf-16 com verificação das condições esperadas.
+    fn unicode_e_listas() {
+        let base = RichText::new("ação 🎨\r\ncafé");
+        let mut d = Document::unpack(&base);
+        assert_eq!(d.prev(7), 5);
+        assert_eq!(d.next(5), 7);
+        d.anchor = 0;
+        d.list(true);
+        d.format(|s| Style { italic: true, ..s });
+        let r = d.pack(&base);
+        assert_eq!(r.text, "1. ação 🎨\n2. café");
+        assert!(r.valid());
+        assert_eq!(r.runs.len(), 1);
+        d.set_caret(d.text.len(), false);
+        d.newline();
+        assert!(d.pack(&r).text.ends_with("3. "));
+        d.newline();
+        assert!(d.pack(&r).text.ends_with("café\n"));
+        assert!(!web_url("file:///a"));
+        assert!(web_url("https://exemplo.com"));
+    }
+    #[test]
+    // Teste de regressão de trechos, listas e índices utf-16 com verificação das condições esperadas.
+    fn limites_de_trechos() {
+        let mut r = RichText::new("🎨");
+        r.runs[0].len = 1;
+        r.runs.push(r.runs[0].clone());
+        assert!(!r.valid());
+    }
+    #[test]
+    // Teste de regressão de trechos, listas e índices utf-16 com verificação das condições esperadas.
+    fn transferencia_e_historico() -> anyhow::Result<()> {
+        use crate::{
+            camera::Point,
+            model::Editor,
+            storage::{Assets, Database, State},
+            transfer::Fragment,
+        };
+        let mut e = Editor::default();
+        let base = RichText::new("Nexo e ação");
+        let mut d = Document::unpack(&base);
+        d.anchor = 7;
+        d.format(|s| Style {
+            family: "Teste · ausente".into(),
+            italic: true,
+            bold: true,
+            link: Some("https://example.org".into()),
+            ..s
+        });
+        let rich = d.pack(&base);
+        let id = e.board.add_text(Point::default(), rich.clone());
+        e.board.toggle_pin(id);
+        let other = e.board.add_text(Point::new(100., 50.), base);
+        e.board.toggle_pin(other);
+        e.board.connect(id, other);
+        let a = Assets::new();
+        let f = Fragment::capture(&e.board, &[id, other].into(), &a)?;
+        let mut dest = Editor::default();
+        let before = dest.board.clone();
+        Fragment::decode(&f.encode()?)?
+            .prepare(dest.board.next_id, &a, Point::default())?
+            .append(&mut dest.board);
+        assert!(dest.commit(before));
+        assert!(dest.undo());
+        assert!(dest.board.images.is_empty());
+        assert!(dest.redo());
+        dest.board.validate()?;
+        let i = &dest.board.images[0];
+        assert_ne!(i.id, id);
+        assert_eq!(i.text.as_deref(), Some(&rich));
+        assert_eq!(dest.board.cords[0].from, i.id);
+        let dir = tempfile::tempdir_in("target")?;
+        let path = dir.path().join("Texto.nexo");
+        let state = State {
+            board: dest.board,
+            ..Default::default()
+        };
+        let mut db = Database::open(&path)?;
+        db.save(&state, &a)?;
+        db.consolidate(&state, true)?;
+        drop(db);
+        assert_eq!(Database::open(&path)?.load()?.0, state);
+        Ok(())
+    }
 }

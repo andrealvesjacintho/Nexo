@@ -37,6 +37,7 @@ pub(super) struct Library {
     reopen_copies: bool,
     pub(super) image_loading: bool,
     pub(super) loading_since: Option<Instant>,
+    abertura_quadro: Option<Instant>,
     lighter_since: Option<Instant>,
     lighter_slide: Slide,
     lighter_art: std::cell::OnceCell<Option<(ID2D1Bitmap1, ID2D1Bitmap1, ID2D1Bitmap1)>>,
@@ -47,7 +48,6 @@ pub(super) struct Library {
     dialog: Option<Dialog>,
     input: Vec<u16>,
     name_edit: names::NameEdit,
-    replace: bool,
     job: Option<Receiver<Result<Done>>>,
     previews: Option<Receiver<(PathBuf, Preview)>>,
     pub pick: Option<PathBuf>,
@@ -234,11 +234,10 @@ impl Library {
             dialog: None,
             input: vec![],
             name_edit: Default::default(),
-            replace: false,
             job: None,
             reopen_copies: false,
             image_loading:false,
-            loading_since: None,
+            loading_since: None, abertura_quadro:None,
             lighter_since: None,
             lighter_slide: Slide { duration_ms: Some(250), ..Slide::default() },
             lighter_art: Default::default(),
@@ -329,6 +328,24 @@ impl App {
         self.library.job.is_some()
     }
     // Indica se a biblioteca está aberta.
+    pub(super) fn painel_atual(&self)->abertura::Painel {
+        use abertura::Painel::*;
+        let l=&self.library;
+        if self.ajuda_aberta(){Ajuda}
+        else if self.png.open {Exportar}
+        else if l.dialog.is_some(){Dialogo}
+        else if l.backup_progress.is_some() || l.backup_import.is_some(){Backup}
+        else if self.picker.is_some(){Cores}
+        else if l.backup_menu{Copias}
+        else if self.menu || self.config_inicio(){if self.ponteiro.aberto {Cursor}else{Config}}
+        else if l.menu.is_some(){Menu}
+        else if self.cord_menu{Cordas}
+        else if self.popup!=0{Pinos}
+        else {Nenhum}
+    }
+    pub(super) fn biblioteca_livre(&self)->bool {
+        !self.busy() && !self.modal() && !self.library.configurando && !self.library.backup_menu && self.library.menu.is_none()
+    }
     pub fn home(&self) -> bool {
         self.storage.is_none()
     }
@@ -499,6 +516,7 @@ impl App {
     }
     // Abre o arquivo e prepara imagens fora da interface.
     fn load_async(&mut self, path: PathBuf) {
+        self.library.abertura_quadro=Some(Instant::now());
         self.library.previews = None;
         self.library.menu = None;
         self.library.job = Some(media::spawn(move || {
@@ -658,6 +676,9 @@ impl App {
         }
         let l = &mut self.library;
         if let Some(rx) = &l.job {
+            // A tarefa continua na outra thread. Só a apresentação aguarda o indicador.
+            if self.settings.animacoes && l.abertura_quadro.is_some_and(|t| t.elapsed().as_millis()<250) {return false;}
+            l.abertura_quadro=None;
             let job = match rx.try_recv() {
                 Ok(j) => j,
                 Err(TryRecvError::Empty) => {
@@ -910,7 +931,6 @@ impl App {
         let l = &mut self.library;
         l.input = value.encode_utf16().collect();
         l.name_edit=names::NameEdit::new(l.input.len());
-        l.replace = !matches!(dialog,Dialog::New|Dialog::Rename(_));
         l.dialog = Some(dialog);
         l.menu = None;
         self.message = None;
@@ -978,29 +998,6 @@ impl App {
             else if c>=32 && c!=127 {self.name_char(c)}
             return;
         }
-        if c == 8 || c >= 32 {
-            let l = &mut self.library;
-            if l.replace {
-                l.input.clear();
-                l.replace = false;
-            }
-            if c == 8 {
-                if l.input
-                    .pop()
-                    .is_some_and(|c| (0xdc00..=0xdfff).contains(&c))
-                {
-                    l.input.pop();
-                }
-            } else if l.input.len()
-                < if matches!(l.dialog, Some(Dialog::Link)) {
-                    8192
-                } else {
-                    112
-                }
-            {
-                l.input.push(c);
-            }
-        }
     }
     // Valida e confirma o diálogo ativo.
     fn submit(&mut self) -> Result<()> {
@@ -1011,7 +1008,10 @@ impl App {
                 self.open_url=Some("https://github.com/andrealvesjacintho/Nexo/issues/new".into());
             }
             Dialog::Associar(dono)=>self.aplicar_associacao(true,Some(&dono.clone()))?,
-            Dialog::Link => self.apply_link(&text)?,
+            Dialog::Link => {
+                self.apply_link(&text)?;
+                self.avisar(if text.trim().is_empty() {"Link removido"}else{"Link adicionado"}.to_owned(),17);
+            },
             Dialog::Size => {
                 let Ok(size @ 1..=2048) = text.parse::<u16>() else {
                     bail!("Escolha um tamanho de 1 a 2048.")
@@ -1189,7 +1189,7 @@ impl App {
         }
         if let Some(i) = self.library.menu.take() {
             let r = self.menu_box(i);
-            if inside(p, r) {
+            if inside(p,rect(r.left+6.,r.top+5.,184.,245.)) {
                 let path = self.library.cards[i].path.clone();
                 let title = name(&path);
                 match ((p.y as f32 - r.top - 5.) / 35.) as usize {
@@ -1254,7 +1254,7 @@ impl App {
         let t = &self.theme;
         g.panel(rect(16., 15., 365., 46.), self.settings.grain);
         g.icon(40., 38., 4, 0xf4f4f4);
-        g.fill(rect(64., 25., 1., 26.), rgb(0x303030));
+        g.fill(rect(64., 25., 1., 26.), rgb(g.ui(0x262626)));
         t.text(g, &name(&self.path), rect(80., 15., 202., 46.), 1, 0xfafafa);
         let (undo, redo) = self.editor.history_available();
         g.icon(316., 38., 5, if undo { 0xf5f5f5 } else { 0x909090 });
@@ -1279,9 +1279,9 @@ impl App {
                 contentBounds:rect(x-36.,y-36.,72.,72.),opacity:opacidade,..Default::default()
             },None);}
             // Preserva o tema ativo no disco e nos pontos durante toda a transição.
-            let fade=0.92+0.08*(tempo*5.).cos();
+            let fade=if self.settings.animacoes {0.92+0.08*(tempo*5.).cos()}else{1.};
             if self.library.image_loading {
-                let phase=tempo*5.;
+                let phase=if self.settings.animacoes {tempo*5.}else{0.};
                 for k in 0..12 {
                     let a=phase-k as f32*std::f32::consts::PI/6.;
                     let v=if g.claro.get() {25+17*k} else {255-17*k};
@@ -1296,6 +1296,7 @@ impl App {
             let r = self.dialog_box();
             let x = r.left;
             let y = r.top;
+            let _anim = self.expandir(abertura::Painel::Dialogo,r);
             g.fill(
                 rect(0., 0., self.view().x as f32, self.view().y as f32),
                 color(0., 0., 0., 0.7),
@@ -1313,7 +1314,7 @@ impl App {
             }
             let title = match dialog {
                 Dialog::Feedback => "Enviar feedback",
-                Dialog::Link => "Link   ·   apague a URL para remover",
+                Dialog::Link => "Insira uma URL",
                 Dialog::Size => "Tamanho da fonte",
                 Dialog::New => "Novo quadro",
                 Dialog::Rename(_) => "Renomear quadro",
@@ -1333,17 +1334,8 @@ impl App {
                 g.icon(x + 350., y + 141., 22, 0x111111);
                 return;
             }
-            let del = matches!(dialog, Dialog::Delete(_));
-            g.round(
-                self.dialog_field(),
-                6.,
-                if self.library.replace && !del && !matches!(dialog,Dialog::Associar(_)) {
-                    0x393939
-                } else {
-                    0x060606
-                },
-                0x424242,
-            );
+            g.round(self.dialog_field(),6.,0x060606,0x262626);
+            if inside(self.cursor,cancelar) {g.hover_round(cancelar);}
             if matches!(dialog,Dialog::Associar(_)) {
                 let registrado=String::from_utf16_lossy(&self.library.input);
                 t.text(g,&format!("Instalação atual · {registrado}"),rect(x+32.,y+52.,366.,50.),7,0xffffff);
@@ -1371,8 +1363,8 @@ impl App {
     }
 
     pub(super) fn update_lighter(&mut self) {
-        let hover = self.home() && !self.modal() && !self.busy()
-            && !self.library.configurando && self.library.menu.is_none() && inside(self.cursor, self.isqueiro());
+        if !self.settings.animacoes {self.library.lighter_slide=Default::default(); self.library.lighter_since=None;return;}
+        let hover = self.home() && self.biblioteca_livre() && inside(self.cursor, self.isqueiro());
         let slide = &mut self.library.lighter_slide;
         if hover != slide.open {
             slide.flip();
@@ -1432,7 +1424,7 @@ impl App {
                 r,
                 12.,
                 0x101010,
-                if inside(self.cursor, r) {
+                if self.biblioteca_livre() && self.cursor.y>=135. && inside(self.cursor, r) {
                     0x787878
                 } else {
                     0x262626
@@ -1536,6 +1528,7 @@ impl App {
         self.desenhar_inicio();
         if let Some(i) = self.library.menu {
             let r = self.menu_box(i);
+            let _anim=self.expandir(abertura::Painel::Menu,r);
             g.panel(r, self.settings.grain);
             for (j, label) in [
                 "Renomear",
@@ -1550,7 +1543,7 @@ impl App {
             .enumerate()
             {
                 let row = rect(r.left + 6., r.top + 5. + 35. * j as f32, 184., 35.);
-                if inside(self.cursor, row) {
+                if !self.modal() && !self.busy() && inside(self.cursor, row) {
                     g.round(row, 5., 0x242424, 0);
                 }
                 t.text(
@@ -1566,17 +1559,92 @@ impl App {
         self.overlay();
         self.desenhar_ajuda();
         self.desenhar_aviso();
-        self.draw_feedback();
         g.revelar(if self.transicoes[11].1.start.is_some(){self.transicoes[11].1.amount()}else{1.});
+        self.transicao_saida();
+        self.draw_feedback();
+        self.draw_local_pointer();
         let _ = g.finish();
+    }
+}
+#[test]
+// Teste de regressão de biblioteca local e diálogos com verificação das condições esperadas.
+fn safe_board_names() {
+    for s in ["", "../out", "a:b", "NUL", "aux.nexo", "LPT2", "bad."] {
+        assert!(named(Path::new("."), s).is_err());
     }
 }
 
 // Verifica que as miniaturas não recebem os instantâneos da migração.
+#[cfg(test)]
+impl App {
+    pub(super) fn visible_boards(&self) -> usize {
+        self.library.cards.len()
+    }
+}
 #[path = "aplicacao_backup.rs"]
 mod backup_ui;
 
 // Uma entrada por tipo, incluindo um grupo, duas pontas de conexão e pino livre.
+#[test]
+fn mini040() {
+    use crate::model::{Kind, Shape};
+    let mut b = Board::default();
+    let p = Point::default();
+    let pic = b.add_image(p, Point::new(90., 90.));
+    for note in [0, 1, 3] {
+        let mut r = crate::rich::RichText::new("A");
+        r.note = note;
+        b.add_text(p, r);
+    }
+    for arrow in [false, true] {
+        let id = b.add_image(p, Point::new(8., 8.));
+        let i = b.image_mut(id).unwrap();
+        i.asset = 0;
+        i.shape = Some(Shape::new(Kind::Line, arrow));
+    }
+    let pin = b.add_pin(Point::new(100., 0.));
+    b.toggle_pin(pic);
+    b.connect(pic, pin);
+    let group = b.next_id;
+    b.next_id += 1;
+    b.images[0].group = group;
+    b.images[1].group = group;
+    let (pos, sz, d) = crate::model::Drawing::build(
+        &[p],
+        crate::model::Ink {
+            rgb: 0xffffff,
+            alpha: 1.,
+        },
+        4.,
+    );
+    let id = b.add_image(pos, sz);
+    let i = b.image_mut(id).unwrap();
+    i.asset = 0;
+    i.drawing = Some(Arc::new(d));
+    let m = Miniature::new(&b);
+    let kinds: Vec<_> = m
+        .images
+        .iter()
+        .map(|v| match &v.5 {
+            MiniItem::Photo(..) => 10,
+            MiniItem::Caption(i) => i.text.as_ref().unwrap().note,
+            MiniItem::Line(s) => 20 + s.heads,
+            MiniItem::Pin => 30,
+            MiniItem::Drawing(_) => 40,
+        })
+        .collect();
+    assert_eq!(kinds, [10, 0, 1, 3, 20, 21, 30, 40]);
+    assert_eq!(m.cords.len(), 1);
+    assert_eq!(m.pins.len(), 2);
+    assert_eq!(m.pins[1].2, b.image(pin).unwrap().pin.as_ref().unwrap().size);
+    let foto = b.images[0].id;
+    if b.image(foto).unwrap().pin.is_none() { b.toggle_pin(foto); }
+    let extra = b.adicionar_pino(foto, Pin { color:0xabcdef, ..Pin::default() }).unwrap();
+    b.connect(extra, pin).unwrap();
+    let mini = Miniature::new(&b);
+    assert_eq!(mini.cords.len(), 2);
+    assert!(mini.pins.iter().any(|p| p.1 == 0xabcdef));
+}
 
 #[path="edicao_nome.rs"]
 mod names;
@@ -1646,3 +1714,5 @@ pub(super) fn contraste_capa(rgb:u32)->u32 {
     };
     if 0.2126*linear(16)+0.7152*linear(8)+0.0722*linear(0)>0.179 {0} else {0xfefefe}
 }
+
+#[cfg(test)] include!("../../../testes/revisao_visual.rs");

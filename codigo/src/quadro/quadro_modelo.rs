@@ -765,6 +765,165 @@ impl Editor {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    // Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
+    fn pinos_independentes_1100() {
+        let mut b = Board::default();
+        let p = Point::new;
+        let a = b.add_image(p(0., 0.), p(100., 80.));
+        b.toggle_pin(a);
+        let d = b.add_pin(p(50., 220.));
+        let e = b.adicionar_pino(a, Pin { offset:p(0.25,0.75), ..Pin::default() }).unwrap();
+        assert_eq!(b.pin_position(e), Some(p(25.,60.)));
+        assert_eq!(b.pin_position(a), Some(p(50.,0.)));
+        assert!(b.adicionar_pino(d, Pin::default()).is_none());
+        assert!(b.connect(a,d).is_some());
+        let c = b.connect(e,d).unwrap();
+        assert!(b.connect(d,e).is_none());
+        b.image_mut(a).unwrap().rotation = 90.;
+        let i = b.image(a).unwrap();
+        assert!((b.pin_position(e).unwrap() - i.frame().project(p(25.,60.))).length() < 1e-8);
+        assert!(b.validate().is_ok());
+        let mut invalido = b.clone();
+        invalido.image_mut(a).unwrap().pinos_extras[0].0 = d;
+        assert!(invalido.validate().is_err());
+        b.toggle_pin(a);
+        assert!(b.cords.is_empty() && b.dormant.len() == 2 && b.pin_position(e).is_none());
+        assert!(b.validate().is_ok());
+        b.toggle_pin(a);
+        assert_eq!(b.cords.len(), 2);
+        let mut sem_extra = b.clone();
+        assert!(sem_extra.remover_pino(e));
+        assert_eq!(sem_extra.cords.len(), 1);
+        assert_eq!(sem_extra.cords[0].from, a);
+        assert!(b.remover_pino(a));
+        assert_eq!((b.cords.len(), b.cords[0].id, b.cords[0].from), (1,c,a));
+        assert_eq!(b.image(a).unwrap().pin.as_ref().unwrap().offset, p(0.25,0.75));
+        assert!(b.validate().is_ok());
+        sem_extra.delete_image(a);
+        assert!(sem_extra.cords.is_empty());
+        assert!(sem_extra.validate().is_ok());
+    }
+    #[test]
+    fn pins_connections_and_undo() {
+        let mut e = Editor::default();
+        let before = e.board.clone();
+        let a = e
+            .board
+            .add_image(Point::new(0., 0.), Point::new(100., 100.));
+        let b = e
+            .board
+            .add_image(Point::new(200., 0.), Point::new(100., 100.));
+        let c = e
+            .board
+            .add_image(Point::new(400., 0.), Point::new(100., 100.));
+        for id in [a, b, c] {
+            e.board.toggle_pin(id);
+        }
+        let cord = e.board.connect(a, b).unwrap();
+        assert!(e.board.connect(a, c).is_some());
+        e.commit(before);
+        let before = e.board.clone();
+        assert!(e.board.relink(cord, true, c));
+        e.commit(before);
+        let before = e.board.clone();
+        e.board.toggle_pin(c);
+        assert!(e.board.cords.is_empty());
+        e.commit(before);
+        assert!(e.undo());
+        assert_eq!(e.board.cords.len(), 2);
+        assert!(e.undo());
+        assert_eq!(e.board.cords[0].from, a);
+        assert!(e.redo());
+        assert_eq!(e.board.cords[0].from, c);
+        assert!(e.redo());
+        assert!(e.board.cords.is_empty());
+    }
+    #[test]
+    // Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
+    fn no_identifier_reuse_after_undo() {
+        let mut e = Editor::default();
+        let before = e.board.clone();
+        let first = e.board.add_image(Point::default(), Point::new(5., 5.));
+        e.commit(before);
+        e.undo();
+        let before = e.board.clone();
+        let second = e.board.add_image(Point::default(), Point::new(5., 5.));
+        assert!(second > first);
+        e.commit(before);
+        assert!(!e.redo());
+    }
+    #[test]
+    // Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
+    fn suavizacao_caneta_1100() {
+        let p = Point::new;
+        let pontos = [p(0.,0.), p(1.,0.), p(2.,4.), p(3.,0.), p(4.,0.)];
+        let filtrados: Vec<_> = (0..pontos.len()).map(|k| Drawing::ponto_caneta(&pontos,k)).collect();
+        assert_eq!(filtrados[0], pontos[0]);
+        assert_eq!(filtrados[4], pontos[4]);
+        // O pico de 4 era 2 com uma passagem. A segunda o reduz para 1,5.
+        assert_eq!(filtrados[2], p(2.,1.5));
+        assert_eq!(filtrados[1].y, filtrados[3].y);
+        let reta = [p(0.,0.), p(1.,2.), p(2.,4.), p(3.,6.), p(4.,8.)];
+        for n in 1..=5 {
+            for k in 0..n {
+                assert_eq!(Drawing::ponto_caneta(&reta[..n],k), reta[k]);
+            }
+        }
+    }
+    #[test]
+    fn stroke_pressure_roundtrips() {
+        let sample = StrokePoint {
+            position: Point::new(1., 2.),
+            pressure: 0.5,
+            time_ms: 12,
+        };
+        let bytes = serde_json::to_vec(&sample).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<StrokePoint>(&bytes).unwrap(),
+            sample
+        );
+    }
+}
+#[test]
+// Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
+fn relink_rejects_loops_and_duplicates_atomically() {
+    let mut b = Board::default();
+    for _ in 0..3 {
+        let id = b.add_image(Point::default(), Point::new(10., 10.));
+        b.toggle_pin(id);
+    }
+    let id = b.connect(1, 2).unwrap();
+    b.connect(1, 3);
+    let old = b.clone();
+    for invalid in [1, 3, 999] {
+        assert!(!b.relink(id, false, invalid));
+        assert_eq!(b, old);
+    }
+    b.delete_image(1);
+    assert!(b.cords.is_empty());
+}
+#[test]
+// Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
+fn drag_is_one_action() {
+    let mut editor = Editor::default();
+    editor
+        .board
+        .add_image(Point::default(), Point::new(10., 10.));
+    let before = editor.board.clone();
+    for i in 0..100 {
+        editor.board.images[0].position.x = i as f64;
+    }
+    editor.commit(before.clone());
+    assert!(editor.undo());
+    assert_eq!(editor.board, before);
+    assert!(!editor.undo());
+    assert!(editor.redo());
+    assert_eq!(editor.board.images[0].position.x, 99.);
+}
 // Define o centro da borda superior.
 pub fn top() -> Point {
     Point::new(0.5, 0.)
@@ -806,6 +965,49 @@ impl Default for Pin {
             offset: top(),
             color: pin_red(),
             auto: false,
+        }
+    }
+}
+#[test]
+// Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
+fn auto_and_loose_pin() {
+    let mut b = Board::default();
+    let a = b.add_image(Point::default(), Point::new(200., 100.));
+    b.toggle_pin(a);
+    let id = b.add_pin(Point::new(300., 50.));
+    b.connect(a, id);
+    b.images[0].pin.as_mut().unwrap().auto = true;
+    assert_eq!(b.pin_position(a), Some(Point::new(200., 50.)));
+    assert_eq!(b.pin_position(id), Some(Point::new(300., 50.)));
+}
+#[test]
+// Teste de regressão de entidades e histórico de edição com verificação das condições esperadas.
+fn pin_geometry_at_all_zooms_and_edges() {
+    let mut b = Board::default();
+    let origin = Point::new(-440., 85.);
+    let id = b.add_image(origin, Point::new(180., 120.));
+    b.toggle_pin(id);
+    for uv in [
+        top(),
+        Point::new(0., 0.5),
+        Point::new(1., 0.5),
+        Point::new(0.5, 1.),
+        Point::new(0.5, 0.5),
+        Point::new(0.32, 0.18),
+    ] {
+        b.images[0].pin.as_mut().unwrap().offset = uv;
+        for zoom in [0.01, 1., 4.] {
+            let tip = (origin + Point::new(180. * uv.x, 120. * uv.y)) * zoom;
+            let neck = b.knot(&b.images[0]).unwrap() * zoom;
+            let scale = b.images[0].pin.as_ref().unwrap().size * zoom / Pin::WIDTH;
+            let bitmap = neck - Pin::NECK * scale;
+            assert!((bitmap + Pin::TIP * scale - tip).length() < 1e-9);
+            for direction in 0..16 {
+                let a = std::f64::consts::TAU * direction as f64 / 16.;
+                let edge = neck + Point::new(a.cos(), a.sin()) * 3. * zoom;
+                // Raio do corpo inferior em pixels da imagem original.
+                assert!(((edge - bitmap) / scale - Point::new(890., 445.)).length() < 278.);
+            }
         }
     }
 }
@@ -926,9 +1128,71 @@ impl Image {
 }
 
 // Mede a caixa nos quatro sentidos e rejeita estilos inválidos antes da persistência.
+#[test]
+fn vetores_sentido_e_proporcao() {
+    let mut board = Board::default();
+    let a = Point::new(100., 120.);
+    let id = board.add_image(a, Point::new(1., 1.));
+    let i = board.image_mut(id).unwrap();
+    i.asset = 0;
+    i.shape = Some(Shape::new(Kind::Line, true));
+    for b in [
+        Point::new(0., 40.),
+        Point::new(150., 30.),
+        Point::new(-30., 180.),
+        Point::new(130., 150.),
+    ] {
+        i.stretch(a, b, false, false);
+        assert_eq!(i.shape.unwrap().ends(i.position, i.size), (a, b));
+    }
+    // Confere os dois eixos, a inversão das pontas e o desempate.
+    for from in [false, true] {
+        for (dx, dy) in [(-60., 20.), (10., -50.), (30., 30.)] {
+            let mouse = a + Point::new(dx, dy);
+            i.stretch(a, mouse, from, true);
+            let (x, y) = i.shape.unwrap().ends(i.position, i.size);
+            let (anchor, tip) = if from { (y, x) } else { (x, y) };
+            assert!((anchor - a).length() < 0.002);
+            let expected = if dy < 0. {
+                Point::new(a.x, mouse.y)
+            } else {
+                Point::new(mouse.x, a.y)
+            };
+            assert!((tip - expected).length() < 0.002);
+        }
+    }
+    assert!(board.validate().is_ok());
+    board.image_mut(id).unwrap().shape.as_mut().unwrap().heads = 4;
+    assert!(board.validate().is_err());
+}
 
 // Uma caixa estreita diagonal rejeita cliques e seleções no canto vazio da envolvente.
+#[test]
+fn giro_geometria() {
+    let f = Frame::new(Point::new(-50., -10.), Point::new(100., 20.), 45.);
+    assert!(f.inset(Point::new(30., 30.)) > 0.);
+    assert!(f.inset(Point::new(30., -30.)) < 0.);
+    assert!(!f.intersects(Point::new(22., -28.), Point::new(35., -21.)));
+    assert!(f.intersects(Point::new(-1., -80.), Point::new(1., 80.)));
+    let p = Point::new(24., 7.);
+    assert!((f.unproject(f.project(p)) - p).length() < 1e-9);
+}
 // A ponta acompanha o elemento. O deslocamento até o nó permanece vertical na tela.
+#[test]
+fn giro_ancora() {
+    let mut b = Board::default();
+    let id = b.add_image(Point::default(), Point::new(120., 80.));
+    b.toggle_pin(id);
+    b.image_mut(id).unwrap().rotation = 90.;
+    let i = b.image(id).unwrap();
+    let tip = b.anchor(i).unwrap();
+    assert!((tip - Point::new(100., 40.)).length() < 1e-9);
+    assert!((b.knot(i).unwrap() - tip - i.pin.as_ref().unwrap().neck_offset()).length() < 1e-9);
+    let other = b.add_pin(Point::new(60., 300.));
+    b.connect(id, other);
+    b.image_mut(id).unwrap().pin.as_mut().unwrap().auto = true;
+    assert!((b.pin_position(id).unwrap() - Point::new(60., 100.)).length() < 1e-9);
+}
 
 // Cada ponto é uma fração da caixa local. A pressão fica reservada e não afeta a pintura.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1094,6 +1358,77 @@ impl Image {
         self.crop = (crop != Crop::default()).then_some(crop);
     }
 }
+#[test]
+// Voltar à imagem inteira recupera o centro mesmo com rotação.
+fn limites041() {
+    let mut b = Board::default();
+    let id = b.add_image(Point::new(-40., 35.), Point::new(430., 170.));
+    b.toggle_pin(id);
+    let old = b.image_mut(id).unwrap();
+    old.rotation = 32.;
+    let orig = old.clone();
+    let crop = Crop::default().drag(0, Point::new(0.3, 0.5), true);
+    let span = crop.b - crop.a;
+    assert!((span.x - span.y).abs() < 1e-8);
+    old.apply_crop(crop);
+    assert!((old.full_photo().center - orig.frame().center).length() < 1e-8);
+    let keep = crop.drag(3, Point::new(0.8, 0.4), true);
+    let d = keep.b - keep.a;
+    assert!((d.x - d.y).abs() < 1e-8);
+    old.apply_crop(Crop::default());
+    assert!(old.crop.is_none());
+    assert!((old.position - orig.position).length() < 1e-8);
+}
 
+#[test]
+// Confere clique livre e limites em um elemento girado.
+fn pino_livre_girado() {
+    let mut board = Board::default();
+    let id = board.add_image(Point::new(80., 32.), Point::new(180., 120.));
+    board.toggle_pin(id);
+    let image = board.image_mut(id).unwrap();
+    image.rotation = 37.;
+    let target = image.frame().project(image.position + Point::new(45., 90.));
+    let uv = image.pin_uv(target);
+    assert!((uv - Point::new(0.25, 0.75)).length() < 1e-9);
+    let outside = image.frame().project(image.position + Point::new(-2., 130.));
+    assert_eq!(image.pin_uv(outside), Point::new(0., 1.));
+    let pin = image.pin.as_mut().unwrap();
+    pin.auto = false;
+    pin.offset = uv;
+    assert!((board.pin_position(id).unwrap() - target).length() < 1e-9);
+}
 
 // As quatro bordas conservam a fração local depois de mover, redimensionar e girar.
+#[test]
+fn bordas_duh() {
+    let p = Point::new;
+    let mut board = Board::default();
+    let id = board.add_image(p(120., 200.), p(350., 270.));
+    for uv in [p(0.,0.32), p(1.,0.77), p(0.3,0.), p(0.61,1.)] {
+        let frame = board.image(id).unwrap().frame();
+        let dest = frame.edge_point(uv);
+        let (q, target, _, saved) = board.nearest_edge(dest+p(2.,1.), 12.).unwrap();
+        assert_eq!(target, id);
+        assert!((dest-q).length() < 3.);
+        assert!(frame.inset(q).abs() < 1e-6);
+        assert!((saved-uv).length() < 0.02);
+        let line = board.add_image(q,p(100.,50.));
+        let v = board.image_mut(line).unwrap();
+        v.asset = 0;
+        let mut shape = Shape::new(Kind::Line,true);
+        shape.links[0] = Some((target,0));
+        shape.edge_uv[0] = Some(saved);
+        v.shape = Some(shape);
+        let i = board.image_mut(id).unwrap();
+        i.rotation += 31.;
+        i.size = i.size * 1.1;
+        i.position = i.position + p(14.,30.);
+        let expected = i.frame().edge_point(saved);
+        board.follow_corners();
+        let v = board.image(line).unwrap();
+        let (actual,_) = v.shape.unwrap().ends(v.position,v.size);
+        assert!((actual-expected).length() < 0.002);
+    }
+    assert!(board.nearest_edge(board.image(id).unwrap().frame().center,12.).is_none());
+}

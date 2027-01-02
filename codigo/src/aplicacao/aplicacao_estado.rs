@@ -1,5 +1,7 @@
 // Estado e gestos do quadro.
 mod discord;
+mod ponteiro;
+mod abertura;
 mod avisos;
 #[path = "../conexoes/painel_pinos.rs"]
 mod pins;
@@ -161,6 +163,8 @@ pub struct App {
     ui_scale: f64,
     menu_scale: Option<f64>,
     menu_scroll: f32,
+    ponteiro: ponteiro::Painel,
+    abertura: abertura::Abertura,
     transicoes: [(f32,Slide);16],
     carga: Slide,
     carga_y: f32,
@@ -271,6 +275,8 @@ impl App {
             ui_scale: 1.,
             menu_scale: None,
             menu_scroll: 0.,
+            ponteiro: Default::default(),
+            abertura: Default::default(),
             transicoes: Default::default(),
             carga: Default::default(), carga_y:0.,
             associated: false,
@@ -471,7 +477,7 @@ impl App {
     }
     // Indica se outra apresentação é necessária.
     pub fn moving(&self) -> bool {
-        self.animando_aviso() || self.carga.start.is_some() || self.edge_velocity().is_some() || self.busy() || self.lighter_playing() || self.library.confirmed.is_some_and(|at| {
+        self.abertura.ativa() || self.animando_aviso() || self.carga.start.is_some() || self.edge_velocity().is_some() || self.busy() || self.lighter_playing() || self.library.confirmed.is_some_and(|at| {
             let ms = at.elapsed().as_millis();
             ms < 280 || (1520..1800).contains(&ms)
         }) || self.save_fade.start.is_some()
@@ -559,6 +565,7 @@ impl App {
         }
     }
     pub fn dragging(&self) -> bool {
+        if self.ponteiro.arraste!=0 {return true}
         if self.numero.is_some(){return true}
         self.gesture.is_some()
     }
@@ -598,12 +605,20 @@ impl App {
             self.carga.flip();
             if ocupado {self.carga_y=if self.library.image_loading {self.view().y as f32/2.} else if self.home(){112.}else{73.};}
         }
+        if !self.settings.animacoes {
+            self.carga.start=None;
+            self.pin_slide.start=None;
+            self.text_slide.start=None;
+            self.save_fade.start=None;
+            for (_,s) in &mut self.transicoes { s.start=None; }
+        }
         self.carga.tick();
         if ocupado {
             self.library.loading_since.get_or_insert_with(Instant::now);
         } else {
             self.library.loading_since = None;
         }
+        self.atualizar_abertura();
         self.update_lighter();
         self.update_discord();
         self.save_fade.tick();
@@ -612,7 +627,7 @@ impl App {
         if !self.menu && !self.config_inicio() {self.graphics.revelar(1.);}
         for (_,s) in &mut self.transicoes {s.tick();}
         if let Some(z) = &self.tween {
-            let t = (z.time.elapsed().as_secs_f64() / 0.13).min(1.);
+            let t = if self.settings.animacoes {(z.time.elapsed().as_secs_f64() / 0.13).min(1.)}else{1.};
             let goal = z.to + (z.from - z.to) * (1. - t).powi(3);
             if let Some((from, to)) = z.centers {
                 self.camera.center = to + (from - to) * (1. - t).powi(3);
@@ -755,6 +770,7 @@ impl App {
         inicio+(destino-inicio)*s.amount()
     }
     fn animar_opcao(&mut self,linha:usize,antes:f32) {
+        if !self.settings.animacoes {return;}
         let inicio=self.posicao_opcao(linha,antes);
         let mut s=Slide::default();
         s.flip();
@@ -768,16 +784,16 @@ impl App {
         rect(174.+k as f32*34.,self.settings_rect().top+116.-self.menu_scroll,32.,32.)
     }
     // Ordem visual compartilhada pela pintura, dicas e áreas de clique.
-    const OPCOES:[usize;13]=[3,4,9,13,14,15,16,5,6,7,10,2,11];
+    const OPCOES:[usize;15]=[3,4,9,13,14,15,16,5,6,7,10,2,11,17,18];
     // A biblioteca reaproveita as opções gerais, sem os controles específicos do quadro.
     fn config_inicio(&self) -> bool {
         self.home() && self.library.configurando
     }
     fn itens_secao(&self, k: usize) -> &'static [usize] {
         match k {
-            0 if self.config_inicio() => &[2,4,5],
-            0 => &[2,3,4,5,6,7],
-            1 => &[9,10,11],
+            0 if self.config_inicio() => &[2,4,5,17],
+            0 => &[2,3,4,5,6,7,17],
+            1 => &[9,10,11,18],
             _ => &[13,14,15],
         }
     }
@@ -796,6 +812,7 @@ impl App {
     }
     fn altura_base(&self) -> f32 { if self.config_inicio() {192.} else {228.} }
     fn altura_menu(&self) -> f64 {
+        if self.ponteiro.aberto {return 264.}
         let linhas: usize = (0..3).filter(|&k| self.settings.categorias[k])
             .map(|k| self.itens_secao(k).len()).sum();
         self.altura_base() as f64 + 36. * linhas as f64
@@ -823,7 +840,11 @@ impl App {
         std::array::from_fn(|k| 36.*self.itens_secao(k).len() as f32*self.posicao_opcao(12+k,self.settings.categorias[k] as u8 as f32))
     }
     fn settings_rect(&self) -> BoxF {
-        self.painel_altura(self.altura_menu() as f32)
+        let mut r=self.painel_altura(self.altura_menu() as f32);
+        if self.ponteiro.aberto {
+            if self.config_inicio(){r.left=r.right-268.;}else{r.right=r.left+268.;}
+        }
+        r
     }
     fn painel_altura(&self,altura:f32)->BoxF {
         if self.config_inicio() {
@@ -852,6 +873,7 @@ impl App {
     fn clique_config(&mut self, p: Point) -> bool {
         let inicio = self.config_inicio();
         let centro_tema=p;
+        if self.ponteiro.aberto {return self.clique_ponteiro(p)}
         let p = self.local_config(p);
         let r = self.settings_rect();
         if inside(p, r) {
@@ -891,7 +913,13 @@ impl App {
                         self.settings.grid=modo!=0;
                         self.settings.linhas=modo==2;
                     }
-                    11 => {let _=self.graphics.capturar_tema(centro_tema,||self.draw()); self.animar_opcao(11,self.settings.claro as u8 as f32); self.settings.claro ^= true},
+                    13 if self.settings.cursor_personalizado && (290.0..332.0).contains(&p.x) => {
+                        self.ponteiro.aberto=true;
+                        self.menu_scroll=0.;
+                        return true;
+                    }
+                    13 => {self.settings.cursor_personalizado ^= true; self.rolar_menu(0.);},
+                    11 => {if self.settings.animacoes {let _=self.graphics.capturar_tema(centro_tema,||self.draw());} self.animar_opcao(11,self.settings.claro as u8 as f32); self.settings.claro ^= true},
                     1 => {self.animar_opcao(1,self.settings.grain as u8 as f32); self.settings.grain ^= true},
                     2 if inicio => {
                         self.settings.fechar_direita ^= true;
@@ -912,7 +940,8 @@ impl App {
                         self.settings.intensity=if p.x<302. {a.saturating_sub(5)} else if p.x<350. {75} else {(a+5).min(100)};
                     }
                     10 => {self.animar_opcao(10,self.settings.tips as u8 as f32); self.settings.tips ^= true;self.tip.motion(false)},
-                    12 if self.settings.tips => {self.animar_opcao(15,self.settings.dicas_animadas as u8 as f32);self.settings.dicas_animadas^=true},
+                    14 => {self.settings.animacoes ^= true; self.exemplo=None;},
+                    12 if self.settings.tips && self.settings.animacoes => {self.animar_opcao(15,self.settings.dicas_animadas as u8 as f32);self.settings.dicas_animadas^=true},
                     7 => {
                         let current = (self.ui_scale * 100.).round() as u32;
                         let next = if p.x < 302. {
@@ -971,6 +1000,7 @@ impl App {
                 self.menu = !self.menu;
                 self.menu_scale = None;
                 self.menu_scroll = 0.;
+                self.ponteiro.aberto=false;
                 if self.menu {
                     match crate::window::associated() {
                         Ok(on) => self.associated = on,
@@ -1258,7 +1288,7 @@ impl App {
         if self.menu && self.transicoes[12..15].iter().any(|(_,s)|s.start.is_some())
             && inside(p/self.menu_factor(),self.painel_altura((self.altura_base()+self.alturas_secoes().iter().sum::<f32>()).max(self.altura_menu() as f32))) {return true}
         if self.controls(p) {
-            return false;
+            return self.ponteiro.arraste != 0;
         }
         if self.pen_control(p) {
             return false;
@@ -1560,6 +1590,7 @@ impl App {
     }
     // Atualiza o ponteiro e encaminha gestos ativos.
     pub fn move_cursor(&mut self, p: Point, free_resize: bool) {
+        if self.ponteiro.arraste!=0 { self.cursor=p; self.mover_ponteiro(self.local_config(p));return; }
         // Evita disparar menus de contexto ao navegar com o botão direito.
         if let Some(origem)=self.direita && self.gesture.is_none() && (p-origem).length()>=4. {
             self.tween=None;
@@ -1588,7 +1619,7 @@ impl App {
                 !texto.is_empty() || !(self.menu || self.config_inicio())
             })));
         if let Some(q) = &mut self.picker {
-            q.motion(p);
+            if q.drag==4 {q.hex_drag(&self.theme,p)} else {q.motion(p);}
             self.cursor = p;
             return;
         }
@@ -1966,6 +1997,7 @@ impl App {
     }
     // Confirma o gesto como ação do quadro.
     pub fn finish_gesture(&mut self, p: Point) {
+        if self.ponteiro.arraste!=0 { self.salvar_ponteiro();return; }
         if let Some((id,_,combinar))=self.clique_pino.take(){
             self.gesture=None;
             if combinar {
@@ -2092,6 +2124,7 @@ impl App {
     }
     // Restaura o estado anterior ao gesto interrompido.
     pub fn cancel_gesture(&mut self) {
+        if self.ponteiro.arraste!=0 { self.salvar_ponteiro();return; }
         self.direita=None;
         self.clique_pino=None;
         if let Some(a)=self.numero.take(){
@@ -2363,6 +2396,9 @@ mod hover;
 mod picker;
 #[path = "../texto/texto_renderizacao.rs"]
 mod typeset;
+#[cfg(test)]
+#[path = "../../../testes/testes_janela.rs"]
+mod window_tests;
 #[path = "../texto/texto_edicao.rs"]
 mod writing;
 
@@ -2471,6 +2507,31 @@ fn content_bounds(
         return None;
     }
     Some((lo, hi))
+}
+#[test]
+// Os cantos e a cabeça do pino devem permanecer na área útil após o giro.
+fn enquadrar06() {
+    let mut b = Board::default();
+    let v = Point::new(920., 580.);
+    assert!(fit_board(&b, None, None, v, false).is_none());
+    let id = b.add_image(Point::new(-550., 210.), Point::new(320., 180.));
+    b.toggle_pin(id);
+    let i = b.image_mut(id).unwrap();
+    i.rotation = 37.;
+    i.pin.as_mut().unwrap().size = 220.;
+    let f = i.frame();
+    let c = fit_board(&b, None, None, v, false).unwrap();
+    let pin = b.pin_position(id).unwrap() - Pin::TIP * (220. / Pin::WIDTH);
+    for q in [
+        pin,
+        pin + Point::new(220., 206.),
+        f.center + f.turn(f.half),
+        f.center - f.turn(f.half),
+    ] {
+        let p = c.screen(q, v);
+        assert!(hit(p, 91., 91., 738., 398.));
+    }
+    assert!(fit_board(&b, Some(&BTreeSet::new()), None, v, false).is_none());
 }
 // Grupos planos usam identificadores do próprio quadro e não criam elementos ou pinos.
 impl App {
@@ -2672,4 +2733,40 @@ impl App {
             40.,
         ))
     }
+}
+
+#[test]
+fn zoom_interface_limite() -> Result<()> {
+    // Repete o clique no mesmo pixel depois que o menu mudou de tamanho.
+    crate::media::spawn(|| {
+        let dir = tempfile::tempdir_in("target")?;
+        let g = Graphics::new(Default::default(), 1920, 1080)?;
+        let mut app = App::renderer(g, dir.path().to_owned(), true)?;
+        app.menu = true;
+        app.settings.categorias=[true;3];
+        app.settings.ui_percent = 140;
+        app.apply_ui_zoom();
+        app.graphics.icon(12.,12.,7,0xffffff);
+        let cached = app.graphics.chalk_cache.borrow().len();
+        let plus = Point::new(365., app.settings_rect().top as f64 + 204.);
+        let pixel = plus * app.ui_scale;
+        assert!(app.controls(plus));
+        assert_eq!(app.settings.ui_percent, 150);
+        assert!(app.controls(pixel / app.ui_scale));
+        assert_eq!(app.settings.ui_percent, 150);
+        assert_eq!(read_settings(dir.path()).ui_percent, 150);
+        let y = app.settings_rect().top as f64 + 204.;
+        assert!(app.controls(Point::new(365., y) * app.menu_factor()));
+        assert_eq!(app.settings.ui_percent, 150);
+        assert!(app.controls(Point::new(326., y) * app.menu_factor()));
+        assert_eq!(app.settings.ui_percent, 100);
+        let minus = Point::new(287., y) * 1.4;
+        for expected in [90, 80, 80] {
+            assert!(app.controls(minus / app.ui_scale));
+            assert_eq!(app.settings.ui_percent, expected);
+            app.graphics.icon(12.,12.,7,0xffffff);
+            assert_eq!(app.graphics.chalk_cache.borrow().len(),cached);
+        }
+        Ok(())
+    }).recv()?
 }

@@ -29,6 +29,7 @@ fn margem_conexao((area, rotulo): (BoxF, &'static str)) -> (BoxF, &'static str) 
 }
 impl App {
     pub(super) fn dica_config(&self, p:Point) -> Hint {
+        if self.ponteiro.aberto {return None}
         let k=self.menu_factor() as f32;
         let local=p/self.menu_factor();
         let r=self.settings_rect();
@@ -45,6 +46,7 @@ impl App {
             }
         }
         let i=self.opcao_em(local)?;
+        if i==6 && self.board().images.is_empty(){return None}
         let y=if i==6 {r.bottom-78.} else {r.top+6.+self.linha_menu(Self::OPCOES[i])? as f32*36.-self.menu_scroll};
         if i==0 {
             for n in 0..=self.settings.grid as usize {
@@ -53,17 +55,20 @@ impl App {
             }
             return row(p,rect(254.*k,y*k,126.*k,36.*k),&[(42.*k,"Desligado"),(84.*k,"Pontilhado"),(126.*k,"Grade")]);
         }
+        if i==13 && self.settings.cursor_personalizado && (290.0..332.0).contains(&local.x) {
+            return Some((rect(290.*k,y*k,42.*k,36.*k),"Personalizar cursor"));
+        }
         if i==3 && (290.0..332.0).contains(&local.x) {
             return Some((rect(290.*k,y*k,42.*k,36.*k),"Adicionar ou reenviar atividade no Discord"));
         }
-        if i==9 && !self.settings.fade || i==4 && !self.settings.discord || i==12 && !self.settings.tips {return None}
+        if i==9 && !self.settings.fade || i==4 && !self.settings.discord || i==12 && !(self.settings.tips && self.settings.animacoes) {return None}
         if i==7 || i==9 {
             return row(p,rect(272.*k,y*k,108.*k,36.*k),&[(30.*k,"Diminuir"),(78.*k,"Restaurar padrão"),(108.*k,"Aumentar")]);
         }
         if i==2 && self.config_inicio() {
             return Some((rect(88.*k,y*k,300.*k,36.*k),"Trocar o lado do botão de fechar"));
         }
-        return Some((rect(88.*k,y*k,300.*k,36.*k),["","Textura dos painéis","Animar os barbantes","Compartilhar atividade no Discord","Exibir o nome do quadro","Abrir arquivos .nexo neste aplicativo","Exportar o quadro em PNG","","Esmaecer pinos e cordas sob o cursor","","Mostrar dicas ao passar o mouse","Alternar tema claro e escuro","Mostrar demonstrações nas ferramentas"][i]));
+        return Some((rect(88.*k,y*k,300.*k,36.*k),["","Textura dos painéis","Animar os barbantes","Compartilhar atividade no Discord","Exibir o nome do quadro","Abrir arquivos .nexo neste aplicativo","Exportar o quadro em PNG","","Esmaecer pinos e cordas sob o cursor","","Mostrar dicas ao passar o mouse","Alternar tema claro e escuro","Mostrar demonstrações nas ferramentas","Usar cursor personalizado no quadro","Animar menus e transições"][i]));
     }
     pub fn hint_at(&self, p: Point) -> Hint {
         if self.busy() || self.dragging() {
@@ -80,11 +85,11 @@ impl App {
         }
         if let Some(q) = &self.picker {
             let b = q.r;
-            let x = rect(b.right - 68., b.top + 2., 42., 40.);
+            let x = q.fechar();
             if inside(p, x) {
                 return Some((x, "Cancelar alteração"));
             }
-            let a = rect(b.left + 12., b.top + 250., 220., 28.);
+            let a = rect(b.left + 12., b.top + 249., 212., 28.);
             return inside(p, a).then_some((a, "Opacidade"));
         }
         if self.home() || self.modal() {
@@ -148,6 +153,7 @@ impl App {
             return Some((BoxF::default(), ""));
         }
         let v = self.view();
+        let (undo,redo)=self.editor.history_available();
         if let Some(h) = row(
             p,
             rect(16., 15., 365., 46.),
@@ -155,8 +161,8 @@ impl App {
                 (47., "Voltar à biblioteca"),
                 (55., ""),
                 (277., "Duplo clique para renomear"),
-                (320., "Desfazer · Ctrl+Z"),
-                (361., "Refazer · Ctrl+Y"),
+                (320., if undo {"Desfazer · Ctrl+Z"}else{""}),
+                (361., if redo {"Refazer · Ctrl+Y"}else{""}),
             ],
         ) {
             return Some(h);
@@ -262,7 +268,7 @@ impl App {
             && !label.is_empty()
         {
             // Biblioteca, menus e grade já desenham sua própria resposta visual.
-            if !self.home() && !self.modal() && !self.menu && !self.cord_menu && self.popup == 0 {
+            if !self.home() && !self.modal() && !self.menu && !self.cord_menu && self.popup == 0 && self.dica_coletiva(self.cursor).is_none() {
                 self.graphics.hover_round(b);
             }
             if self.settings.tips && self.tip.visible {

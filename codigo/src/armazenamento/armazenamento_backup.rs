@@ -120,6 +120,10 @@ fn snapshot(source: &Path, dest: &Path) -> Result<()> {
     Ok(())
 }
 // Publica um ZIP novo somente depois de validar cada hash lendo o pacote completo.
+#[cfg(test)]
+fn export(folder: &Path, dest: &Path, p: &Progress) -> Result<()> {
+    exportar_cores(folder,dest,p, |_| None)
+}
 pub fn exportar_cores(folder: &Path, dest: &Path, p: &Progress, cor: impl Fn(&Path)->Option<crate::model::Ink>) -> Result<()> {
     if dest.try_exists()? {
         bail!(super::EXISTING_FILE);
@@ -332,6 +336,80 @@ impl Import {
         Ok(())
     }
 }
+#[test]
+// Exporta, verifica, mantém ambos, substitui com cópia local e rejeita conteúdo corrompido.
+fn pacote_integridade_e_colisao() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let a = root.path().join("origem");
+    let b = root.path().join("destino");
+    std::fs::create_dir(&a)?;
+    std::fs::create_dir(&b)?;
+    let original = a.join("Caso.nexo");
+    let mut db = Database::open(&original)?;
+    let mut s = State::default();
+    s.board.add_pin(crate::camera::Point::default());
+    db.save(&s, &Assets::new())?;
+    drop(db);
+    let out = root.path().join("backup.zip");
+    let c=crate::model::Ink{rgb:0x123456,alpha:1.};
+    exportar_cores(&a, &out, &Progress::default(), |_|Some(c))?;
+    let avulso=root.path().join("Cor.nexo");
+    super::export_one(&original,&avulso,c)?;
+    let mut teste=inspect(&avulso,&b,&Progress::default())?;
+    teste.apply(&b,Choice::Keep)?;
+    assert_eq!(teste.fundos[0].1,c);
+    assert!(super::ler_fundo(&original).is_none());
+    std::fs::remove_file(b.join("Cor.nexo"))?;
+    assert!(export(&a, &out, &Progress::default()).is_err());
+    let local = b.join("Caso.nexo");
+    let mut db = Database::open(&local)?;
+    db.save(&State::default(), &Assets::new())?;
+    drop(db);
+    let mut i = inspect(&out, &b, &Progress::default())?;
+    assert!(i.current(&b).unwrap().1);
+    i.apply(&b, Choice::Both)?;
+    assert!(b.join("Caso - importado 1.nexo").exists());
+    assert_eq!(i.fundos,vec![(b.join("Caso - importado 1.nexo"),c)]);
+    let mut i = inspect(&out, &b, &Progress::default())?;
+    i.apply(&b, Choice::Replace)?;
+    assert_eq!(Database::open(&local)?.load()?.0, s);
+    let original_bytes = std::fs::read(&original)?;
+    let mut single = inspect(&original, &b, &Progress::default())?;
+    assert_eq!(single.current(&b), Some(("Caso.nexo".into(), true)));
+    single.apply(&b, Choice::Both)?;
+    assert_eq!(Database::open(&b.join("Caso - importado 2.nexo"))?.load()?.0, s);
+    assert_eq!(std::fs::read(&original)?, original_bytes);
+    assert_eq!(
+        Database::open(&b.join("Caso.importacao.bak.nexo"))?
+            .load()?
+            .0,
+        State::default()
+    );
+    let mut i = inspect(&out, &b, &Progress::default())?;
+    i.apply(&b, Choice::Keep)?;
+    let mut i = inspect(&out, &b, &Progress::default())?;
+    i.apply(&b, Choice::Skip)?;
+    let cancel = Progress::default();
+    cancel.cancel.store(true, Ordering::Relaxed);
+    let cancelled = root.path().join("cancelado.zip");
+    assert!(export(&a, &cancelled, &cancel).is_err());
+    assert!(!cancelled.exists());
+    let bad_hash = root.path().join("hash.zip");
+    let mut z = ZipArchive::new(File::open(&out)?)?;
+    let mut manifest: Manifest = serde_json::from_reader(z.by_name("manifesto.json")?)?;
+    manifest.boards[0].sha256 = "0".repeat(64);
+    let mut w = ZipWriter::new(File::create_new(&bad_hash)?);
+    w.start_file("manifesto.json", SimpleFileOptions::default())?;
+    serde_json::to_writer(&mut w, &manifest)?;
+    w.start_file("quadros/0.nexo", SimpleFileOptions::default())?;
+    std::io::copy(&mut z.by_name("quadros/0.nexo")?, &mut w)?;
+    w.finish()?;
+    assert!(inspect(&bad_hash, &b, &Progress::default()).is_err());
+    let invalid = root.path().join("ruim.zip");
+    std::fs::write(&invalid, b"arquivo corrompido")?;
+    assert!(inspect(&invalid, &b, &Progress::default()).is_err());
+    Ok(())
+}
 
 // Publica importações e restaurações com a mesma trava e cópia antes de substituir.
 fn publish(source: PathBuf, dest: PathBuf, replace: bool, saved: PathBuf, tag: &str) -> Result<()> {
@@ -526,3 +604,65 @@ pub fn restore(folder: &Path, c: &CopyInfo, action: Action) -> Result<()> {
 }
 
 // Exercita os nomes antigos, cópia sem colisão, substituição protegida e exclusão isolada.
+#[test]
+fn automaticas_etapa5() -> Result<()> {
+    let dir = tempfile::tempdir_in("target")?;
+    let folder = dir.path();
+    for file in [
+        "Caso.v2.bak",
+        "Caso.v2.bak.1.nexo",
+        "Caso.importacao.bak.nexo",
+        "Caso.restauracao.bak.2.nexo",
+    ] {
+        assert_eq!(original(Path::new(file)).as_deref(), Some("Caso.nexo"));
+    }
+    assert!(original(Path::new("Caso.bak.nexo")).is_none());
+    let current = folder.join("Caso.nexo");
+    let mut db = Database::open(&current)?;
+    let mut old = State::default();
+    old.board.add_pin(crate::camera::Point::default());
+    db.save(&old, &Assets::new())?;
+    let mut new = old.clone();
+    new.board.add_text(
+        crate::camera::Point::default(),
+        crate::rich::RichText::new("Atual"),
+    );
+    db.save(&new, &Assets::new())?;
+    drop(db);
+    let list = copies(folder)?;
+    assert_eq!(list.len(), 1);
+    let c = &list[0];
+    assert_eq!(c.details.len(), 16);
+    let raw = std::fs::read(&c.path)?;
+    restore(folder, c, Action::New)?;
+    restore(folder, c, Action::New)?;
+    assert_eq!(
+        Database::open(&folder.join("Caso - restaurado 2.nexo"))?
+            .load()?
+            .0,
+        old
+    );
+    assert_eq!(Database::open(&current)?.load()?.0, new);
+    restore(folder, c, Action::Replace)?;
+    assert_eq!(Database::open(&current)?.load()?.0, old);
+    assert_eq!(
+        Database::open(&folder.join("Caso.restauracao.bak.nexo"))?
+            .load()?
+            .0,
+        new
+    );
+    assert_eq!(std::fs::read(&c.path)?, raw);
+    let zip = folder.join("backup.zip");
+    export(folder, &zip, &Progress::default())?;
+    assert_eq!(
+        inspect(&zip, folder, &Progress::default())?
+            .manifest
+            .boards
+            .len(),
+        3
+    );
+    restore(folder, c, Action::Delete)?;
+    assert!(!c.path.exists());
+    assert!(current.exists());
+    Ok(())
+}

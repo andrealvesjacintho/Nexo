@@ -53,7 +53,7 @@ fn word(t: &[u16], mut i: usize, right: bool) -> usize {
 }
 impl App {
     pub fn naming(&self) -> bool {
-        matches!(self.library.dialog, Some(Dialog::New | Dialog::Rename(_) | Dialog::Size))
+        matches!(self.library.dialog, Some(Dialog::New | Dialog::Rename(_) | Dialog::Size | Dialog::Link))
     }
     pub fn name_dragging(&self) -> bool {
         self.naming() && self.library.name_edit.drag
@@ -83,9 +83,10 @@ impl App {
         let l = &mut self.library;
         let n = &mut l.name_edit;
         let range = n.range();
+        let limite:usize=if matches!(l.dialog,Some(Dialog::Link)){8192}else{112};
         let mut len = s
             .len()
-            .min(112usize.saturating_sub(l.input.len() - range.len()));
+            .min(limite.saturating_sub(l.input.len() - range.len()));
         if len < s.len() && len > 0 && (0xd800..=0xdbff).contains(&s[len - 1]) {
             len -= 1
         }
@@ -216,6 +217,7 @@ impl App {
         }
     }
     pub fn name_motion(&mut self, p: Point) {
+        self.cursor=p;
         self.library.name_edit.caret = self.name_index(p)
     }
     pub(super) fn draw_name(&self) {

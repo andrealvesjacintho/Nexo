@@ -91,6 +91,13 @@ impl Graphics {
             }
             let device = device.unwrap();
             let dxgi: IDXGIDevice = device.cast()?;
+            #[cfg(test)]
+            if let Ok(adapter) = dxgi.GetAdapter().and_then(|a| a.GetDesc()) {
+                println!(
+                    "DXGI: {}",
+                    String::from_utf16_lossy(&adapter.Description).trim_end_matches('\0')
+                );
+            }
             let factory: ID2D1Factory1 =
                 D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)?;
             let d2d = factory.CreateDevice(&dxgi)?;
@@ -144,6 +151,10 @@ impl Graphics {
                 }
             } else if interactive {
                 dxgi.cast::<IDXGIDevice1>()?.SetMaximumFrameLatency(1)?;
+            }
+            #[cfg(test)]
+            if interactive {
+                println!("espera DXGI: {}", frame.is_some());
             }
             let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
             let text = write.CreateTextFormat(
@@ -320,9 +331,16 @@ impl Graphics {
     pub fn finish(&self) -> Result<()> {
         unsafe {
             self.context.EndDraw(None, None)?;
+            #[cfg(test)]
+            if self.swap.is_none(){return Ok(());}
             if self.captura_tema.get() { return Ok(()); }
             let flags = if self.frame.is_some() { DXGI_PRESENT_DO_NOT_WAIT } else { DXGI_PRESENT(0) };
+            // Separa a espera da sincronização vertical no ensaio local.
+            #[cfg(test)]
+            let inicio = std::time::Instant::now();
             let result = self.swap.as_ref().unwrap().Present(1, flags);
+            #[cfg(test)]
+            ESPERA.set(inicio.elapsed());
             self.pending_present.set(result == DXGI_ERROR_WAS_STILL_DRAWING);
             if !self.pending_present.get() {
                 result.ok()?;
@@ -475,6 +493,24 @@ impl Graphics {
                 width,
                 None,
             );
+        }
+    }
+}
+
+// Medição exclusiva dos testes, por janela na thread atual.
+#[cfg(test)]
+thread_local! {pub(crate) static ESPERA: std::cell::Cell<std::time::Duration> = const { std::cell::Cell::new(std::time::Duration::ZERO) };}
+
+// Consulta o uso local do processo no adaptador que apresenta a janela.
+#[cfg(test)]
+impl Graphics {
+    pub fn memoria_local(&self) -> Result<(u64,u64)> {
+        unsafe {
+            let dev: IDXGIDevice = self.swap.as_ref().unwrap().GetDevice()?;
+            let gpu: IDXGIAdapter3 = dev.GetAdapter()?.cast()?;
+            let mut info = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+            gpu.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut info)?;
+            Ok((info.CurrentUsage,info.Budget))
         }
     }
 }

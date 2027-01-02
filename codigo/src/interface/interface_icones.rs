@@ -97,7 +97,7 @@ fn icon_box(x: f32, y: f32, dpi: f32) -> (Matrix3x2, f32) {
     )
 }
 // PNGs fornecidos para a Etapa 6. O WIC reduz com Fant antes da pintura do alfa.
-const ART: [&[u8]; 60] = [
+static ART: [&[u8]; 73] = [
     include_bytes!("../../../recursos/icones/selecionar.png"),
     include_bytes!("../../../recursos/icones/mover.png"),
     include_bytes!("../../../recursos/icones/nexo.png"),
@@ -158,8 +158,108 @@ const ART: [&[u8]; 60] = [
     include_bytes!("../../../recursos/icones/sair.png"),
     include_bytes!("../../../recursos/icones/tranca_off.png"),
     include_bytes!("../../../recursos/icones/tranca.png"),
+    include_bytes!("../../../recursos/icones/mouse.png"),
+    include_bytes!("../../../recursos/icones/mouse7.png"),
+    include_bytes!("../../../recursos/icones/mouse8.png"),
+    include_bytes!("../../../recursos/icones/mouse9.png"),
+    include_bytes!("../../../recursos/icones/mouse10.png"),
+    include_bytes!("../../../recursos/icones/mouse11.png"),
+    include_bytes!("../../../recursos/icones/mouse12.png"),
+    include_bytes!("../../../recursos/icones/escrevendo.png"),
+    include_bytes!("../../../recursos/icones/mover_cursor.png"),
+    include_bytes!("../../../recursos/icones/resize2.png"),
+    include_bytes!("../../../recursos/icones/resize3.png"),
+    include_bytes!("../../../recursos/icones/resize1.png"),
+    include_bytes!("../../../recursos/icones/resize4.png"),
 ];
 impl Graphics {
+    // Três máscaras com a mesma origem. A margem extra preserva o contorno na borda do PNG.
+    pub fn pointer_layers(&self, x: f32, y: f32, art: usize, scale: f32, colors: [u32; 3]) {
+        let mut cache = self.chalk_cache.borrow_mut();
+        let base = 100 + art * 3;
+        let side = 28. * scale;
+        let bounds = rect(
+            x - side * 74. / 128.,
+            y - side * 74. / 128.,
+            side * 148. / 128.,
+            side * 148. / 128.,
+        );
+        // As máscaras dependem só do PNG. Durante o arraste, muda apenas a tinta.
+        static MASKS: [std::sync::OnceLock<Option<[crate::media::Pixels; 3]>>; 18] =
+            [const { std::sync::OnceLock::new() }; 18];
+        let Some(masks) = MASKS[if art >= 60 {art-55} else {art-50}].get_or_init(|| {
+            let mask = crate::media::decode(ART[art], 128).ok()?;
+            Some(std::array::from_fn(|layer| {
+                let mut pixels = crate::media::Pixels {
+                    bytes: vec![0; 148 * 148 * 4],
+                    w: 148,
+                    h: 148,
+                    original: mask.original,
+                };
+                let radius = [9i32, 5, 0][layer];
+                for (i, src) in mask.bytes.chunks_exact(4).enumerate() {
+                    if src[3] == 0 {
+                        continue;
+                    }
+                    let x = 10 + (i % mask.w as usize) as i32;
+                    let y = 10 + (i / mask.w as usize) as i32;
+                    for dy in -radius..=radius {
+                        let dx = ((radius * radius - dy * dy) as f32).sqrt().round() as i32;
+                        let start = (((y + dy) * 148 + x - dx) * 4) as usize;
+                        for p in pixels.bytes[start..start + (2 * dx + 1) as usize * 4]
+                            .chunks_exact_mut(4)
+                        {
+                            p[3] = p[3].max(src[3]);
+                        }
+                    }
+                }
+                pixels
+            }))
+        }) else {
+            return;
+        };
+        for (layer, tint) in colors.into_iter().enumerate() {
+            if layer == 0 && tint == colors[1] {
+                continue;
+            }
+            let key = (base + layer, tint);
+            if layer == 2
+                && !cache.contains_key(&key)
+                && cache.keys().filter(|(id, _)| *id == key.0).count() >= 16
+            {
+                cache.retain(|(id, _), _| *id != key.0);
+            }
+            if let std::collections::hash_map::Entry::Vacant(slot) = cache.entry(key) {
+                let mask = &masks[layer];
+                let mut pixels = crate::media::Pixels {
+                    bytes: mask.bytes.clone(),
+                    w: mask.w,
+                    h: mask.h,
+                    original: mask.original,
+                };
+                for p in pixels.bytes.chunks_exact_mut(4) {
+                    for c in 0..3 {
+                        p[c] = ((((tint >> (c * 8)) & 255) * p[3] as u32 + 127) / 255) as u8;
+                    }
+                }
+                let Ok(bmp) = self.upload(&pixels) else {
+                    return;
+                };
+                slot.insert(bmp);
+            }
+            unsafe {
+                self.context.DrawBitmap(
+                    &cache[&key],
+                    Some(&bounds),
+                    1.,
+                    windows::Win32::Graphics::Direct2D::D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+                    None,
+                    None,
+                );
+            }
+        }
+    }
+
     // O zoom altera só o retângulo de destino. A textura serve a todas as escalas.
     pub fn chalk(&self, x: f32, y: f32, id: usize, tint: u32) -> bool {
         self.chalk_alpha(x, y, id, tint, 1.)
@@ -277,6 +377,20 @@ impl Graphics {
                 self.context.DrawGeometry(path, &self.brush, width, style);
             }
             self.context.SetTransform(&old);
+        }
+    }
+}
+
+#[test]
+// Teste de regressão de ícones vetoriais locais com verificação das condições esperadas.
+fn icon_grid_is_square_and_aligned() {
+    for dpi in [1., 1.25, 1.5, 2.] {
+        let (m, w) = icon_box(43., 297.5, dpi);
+        assert_eq!(m.M11, m.M22);
+        assert_eq!((m.M11 * 24. * dpi).fract(), 0.);
+        for center in [m.M31, m.M32] {
+            let edge = (center - w * m.M11 / 2.) * dpi;
+            assert!((edge - edge.round()).abs() < 0.0001);
         }
     }
 }

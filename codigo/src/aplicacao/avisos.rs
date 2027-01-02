@@ -15,7 +15,7 @@ impl App {
         self.aviso = Some((Instant::now(), icone));
     }
     pub(super) fn animando_aviso(&self) -> bool {
-        self.aviso.is_some_and(|(inicio, _)| {
+        self.settings.animacoes && self.aviso.is_some_and(|(inicio, _)| {
             let tempo = inicio.elapsed().as_secs_f32();
             tempo < FADE || (DURACAO - FADE..DURACAO).contains(&tempo)
         })
@@ -50,6 +50,7 @@ impl App {
         }
     }
     fn cartao_aviso(&self, m: &str, icone: usize, alfa: f32) {
+        let alfa=if self.settings.animacoes {alfa}else{1.};
         if alfa <= 0. {
             return;
         }

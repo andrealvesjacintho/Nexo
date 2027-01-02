@@ -354,7 +354,7 @@ impl App {
                     g.line(
                         Point::new((r.left + 13.) as f64, (r.top + 22.) as f64),
                         Point::new((r.left + 23.) as f64, (r.top + 12.) as f64),
-                        rgb(0xffffff),
+                        rgb(g.ui(0xffffff)),
                         1.3,
                     );
                 }
@@ -381,6 +381,8 @@ impl App {
                 for (dx,dy) in [(-4.5,-0.5),(-1.,3.),(4.5,-3.)] {
                     g.dot_alpha(x+dx,y+dy,1.,cor);
                 }
+            } else if n == 11 {
+                theme.text(g, labels[n], r, 6, c);
             } else if n == 2 {
                 // Usa o campo inteiro para centralizar também valores com vários dígitos.
                 theme.text(g, labels[n], r, 6, c);
@@ -409,7 +411,7 @@ impl App {
                             w,
                             1.8,
                         ),
-                        rgb(c),
+                        rgb(g.ui(c)),
                     );
                 }
             }
@@ -417,7 +419,7 @@ impl App {
             if n == 6 || n == 7 {
                 g.fill(
                     rect(r.left + 9., r.top + if n == 6 { 25. } else { 18. }, 12., 1.),
-                    rgb(c),
+                    rgb(g.ui(c)),
                 );
             }
             if hover && e.font_search.is_none() {
@@ -429,7 +431,7 @@ impl App {
             let y = (b[0].bottom + 10.).min(self.view().y as f32 - 288.);
             g.panel(rect(x, y, 246., 282.), false);
             // A busca já recebe as teclas ao abrir. O cursor acompanha o fim da consulta.
-            g.round(rect(x + 6., y + 6., 234., 31.), 6., 0x1e1e1e, 0xaaaaaa);
+            g.round(rect(x + 6., y + 6., 234., 31.), 6., 0x1e1e1e, 0x363636);
             let largura = theme.name_width(&q.encode_utf16().collect::<Vec<_>>());
             let inicio = x + 16. - (largura - 212.).max(0.);
             unsafe {
@@ -439,7 +441,7 @@ impl App {
                 );
             }
             if q.is_empty() {
-                theme.text(g, "Buscar fonte", rect(x + 20., y + 6., 208., 31.), 1, 0xbbbbbb);
+                theme.text(g, "Buscar fonte", rect(x + 20., y + 6., 208., 31.), 1, 0xbdbdbd);
             } else {
                 theme.text(g, q, rect(inicio, y + 6., 8192., 31.), 1, 0xffffff);
             }
@@ -448,8 +450,10 @@ impl App {
             let fonts = self.filtered();
             for (n, name) in fonts.iter().skip(e.offset).take(8).enumerate() {
                 let row = rect(x + 6., y + 42. + n as f32 * 29., 234., 29.);
-                if n == 0 || inside(self.cursor, row) {
-                    g.round(row, 5., 0x303030, 0);
+                if !self.modal() && inside(self.cursor, row) {
+                    g.hover_round(row);
+                } else if n==0 {
+                    g.round(row,5.,0x202020,0);
                 }
                 theme.font_sample(g,name,rect(x + 14., row.top, 216., 29.));
             }
@@ -459,7 +463,7 @@ impl App {
                     "Nenhuma fonte encontrada",
                     rect(x + 14., y + 44., 220., 32.),
                     0,
-                    0xbbbbbb,
+                    0xbdbdbd,
                 );
             }
         }

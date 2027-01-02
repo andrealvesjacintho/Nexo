@@ -16,6 +16,11 @@ fn encontro(path: &[Point], mut distancia: f64) -> Point {
     path[path.len()-1]
 }
 
+#[test]
+fn seta_com_retorno() {
+    let caminho = [Point::new(0.,0.), Point::new(104.,0.), Point::new(100.,0.)];
+    assert_eq!(encontro(&caminho, 108. - 18.), Point::new(90.,0.));
+}
 // Converte coordenadas do quadro para Direct2D.
 fn vec2(p: Point) -> Vector2 {
     Vector2 {

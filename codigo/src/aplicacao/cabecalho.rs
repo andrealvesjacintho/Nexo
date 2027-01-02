@@ -54,6 +54,7 @@ impl App {
         if inside(p, self.botao_inicio(0)) {
             self.library.configurando = !self.library.configurando;
             self.menu_scroll = 0.;
+            self.ponteiro.aberto=false;
             self.menu_scale = None;
             if self.library.configurando {
                 match crate::window::associated() {
@@ -76,13 +77,13 @@ impl App {
         let b = self.botao_inicio(0);
         let mais = self.botao_inicio(1);
         let guia = self.botao_inicio(3);
-        let sobre = inside(self.cursor, guia) && !self.modal();
+        let sobre = inside(self.cursor, guia) && !self.modal() && !self.busy();
         g.round(guia, 9., if sobre { 0x343434 } else { 0x181818 }, 0x363636);
         g.chalk(guia.left + 22., 56., 35, 0xf2f2f2);
         g.round(
             mais,
             9.,
-            if inside(self.cursor, mais) {
+            if self.biblioteca_livre() && inside(self.cursor, mais) {
                 0xd0d0d0
             } else {
                 0xf2f2f2
@@ -91,7 +92,7 @@ impl App {
         );
         g.icon(mais.left + 22., 56., 7, 0x111111);
         g.divider(b.left - 12., 34., 44.);
-        let fundo = if self.library.configurando || inside(self.cursor, b) {
+        let fundo = if self.library.configurando || (!self.modal() && !self.busy() && inside(self.cursor, b)) {
             0x343434
         } else {
             0x181818

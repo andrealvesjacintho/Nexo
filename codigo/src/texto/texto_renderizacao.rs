@@ -54,6 +54,12 @@ fn rgba(ink: Ink) -> Common::D2D1_COLOR_F {
     c
 }
 impl Typeset {
+    #[cfg(test)]
+    // Oculta uma família no teste sem desinstalá-la.
+    pub fn simulate_missing(&mut self, name: &str) {
+        self.names.remove(&name.to_lowercase());
+        self.clear();
+    }
     // Inicializa o tipo com os parâmetros de origem.
     pub fn new() -> Result<Self> {
         unsafe {

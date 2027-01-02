@@ -118,6 +118,7 @@ impl App {
         let page = l.page.min(l.automatic.len().saturating_sub(1) / rows);
         let g = &self.graphics;
         let label = |s: &str, b: BoxF, style, c| self.theme.text(g, s, b, style, c);
+        let _anim=self.expandir(abertura::Painel::Copias,r);
         g.panel(r, self.settings.grain);
         if let Some((idx, action)) = l.confirm_copy {
             let c = &l.automatic[idx];
@@ -178,7 +179,7 @@ impl App {
                 title,
             );
         }
-        g.fill(rect(x + 16., y + 49., w - 32., 1.), rgb(0x363636));
+        g.fill(rect(x + 16., y + 49., w - 32., 1.), rgb(g.ui(0x262626)));
         if l.automatic.is_empty() {
             label(
                 "Nenhum backup feito.",
@@ -282,7 +283,7 @@ impl App {
         let t = &self.theme;
         let v = self.view().x as f32;
         let r = self.botao_inicio(2);
-        let hover = inside(self.cursor, r);
+        let hover = !self.modal() && !self.busy() && !self.library.configurando && inside(self.cursor, r);
         g.round_raw(r,8.,if g.claro.get(){if hover {0xdadada}else{0xeeeeee}}else if hover {0x343434}else{0x181818},if g.claro.get(){0xbdbdbd}else{0x363636});
         let x = r.left + 22.;
         let y = r.top + 22.;
@@ -294,6 +295,7 @@ impl App {
         }
         let r = self.backup_box();
         if let Some(p) = &self.library.backup_progress {
+            let _anim=self.expandir(abertura::Painel::Backup,r);
             g.fill(
                 rect(0., 0., v, self.view().y as f32),
                 color(0., 0., 0., 0.68),
@@ -349,6 +351,7 @@ impl App {
         if let Some(i) = &self.library.backup_import
             && let Some((name, _)) = i.current(&self.library.folder)
         {
+            let _anim=self.expandir(abertura::Painel::Backup,r);
             g.fill(
                 rect(0., 0., v, self.view().y as f32),
                 color(0., 0., 0., 0.68),

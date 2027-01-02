@@ -92,6 +92,10 @@ pub struct Settings {
     pub pin: crate::model::Pin,
     pub tips: bool,
     pub dicas_animadas: bool,
+    pub animacoes: bool,
+    pub cursor_personalizado: bool,
+    pub cursor_icone: u8,
+    pub cursor_cor: u32,
     pub fade: bool,
     pub intensity: u8,
 }
@@ -115,7 +119,7 @@ impl Default for Settings {
             rope: true,
             pin: Default::default(),
             tips: true,
-            dicas_animadas:true,
+            dicas_animadas:true, animacoes:true, cursor_personalizado:false, cursor_icone:5, cursor_cor:0xffffff,
             fade: true,
             intensity: 75,
         }
@@ -305,6 +309,14 @@ impl Graphics {
     pub fn dot(&self, x: f32, y: f32, r: f32, c: u32) {
         self.dot_alpha(x,y,r,rgb(c));
     }
+    pub fn color_ring(&self,x:f32,y:f32){
+        for (radius,tint) in [(5.5,0xffffff),(4.5,0x101010)]{
+            unsafe {
+                self.brush.SetColor(&rgb(tint));
+                self.context.DrawEllipse(&D2D1_ELLIPSE{point:Vector2{X:x,Y:y},radiusX:radius,radiusY:radius},&self.brush,1.,None);
+            }
+        }
+    }
     pub fn dot_alpha(&self,x:f32,y:f32,r:f32,c:windows::Win32::Graphics::Direct2D::Common::D2D1_COLOR_F){
         unsafe {
             self.brush.SetColor(&c);
@@ -328,6 +340,22 @@ pub struct Tip {
     saiu: Option<Instant>,
     since: Option<Instant>,
     pub visible: bool,
+}
+#[cfg(test)]
+#[test]
+fn dicas_em_sequencia() {
+    let mut t = Tip::default();
+    t.motion(true);
+    assert!(!t.ready());
+    t.since = Some(Instant::now() - std::time::Duration::from_millis(500));
+    assert!(t.ready());
+    t.motion(false);
+    t.motion(true);
+    assert!(t.visible);
+    t.motion(false);
+    t.saiu = Some(Instant::now() - std::time::Duration::from_secs(1));
+    t.motion(true);
+    assert!(!t.visible);
 }
 impl Tip {
     pub fn motion(&mut self, active: bool) {

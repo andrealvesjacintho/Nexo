@@ -164,6 +164,30 @@ static PORTABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 pub(crate) fn portable() -> bool {
     PORTABLE.get().copied().unwrap_or(false)
 }
+#[test]
+// Exercita ausência, caminhos Unicode relativos e absolutos e proteção contra INI vazio.
+fn portatil06() -> Result<()> {
+    let dir = tempfile::tempdir_in("target")?;
+    let base = dir.path().canonicalize()?;
+    assert!(portable_dir(&base)?.is_none());
+    // Mesmo sem o INI, não procure dados na pasta Documentos.
+    assert_eq!(folder(&base)?,base.join("quadros"));
+    assert!(base.join("quadros").is_dir());
+    let outra=base.join("outra cópia");
+    std::fs::create_dir(&outra)?;
+    assert_eq!(folder(&outra)?,outra.join("quadros"));
+    assert_ne!(folder(&base)?,folder(&outra)?);
+    let ini = base.join("nexo_config.ini");
+    std::fs::write(&ini, "\u{feff}pasta_quadros = coleção nova\r\n")?;
+    let data = base.join("coleção nova");
+    assert_eq!(portable_dir(&base)?, Some(data.clone()));
+    assert!(data.is_dir());
+    std::fs::write(&ini, format!("pasta_quadros={}", data.display()))?;
+    assert_eq!(portable_dir(&base)?, Some(data));
+    std::fs::write(ini, "pasta_quadros= ")?;
+    assert!(portable_dir(&base).is_err());
+    Ok(())
+}
 /// Resolve o caminho do JSON em relação ao executável, sem depender da pasta de trabalho.
 /// Sem configuração explícita, a biblioteca acompanha o executável, inclusive se o INI sumir.
 fn folder(base: &Path) -> Result<PathBuf> {
@@ -187,6 +211,10 @@ fn folder(base: &Path) -> Result<PathBuf> {
 }
 // Resolve o quadro indicado na linha de comando.
 fn initial_path() -> Result<PathBuf> {
+    #[cfg(test)]
+    if let Some(path) = drag_bench::board() {
+        return Ok(path);
+    }
     if let Some(path) = std::env::args_os().nth(1) {
         let path = PathBuf::from(path);
         if path
@@ -458,6 +486,9 @@ unsafe fn run_window() -> Result<()> {
             .parent()
             .ok_or_else(|| anyhow!("Executável sem diretório"))?;
         // O ensaio da fila Win32 também fica inteiramente na biblioteca temporária.
+        #[cfg(test)]
+        let data = if drag_bench::board().is_some() {path.parent().map(Path::to_path_buf)} else {portable_dir(base)?};
+        #[cfg(not(test))]
         let data = portable_dir(base)?;
         let _ = PORTABLE.set(data.is_some());
         let dir = if let Some(data) = data {
@@ -503,6 +534,7 @@ unsafe fn run_window() -> Result<()> {
         graphics.set_dpi(DPI.get());
         let mut app = App::open(graphics, path, dir)?;
         app.apply_ui_zoom();
+        app.preparar_menus();
         // Prepara a primeira cena antes de tornar a janela visível.
         app.frame();
         APP.with(|slot| *slot.borrow_mut() = Some(app));
@@ -511,6 +543,8 @@ unsafe fn run_window() -> Result<()> {
         let _ = ShowWindow(hwnd, SW_SHOW);
         // Repinta após a exibição caso o DXGI tenha sinalizado oclusão.
         let _ = InvalidateRect(Some(hwnd), None, false);
+        #[cfg(test)]
+        drag_bench::start(hwnd);
         let mut msg = MSG::default();
         let mut ready = false;
         let mut dirty = true;
@@ -612,11 +646,12 @@ unsafe extern "system" fn window_proc(
     unsafe {
         match message {
             WM_SETCURSOR if (lparam.0 & 0xffff)==HTCLIENT as isize && GetForegroundWindow()==hwnd => {
+                if APP.with(|s|s.try_borrow().is_ok_and(|slot|slot.as_ref().is_some_and(App::custom_mouse))){SetCursor(None);return LRESULT(1);}
                 // Consulta somente o controle sob o ponteiro, sem agendar um quadro.
                 let p=client_cursor(hwnd);
                 let kind=APP.with(|s|s.try_borrow().ok().and_then(|slot| {
                     let a=slot.as_ref()?;
-                    if a.cursor_numero(p) {Some(IDC_SIZEWE)} else if let Some(n)=a.cursor_canto(p) {Some([IDC_SIZEWE,IDC_SIZENWSE,IDC_SIZENS,IDC_SIZENESW][n as usize])} else if a.name_field_at(p) {Some(IDC_IBEAM)} else if a.hint_at(p).is_some() || (GetKeyState(VK_CONTROL.0 as i32)<0 && GetKeyState(VK_MENU.0 as i32)>=0 && a.cursor_link(p)) {Some(IDC_HAND)} else {None}
+                    if a.cursor_numero(p) {Some(IDC_SIZEWE)} else if let Some(n)=a.cursor_canto(p) {Some([IDC_SIZEWE,IDC_SIZENWSE,IDC_SIZENS,IDC_SIZENESW][n as usize])} else if a.name_field_at(p) || a.hex_at(p) {Some(IDC_IBEAM)} else if a.hint_at(p).is_some() || (GetKeyState(VK_CONTROL.0 as i32)<0 && GetKeyState(VK_MENU.0 as i32)>=0 && a.cursor_link(p)) {Some(IDC_HAND)} else if a.cursor_texto(p) {Some(IDC_IBEAM)} else {None}
                 }));
                 if let Some(id)=kind && let Ok(cursor)=LoadCursorW(None,id) {
                     SetCursor(Some(cursor));
@@ -723,7 +758,7 @@ unsafe extern "system" fn window_proc(
                 change(hwnd, |app| {
                     let double = message == WM_LBUTTONDBLCLK;
                     if message==WM_LBUTTONDOWN && app.iniciar_numero(p){
-                        if let Ok(cursor)=LoadCursorW(None,IDC_SIZEWE){SetCursor(Some(cursor));}
+                        if !app.custom_mouse() && let Ok(cursor)=LoadCursorW(None,IDC_SIZEWE){SetCursor(Some(cursor));}
                         handled=true;return
                     }
                     handled = (message != WM_MBUTTONDOWN
@@ -840,6 +875,9 @@ unsafe extern "system" fn window_proc(
                     app.finish_gesture(p);
                 });
                 let _ = ReleaseCapture();
+                if GetForegroundWindow()==hwnd && GetCapture().is_invalid() {
+                    SendMessageW(hwnd,WM_SETCURSOR,Some(WPARAM(hwnd.0 as usize)),Some(LPARAM(HTCLIENT as isize)));
+                }
                 LRESULT(0)
             }
             WM_CAPTURECHANGED => {
@@ -994,6 +1032,21 @@ unsafe extern "system" fn window_proc(
                 }
                 let ctrl =
                     GetKeyState(VK_CONTROL.0 as i32) < 0 && GetKeyState(VK_RMENU.0 as i32) >= 0;
+                if APP.with(|s|s.borrow().as_ref().is_some_and(App::hex_open)) {
+                    let shift=GetKeyState(VK_SHIFT.0 as i32)<0;
+                    match (ctrl,wparam.0) {
+                        (true,67|88)=> {
+                            let t=APP.with(|s|s.borrow().as_ref().unwrap().hex_selection());
+                            if !t.is_empty() && clipboard::write_name(hwnd,&t).is_ok() && wparam.0==88 {
+                                change(hwnd,|a|a.hex_key(46,false,false));
+                            }
+                        }
+                        (true,86)=>paste(hwnd),
+                        (_,35|36|37|39|46)=>change(hwnd,|a|a.hex_key(wparam.0 as u32,ctrl,shift)),
+                        _=>{}
+                    }
+                    return LRESULT(0)
+                }
                 if APP.with(|s|s.borrow().as_ref().is_some_and(App::naming)) {
                     let shift=GetKeyState(VK_SHIFT.0 as i32)<0;
                     match (ctrl,wparam.0) {
@@ -1077,10 +1130,36 @@ unsafe extern "system" fn window_proc(
         }
     }
 }
+#[cfg(test)]
+#[path = "../../../testes/medicao_arraste.rs"]
+pub(crate) mod drag_bench;
+#[test]
+// Teste de regressão de janela win32, mensagens e atalhos com verificação das condições esperadas.
+fn dpi_converts_mouse_and_canvas_uniformly() {
+    for dpi in [96, 120, 144] {
+        DPI.set(dpi);
+        let client = Point::new(180., 360.) * (dpi as f64 / 96.);
+        assert_eq!(logical(client), Point::new(180., 360.));
+        // O mesmo ponto físico continua sob o cursor em qualquer escala.
+        for percent in (80..=150).step_by(10) {
+            let factor = ui_dpi(percent) as f64 / 96.;
+            assert!((logical(client) * factor - client).length() < 0.001);
+        }
+        ui_dpi(100);
+    }
+    DPI.set(96);
+}
 
 // A linha de comando precisa preservar espaços e acentos no aplicativo e no quadro.
 fn open_command(exe: &Path) -> String {
     format!("\"{}\" \"%1\"", exe.display())
+}
+#[test]
+fn associacao040() {
+    assert_eq!(
+        open_command(Path::new(r"C:\Nexo portátil\Nexo.exe")),
+        r#""C:\Nexo portátil\Nexo.exe" "%1""#
+    );
 }
 // Lê apenas o cadastro desta cópia, sem consultar o Registro a cada quadro.
 fn read_class(tail: &str) -> Result<String> {
@@ -1199,4 +1278,11 @@ pub(crate) fn associate(enable: bool, confirmado:Option<&str>) -> Result<()> {
 // MK_LBUTTON sinaliza o arraste na própria amostra de WM_MOUSEMOVE.
 fn button_stroke(flags: usize) -> bool {
     flags & 1 != 0
+}
+#[test]
+fn amostras041() {
+    assert!(!button_stroke(0));
+    assert!(!button_stroke(4));
+    assert!(button_stroke(1));
+    assert!(button_stroke(5));
 }

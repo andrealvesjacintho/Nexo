@@ -123,6 +123,7 @@ impl App {
         let cursor = Guia::area(self.cursor, v);
         let secao = a.grupo();
         let (_, ini, n) = GRUPOS[secao];
+        let anim=self.expandir(abertura::Painel::Ajuda,rect(0.,0.,L,H));
         let mut antiga = Matrix3x2::default();
         g.fill(
             rect(0., 0., v.x as f32, v.y as f32),
@@ -138,6 +139,7 @@ impl App {
                 ..antiga
             });
         }
+
         g.panel_radius(rect(0., 0., L, H), self.settings.grain, 15.);
         g.chalk(34., 32., 34, 0xf2f2f2);
         t.text(g, "Ajuda do Nexo", rect(57., 8., 400., 46.), 5, 0xffffff);
@@ -245,6 +247,7 @@ impl App {
         }
         unsafe {
             g.context.SetTransform(&antiga);
+            drop(anim);
         }
     }
 }

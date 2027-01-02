@@ -74,8 +74,12 @@ impl App {
             g.context.GetTransform(&mut old);
             g.context.SetTransform(&Matrix3x2 { M11: k, M22: k, M31: self.deslocamento_config(), ..Default::default() });
         }
+        if self.ponteiro.aberto {
+            {let _anim=self.expandir(abertura::Painel::Cursor,self.settings_rect()); self.desenhar_ponteiro();}
+            unsafe {g.context.SetTransform(&old);} return;}
+        let anim=self.expandir(abertura::Painel::Config,r);
         g.panel(r, grain);
-        let hover=self.local_config(self.cursor);
+        let hover=if self.modal() || self.busy() {Point::new(-1.,-1.)}else{self.local_config(self.cursor)};
         // Uma subopção inativa conserva a posição salva, mas tem menos contraste que "desligado".
         let texto_inativo = if self.settings.claro { 0x858585 } else { 0x787878 };
         // O botão de exportação fica fora do recorte rolável.
@@ -111,23 +115,31 @@ impl App {
                 self.itens_secao(k).iter().position(|&item| item==id).map(|j|centro+36.*(j+1) as f32)
             };
         for (i,nome,on) in [
-            (11,"Tema claro",s.claro),(1,"Granulação",s.grain),
+            (13,"Cursor personalizado",s.cursor_personalizado),(11,"Tema claro",s.claro),(1,"Granulação",s.grain),
             (8,"Transparência ao passar",s.fade),(2,"Física do barbante",s.physics),
-            (10,"Dicas dos controles",s.tips),(12,"Dicas animadas",s.dicas_animadas),(3,"Discord Rich Presence",s.discord),
+            (10,"Dicas dos controles",s.tips),(12,"Dicas animadas",s.dicas_animadas && s.animacoes),(14,"Animações",s.animacoes),(3,"Discord Rich Presence",s.discord),
             (4,"Mostrar nome no Discord",s.discord_title),(5,"Associar arquivos .nexo",self.associated)
         ] {
             let Some(cy)=linha(i) else {continue};
             let (nome,on) = if i==2 && self.config_inicio() {
                 ("Inverter botão de fechar o Nexo",s.fechar_direita)
             } else { (nome,on) };
-            let ativo=(i!=4 || s.discord) && (i!=12 || s.tips);
-            if ativo && alvo==Some(i) {
+            let ativo=(i!=4 || s.discord) && (i!=12 || (s.tips && s.animacoes));
+            if ativo && alvo==Some(i) && !(i==13 && s.cursor_personalizado) {
                 if i==3 && (290.0..332.0).contains(&hover.x) {
                     g.hover_round(rect(295.,cy-16.,32.,32.));
                 } else {g.hover_round(rect(88.,cy-16.,300.,32.));}
             }
+            if i==13 && s.cursor_personalizado {
+                let sobre=alvo==Some(i) && (290.0..332.0).contains(&hover.x);
+                if sobre {g.hover_round(rect(295.,cy-16.,32.,32.));}
+                let fundo=if sobre {0x303030}else{0x101010};
+                let n=s.cursor_icone.min(11);
+                let x=match n {11=>308.,5=>306.,_=>303.};
+                self.paint_pointer(x,cy-7.,n,s.cursor_cor,1.18,g.ui(fundo));
+            }
             if i==3 {g.chalk(311.,cy,37,0xffffff);}
-            let pos=self.posicao_opcao(if i==12{15}else{i},on as u8 as f32);
+            let pos=if i==14 {on as u8 as f32}else{self.posicao_opcao(if i==12{15}else{i},on as u8 as f32)};
             t.text(g,nome,rect(98.,cy-18.,218.,36.),0,if ativo{0xe5e5e5}else{texto_inativo});
             let (trilha, botao) = match (s.claro, ativo) {
                 (true, false) => (0xe4e4e4, 0xfafafa),
@@ -156,15 +168,18 @@ impl App {
         t.text(g,"Fundo",rect(98.,cy-18.,74.,36.),0,0xe5e5e5);
         for n in 0..2 {
             let b=rect(174.+34.*n as f32,cy-16.,32.,32.);
-            let ativo=n==0 || s.grid;
-            let alpha=if ativo{1.}else{0.22};
-            let ponto=|raio:f32,c:u32|{
-                let mut tinta=rgb(c);
-                tinta.a=alpha;
-                g.dot_alpha(b.left+16.,cy,raio,tinta);
-            };
-            ponto(10.,if ativo && inside(hover,b){0x999999}else{0x777777});
-            ponto(9.,self.cor_quadro(n).rgb);
+            let x=b.left+16.;
+            let borda=if inside(hover,b) && (n==0 || s.grid){0x999999}else{0x707070};
+            if n==0 {
+                g.dot(x,cy,10.,borda);
+                g.dot(x,cy,9.,self.cor_quadro(0).rgb);
+            } else {
+                g.round_raw(rect(x-8.,cy-8.,16.,16.),4.,self.cor_quadro(1).rgb,borda);
+                if !s.grid {
+                    let cor=ponteiro::readable_ink(self.cor_quadro(1).rgb);
+                    g.line(Point::new((x-5.) as _,(cy+5.) as _),Point::new((x+5.) as _,(cy-5.) as _),rgb(cor),1.3);
+                }
+            }
         }
         // Três amostras sobre uma única trilha, com seleção deslizante.
         let pos=self.posicao_opcao(0,self.modo_grade() as f32);
@@ -188,12 +203,13 @@ impl App {
         let cy=r.bottom-60.;
         g.fill(rect(96.,cy-18.,284.,1.),rgb(g.ui(0x262626)));
         let cor=if self.board().images.is_empty(){0x676767}else{0xffffff};
-        if alvo==Some(6) {g.hover_round(rect(88.,cy-16.,300.,32.));}
+        if alvo==Some(6) && !self.board().images.is_empty() {g.hover_round(rect(88.,cy-16.,300.,32.));}
         t.text(g,"Exportar imagem",rect(98.,cy-18.,208.,36.),0,cor);
         g.icon(360.,cy,16,cor);
         }
         g.fill(rect(96.,r.bottom-42.,284.,1.),rgb(g.ui(0x262626)));
         self.desenhar_feedback(Self::botao_feedback(r,self.menu_scroll),hover);
+        drop(anim);
         unsafe { g.context.SetTransform(&old); }
     }
     pub fn draw(&self) {
@@ -296,8 +312,11 @@ impl App {
         }
         if let Some(Gesture::Marquee { start, .. }) = self.gesture {
             let r = area(start, self.cursor);
-            g.fill(r, color(0.4, 0.65, 1., 0.11));
-            g.outline(r, rgb(0xb4d6ff), 1.);
+            let cor=self.settings.cursor_personalizado.then(||rgb(self.settings.cursor_cor));
+            let mut preenchimento=cor.unwrap_or(color(0.4,0.65,1.,1.));
+            preenchimento.a=0.11;
+            g.fill(r,preenchimento);
+            g.outline(r,cor.unwrap_or(rgb(0xb4d6ff)),1.);
         }
         if self.cropping() {
             self.crop_overlay();
@@ -315,7 +334,7 @@ impl App {
                 0.,
             ));
             g.oriented(frame, || {
-                g.outline(r, white, 1.3);
+                g.outline(r, if self.settings.cursor_personalizado {rgb(self.settings.cursor_cor)}else{white}, 1.3);
                 if self.frozen_size() {
                     return;
                 }
@@ -458,7 +477,7 @@ impl App {
                 let cell = y + 6. + i as f32 * self.step_tool();
                 let top = cell + self.step_tool() / 2. - 21.;
                 let r = rect(23., cell, 40., self.step_tool() - 2.);
-                let hover = inside(self.cursor, r);
+                let hover = !self.modal() && !self.busy() && inside(self.cursor, r);
                 if i == self.tool as usize || i == 11 && self.menu || hover {
                     g.round(r, 7., if hover { 0x242424 } else { 0x313131 }, 0);
                 }
@@ -483,7 +502,7 @@ impl App {
             let h = v.y as f32 - 62.;
             g.panel(rect(x, h, 205., 44.), grain);
             g.icon(x + 24., h + 22., 9, 0xffffff);
-            g.fill(rect(x + 49., h + 10., 1., 24.), rgb(0x333333));
+            g.fill(rect(x + 49., h + 10., 1., 24.), rgb(g.ui(0x262626)));
             g.icon(x + 76., h + 22., 8, 0xffffff);
             g.icon(x + 181., h + 22., 7, 0xffffff);
             self.theme.text(
@@ -501,6 +520,7 @@ impl App {
         if self.cord_menu {
             // Alterna o tipo de corda.
             let top = y + 108.;
+            let _anim=self.expandir(abertura::Painel::Cordas,rect(80.,top,195.,92.));
             g.panel(rect(80., top, 195., 92.), grain);
             for (i, title) in ["Barbante", "Linha simples"].iter().enumerate() {
                 let yy = top + 6. + i as f32 * 40.;
@@ -546,16 +566,21 @@ impl App {
                 0xffffff,
             );
         }
+        drop(anchors);
         self.draw_toolbar();
         self.overlay();
         self.draw_pins_panel();
         self.draw_picker();
         self.desenhar_aviso();
-        self.draw_feedback();
         self.mostrar_exemplo();
         g.revelar(if self.transicoes[11].1.start.is_some(){self.transicoes[11].1.amount()}else{1.});
+        self.transicao_saida();
+        self.draw_feedback();
+        self.draw_local_pointer();
         if let Err(error) = g.finish() {
             eprintln!("{error:#}");
         }
+        #[cfg(test)]
+        crate::window::drag_bench::presented();
     }
 }

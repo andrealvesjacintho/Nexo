@@ -393,11 +393,95 @@ impl App {
     }
 }
 
+#[test]
+// Teste de regressão de transparência radial das cordas com verificação das condições esperadas.
+fn smooth_radius_and_fade() {
+    assert_eq!(opacity(0., 1.), 0.25);
+    assert_eq!(opacity(40., 1.), 0.625);
+    assert_eq!(opacity(80., 1.), 1.);
+    assert_eq!(opacity(200., 1.), 1.);
+    assert_eq!(opacity(0., 0.), 1.);
+    let mut h = Hover::default();
+    let p = Point::new(101., 300.);
+    h.advance(Some(2), p, IN_SECONDS / 2.);
+    assert_eq!(h.spots[&2].amount, 0.5);
+    assert!(h.animating);
+    h.advance(Some(2), p * 2., IN_SECONDS);
+    assert_eq!(h.spots[&2].center, p * 2.);
+    assert!(!h.animating);
+    h.advance(None, Point::default(), OUT_SECONDS / 2.);
+    assert_eq!(h.spots[&2].amount, 0.5);
+    h.advance(None, p, OUT_SECONDS);
+    assert!(!h.animating && h.spots.is_empty());
+}
 
 // Amostra uma corda cruzando os dois limites e o centro da nota.
+#[test]
+fn trecho_na_area() {
+    let a = Area {
+        id: 1,
+        frame: Frame::new(Point::new(10., 20.), Point::new(80., 60.), 0.),
+        amount: 1.,
+    };
+    assert_eq!(
+        [-6., 0., 10., 16., 50., 84., 90., 100., 110.].map(|x| a.alpha(Point::new(x, 40.), 1.)),
+        [1., 0.625, 0.25, 0.25, 0.25, 0.25, 0.25, 0.625, 1.]
+    );
+    assert_eq!(a.alpha(Point::new(5., 40.), 2.), 0.625);
+}
 
 // O trecho visível segue a diagonal, sem esmaecer os cantos vazios da envolvente.
+#[test]
+fn barbante_rente_ao_papel() {
+    for giro in [0., 37., 90.] {
+        let a = Area { id: 1, frame: Frame::new(Point::default(), Point::new(300., 200.), giro), amount: 1. };
+        for escala in [1., 1.25, 1.5, 2.] {
+            for x in -140..=140 {
+                let local = Point::new(x as f64, -100. + (x+140) as f64 * 0.03);
+                assert_eq!(a.alpha(a.frame.center + a.frame.turn(local), escala), MIN_ALPHA);
+            }
+        }
+    }
+}
+
+#[test]
+fn giro_mascara() {
+    let a = Area {
+        id: 1,
+        frame: Frame::new(Point::new(-90., -20.), Point::new(180., 40.), 45.),
+        amount: 1.,
+    };
+    assert_eq!(a.alpha(Point::new(44., 44.), 1.), MIN_ALPHA);
+    assert_eq!(a.alpha(Point::new(44., -44.), 1.), 1.);
+    assert!((a.alpha(a.frame.turn(Point::new(12., 30.)), 1.) - 0.625).abs() < 1e-5);
+}
 
 // Raio em tela, transição em pixels físicos, sem influência da outra extremidade.
+#[test]
+fn ponta06() {
+    let e = End {
+        center: Point::new(140., 90.),
+        size: 36.,
+        alpha: 0.25,
+    };
+    for scale in [1., 1.25, 1.5] {
+        for (d, expected) in [(0., 0.25), (6., 0.625), (12., 1.)] {
+            assert!(
+                (e.at(e.center + Point::new(0., 36. + d / scale as f64), scale) - expected).abs()
+                    < 1e-5
+            );
+        }
+    }
+    assert_eq!(e.at(e.center, 1.), 0.25);
+}
 
 // Uma curva pode entrar na área pelo meio mesmo com as duas pontas fora.
+#[test]
+fn mascara_local_da_corda() {
+    let p = Point::new;
+    let mut h = Hover::default();
+    h.areas.push(Area { id:1, frame:Frame::new(p(100.,100.),p(60.,60.),30.), amount:1. });
+    assert!(!h.cruza_area(&[p(0.,0.),p(200.,0.)],10.));
+    assert!(h.cruza_area(&[p(0.,0.),p(130.,130.),p(200.,0.)],10.));
+    assert!(h.cruza_area(&[p(0.,80.),p(200.,80.)],12.));
+}

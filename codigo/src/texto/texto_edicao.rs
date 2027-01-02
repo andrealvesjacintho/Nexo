@@ -301,14 +301,23 @@ impl App {
                     })
             })
     }
-    pub fn cursor_link(&self,p:Point)->bool {
-        if self.home() || self.modal() || self.busy() || self.dragging() || self.bloqueia_link(p,false){return false}
+    fn texto_sob_cursor(&self,p:Point)->Option<&Image> {
+        if self.home() || self.modal() || self.busy() || self.dragging() || self.tool!=Tool::Select {return None}
         let Some(i)=self.board().images.iter().rev().find(|i|{
             let (a,s)=self.image_bounds(i);
             self.vector_hit(i,p,a,s)
-        }) else {return false};
+        }) else {return None};
         if i.locked || i.text.is_none() || (i.group!=0 && self.selected!=[i.id].into())
-            || (i.polaroid() && (i.frame().unproject(self.world(p))-i.position).y<i.size.y-i.altura_texto()){return false}
+            || (i.polaroid() && (i.frame().unproject(self.world(p))-i.position).y<i.size.y-i.altura_texto()){return None}
+        if self.bloqueia_link(p,false) {return None}
+        Some(i)
+    }
+    pub fn cursor_texto(&self,p:Point)->bool {
+        if self.home() || self.modal() || self.busy() || self.dragging() || self.menu || self.popup!=0 || self.cord_menu {return false}
+        self.writing.as_ref().is_some_and(|e| self.texto_sob_cursor(p).is_some_and(|i| i.id==e.id))
+    }
+    pub fn cursor_link(&self,p:Point)->bool {
+        let Some(i)=self.texto_sob_cursor(p) else {return false};
         Self::link_trecho(i,self.point_index(i,p).1).is_some()
     }
     pub fn text_click(

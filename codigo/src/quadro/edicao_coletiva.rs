@@ -169,7 +169,7 @@ impl App {
             let x = barra.b.left + 21. + 42. * n as f32;
             let y = barra.b.top + 20.;
             let r = rect(x - 18., y - 17., 36., 34.);
-            if inside(self.cursor, r) {
+            if !self.modal() && !self.busy() && inside(self.cursor, r) {
                 g.round(r, 8., 0x292929, 0);
             }
             match a {

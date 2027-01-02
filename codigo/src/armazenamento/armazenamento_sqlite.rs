@@ -481,7 +481,140 @@ fn worker(
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::camera::Point;
+    #[test]
+    // Teste de regressão de persistência transacional e recuperação sqlite com verificação das condições esperadas.
+    fn state_and_chunked_media_roundtrip_single_file() {
+        let dir = tempfile::tempdir_in("target").unwrap();
+        let path = dir.path().join("a.nexo");
+        let mut state = State::default();
+        let id = state
+            .board
+            .add_image(Point::new(1., 2.), Point::new(80., 60.));
+        state.board.toggle_pin(id);
+        let other = state
+            .board
+            .add_image(Point::new(200., 2.), Point::new(80., 60.));
+        state.board.toggle_pin(other);
+        state.board.connect(id, other).unwrap();
+        let mut assets = Assets::new();
+        assets.insert(id, Arc::new(vec![17; CHUNK_SIZE * 2 + 19]));
+        assets.insert(other, Arc::new(vec![25; 10]));
+        let (mut storage, _, _) = Storage::open(&path).unwrap();
+        assert!(Storage::open(&path).is_err());
+        storage.save(state.clone(), assets.clone()).unwrap();
+        storage.flush(true).unwrap();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        let db = Database::open(&path).unwrap();
+        let (loaded, media) = db.load().unwrap();
+        assert_eq!(loaded, state);
+        assert_eq!(media, assets);
+    }
+    #[test]
+    // Teste de regressão de persistência transacional e recuperação sqlite com verificação das condições esperadas.
+    fn committed_wal_is_recoverable_before_checkpoint() {
+        let dir = tempfile::tempdir_in("target").unwrap();
+        let path = dir.path().join("b.nexo");
+        let mut db = Database::open(&path).unwrap();
+        let mut state = State::default();
+        state.camera.center = Point::new(-780., 500.);
+        db.save(&state, &Assets::new()).unwrap();
+        assert!(dir.path().join("b.nexo-wal").exists());
+        let reopened = Database::open(&path).unwrap();
+        assert_eq!(reopened.load().unwrap().0, state);
+    }
+}
 
+#[cfg(test)]
+mod interrupted_process {
+    use super::*;
+    use crate::camera::Point;
+
+    #[test]
+    #[ignore = "Helper launched by recovery test"]
+    // Teste de regressão de persistência transacional e recuperação sqlite com verificação das condições esperadas.
+    fn write_then_exit_without_destructors() {
+        let path = std::env::var_os("NEXO_CRASH_TEST_BOARD").expect("test path");
+        let mut db = Database::open(Path::new(&path)).unwrap();
+        let mut state = State::default();
+        let id = state
+            .board
+            .add_image(Point::new(8., 17.), Point::new(200., 100.));
+        state.board.toggle_pin(id);
+        let mut assets = Assets::new();
+        assets.insert(id, Arc::new(vec![42; CHUNK_SIZE + 123]));
+        db.save(&state, &assets).unwrap();
+        std::process::exit(0);
+    }
+
+    #[test]
+    // Teste de regressão de persistência transacional e recuperação sqlite com verificação das condições esperadas.
+    fn recovers_document_and_media_after_process_exits_without_cleanup() {
+        let dir = tempfile::tempdir_in("target").unwrap();
+        let path = dir.path().join("interrupted.nexo");
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "storage::interrupted_process::write_then_exit_without_destructors",
+                "--ignored",
+            ])
+            .env("NEXO_CRASH_TEST_BOARD", &path)
+            .output()
+            .unwrap();
+        assert!(child.status.success(), "{:?}", child);
+        assert!(dir.path().join("interrupted.nexo-wal").exists());
+        let mut db = Database::open(&path).unwrap();
+        let (state, assets) = db.load().unwrap();
+        assert_eq!(state.board.images.len(), 1);
+        assert_eq!(state.board.images[0].position, Point::new(8., 17.));
+        assert_eq!(assets[&state.board.images[0].asset].len(), CHUNK_SIZE + 123);
+        db.consolidate(&state, true).unwrap();
+        drop(db);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
+}
+#[cfg(test)]
+mod recovery_edges {
+    use super::*;
+    #[test]
+    // Teste de regressão de persistência transacional e recuperação sqlite com verificação das condições esperadas.
+    fn retry_after_interrupted_write() {
+        let d = tempfile::tempdir_in("target").unwrap();
+        let p = d.path().join("retry.nexo");
+        let mut db = Database::open(&p).unwrap();
+        let mut s = State::default();
+        db.save(&s, &Assets::new()).unwrap();
+        db.conn.execute_batch("CREATE TEMP TRIGGER fail BEFORE UPDATE ON document BEGIN SELECT RAISE(ABORT,'falha simulada'); END;").unwrap();
+        s.camera.center.x = 999.;
+        let mut assets = Assets::new();
+        assets.insert(1, Arc::new(vec![42; 128]));
+        assert!(db.save(&s, &assets).is_err());
+        assert_eq!(db.load().unwrap().0, State::default());
+        assert_eq!(
+            db.conn
+                .query_row("SELECT count(*) FROM media", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        db.conn.execute_batch("DROP TRIGGER fail").unwrap();
+        db.save(&s, &assets).unwrap();
+        assert_eq!(db.load().unwrap().0, s);
+    }
+    #[test]
+    // Teste de regressão de persistência transacional e recuperação sqlite com verificação das condições esperadas.
+    fn future_file_is_preserved() {
+        let d = tempfile::tempdir_in("target").unwrap();
+        let p = d.path().join("future.nexo");
+        Connection::open(&p)
+            .unwrap()
+            .execute_batch("pragma user_version=9999")
+            .unwrap();
+        assert!(Database::open(&p).is_err());
+    }
+}
 #[derive(Default)]
 pub struct Cover {
     pub emoji: String,
@@ -639,12 +772,252 @@ fn move_new(from: &Path, to: &Path) -> Result<()> {
     }
     Ok(())
 }
+#[test]
+// Teste de regressão de persistência transacional e recuperação sqlite com verificação das condições esperadas.
+fn library_preserves_cover_and_prevents_overwrite() {
+    let dir = tempfile::tempdir_in("target").unwrap();
+    let p = dir.path().join("a.nexo");
+    let q = dir.path().join("b.nexo");
+    let (mut st, _, _) = Storage::open(&p).unwrap();
+    st.flush(true).unwrap();
+    customize(
+        &p,
+        Cover {
+            emoji: "🌙".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    operate(&p, Operation::Duplicate(q.clone())).unwrap();
+    assert!(operate(&p, Operation::Rename(q.clone())).is_err());
+    assert_eq!(preview(&q).unwrap().0.emoji, "🌙");
+    operate(&q, Operation::Delete).unwrap();
+    operate(&p, Operation::Rename(q.clone())).unwrap();
+    assert!(q.exists());
+}
 
+#[test]
+// Teste de regressão de persistência transacional e recuperação sqlite com verificação das condições esperadas.
+fn legado_v1_e_conexoes_v2() -> Result<()> {
+    use crate::{
+        camera::Point,
+        model::{line_red, pin_red, top},
+    };
+    let dir = tempfile::tempdir_in("target")?;
+    let path = dir.path().join("Legado.nexo");
+    let mut db = Database::open(&path)?;
+    let legacy=br#"{"camera":{"center":{"x":0,"y":0},"zoom":1},"board":{"next_id":4,"images":[{"id":1,"asset":1,"position":{"x":0,"y":0},"size":{"x":20,"y":20},"pin":{"size":36}},{"id":2,"asset":1,"position":{"x":300,"y":0},"size":{"x":20,"y":20},"pin":{"size":36}}],"cords":[{"id":3,"from":1,"to":2,"width":2}]}}"#;
+    db.conn
+        .execute("INSERT INTO document VALUES(1,?1)", [legacy.as_slice()])?;
+    db.conn
+        .execute("INSERT INTO media VALUES(1,0,x'0102')", [])?;
+    let (mut state, assets) = db.load()?;
+    let b = &mut state.board;
+    assert_eq!(b.images[0].rotation, 0.);
+    b.images[0].rotation = 37.5;
+    let pin = b.images[0].pin.as_mut().unwrap();
+    assert_eq!((pin.color, pin.offset, pin.auto), (pin_red(), top(), false));
+    pin.auto = true;
+    pin.color = 0x112233;
+    assert_eq!(b.cords[0].color, line_red());
+    assert!(!b.cords[0].rope);
+    b.cords[0].bend = Point::new(-19., 20.);
+    let loose = b.add_pin(Point::new(15., 23.));
+    b.connect(1, loose).unwrap();
+    b.cords[1].rope = true;
+    b.cords[1].width = 7.;
+    db.save(&state, &Assets::new())?;
+    db.consolidate(&state, true)?;
+    drop(db);
+    let db = Database::open(&path)?;
+    assert_eq!(
+        db.conn
+            .query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))?,
+        2
+    );
+    assert_eq!(db.load()?, (state, assets));
+    Ok(())
+}
 
+#[test]
+// O instantâneo inclui o WAL e uma cópia preexistente jamais é substituída.
+fn backup_migracao() -> Result<()> {
+    let dir = tempfile::tempdir_in("target")?;
+    let path = dir.path().join("Exemplo.nexo");
+    let mut db = Database::open(&path)?;
+    let mut state = State::default();
+    state.board.add_pin(crate::camera::Point::default());
+    db.save(&state, &Assets::new())?;
+    let old = state.clone();
+    let reserved = path.with_extension("v2.bak.nexo");
+    std::fs::write(&reserved, b"preservar")?;
+    state.board.add_text(
+        crate::camera::Point::default(),
+        crate::rich::RichText::new("teste"),
+    );
+    db.save(&state, &Assets::new())?;
+    assert_eq!(std::fs::read(&reserved)?, b"preservar");
+    let backup = Database::open(&path.with_extension("v2.bak.1.nexo"))?;
+    assert_eq!(backup.load()?.0, old);
+    assert_eq!(
+        backup
+            .conn
+            .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))?,
+        2
+    );
+    // As duas migrações seguintes preservam a nota legada e seu conteúdo.
+    let mut r = crate::rich::RichText::new("Papel");
+    r.note = 2;
+    let id = state.board.add_text(crate::camera::Point::default(), r);
+    db.save(&state, &Assets::new())?;
+    let v4 = state.clone();
+    Arc::make_mut(state.board.image_mut(id).unwrap().text.as_mut().unwrap()).note = 3;
+    db.save(&state, &Assets::new())?;
+    assert_eq!(
+        Database::open(&path.with_extension("v4.bak.nexo"))?
+            .load()?
+            .0,
+        v4
+    );
+    assert_eq!(db.load()?.0, state);
+    // O bloqueio deve conservar o instantâneo anterior à migração.
+    let v5 = state.clone();
+    state.board.image_mut(id).unwrap().locked = true;
+    db.save(&state, &Assets::new())?;
+    assert_eq!(
+        Database::open(&path.with_extension("v5.bak.nexo"))?
+            .load()?
+            .0,
+        v5
+    );
+    assert_eq!(db.load()?.0, state);
+    Ok(())
+}
 
 #[path = "armazenamento_backup.rs"]
 pub mod backup;
 
 // Usa um arquivo sintético v6 e verifica cópia, vínculos removidos e equivalência da nota.
+#[test]
+fn legado040() -> Result<()> {
+    use crate::{
+        camera::Point,
+        model::{Kind, Shape},
+    };
+    let dir = tempfile::tempdir_in("target")?;
+    let path = dir.path().join("Antigo.nexo");
+    let mut state = State::default();
+    let mut r = crate::rich::RichText::new("Preservar");
+    r.note = 2;
+    r.background.rgb = 0x123456;
+    let note = state.board.add_text(Point::new(4., 6.), r);
+    state.board.toggle_pin(note);
+    let id = state
+        .board
+        .add_image(Point::default(), Point::new(40., 40.));
+    let i = state.board.image_mut(id).unwrap();
+    i.asset = 0;
+    // Simula a conexão existente no arquivo anterior à migração.
+    state.board.toggle_pin(id);
+    state.board.image_mut(id).unwrap().shape = Some(Shape::new(Kind::Line, false));
+    state.board.connect(id, note);
+    let db = Database::open(&path)?;
+    let json = serde_json::to_string(&state)?.replace("\"Line\"", "\"Star\"");
+    db.conn
+        .execute("INSERT INTO document VALUES(1,?1)", [json.as_bytes()])?;
+    db.conn.pragma_update(None, "user_version", 6)?;
+    drop(db);
+    let (mut storage, mut got, _) = Storage::open(&path)?;
+    assert!(storage.take_backup().unwrap().contains("1 forma"));
+    assert!(got.board.cords.is_empty());
+    state.board.delete_image(id);
+    Arc::make_mut(state.board.image_mut(note).unwrap().text.as_mut().unwrap()).note = 1;
+    assert_eq!(got, state);
+    storage.flush(true)?;
+    drop(storage);
+    let backup = Database::open(&path.with_extension("v6.bak.nexo"))?;
+    assert_eq!(backup.load()?.0.board.images.len(), 2);
+    got = Database::open(&path)?.load()?.0;
+    assert_eq!(got, state);
+    Ok(())
+}
 
 // Confirma a promoção apenas com os dados novos e recupera o estado anterior.
+#[test]
+fn formato_misto110() -> Result<()> {
+    let dir=tempfile::tempdir_in("target")?;
+    let p=dir.path().join("Misto.nexo");
+    let mut db=Database::open(&p)?;
+    let mut state=State::default();
+    let id=state.board.add_text(Default::default(),crate::rich::RichText::new("A\nB"));
+    db.save(&state,&Assets::new())?;
+    let original=state.clone();
+    std::sync::Arc::make_mut(state.board.image_mut(id).unwrap().text.as_mut().unwrap()).alinhamentos=vec![1,2];
+    db.save(&state,&Assets::new())?;
+    drop(db);
+    assert_eq!(Database::open(&p)?.load()?.0.board,state.board);
+    assert_eq!(Database::open(&p.with_extension("v3.bak.nexo"))?.load()?.0.board,original.board);
+    Ok(())
+}
+#[test]
+fn ajustes_duh_formato() -> Result<()> {
+    use crate::{camera::Point, model::{Ink,Shape,Kind}, rich::RichText};
+    let dir = tempfile::tempdir_in("target")?;
+    let p = dir.path().join("Quadro.nexo");
+    let mut db = Database::open(&p)?;
+    let mut state = State::default();
+    let id = state.board.add_text(Point::default(), RichText::new("Nota"));
+    db.save(&state,&Assets::new())?;
+    let old = state.clone();
+    let text = state.board.image_mut(id).unwrap().text.as_mut().unwrap();
+    std::sync::Arc::make_mut(text).other_background = Some(Ink{rgb:0x114488,alpha:0.6});
+    let line = state.board.add_image(Point::default(),Point::new(200.,100.));
+    let i = state.board.image_mut(line).unwrap();
+    i.asset = 0;
+    let mut shape = Shape::new(Kind::Line,true);
+    shape.links[0] = Some((id,0));
+    shape.edge_uv[0] = Some(Point::new(0.,0.38));
+    shape.bend = Some(Point::new(0.,35.));
+    i.shape = Some(shape);
+    db.save(&state,&Assets::new())?;
+    drop(db);
+    let db = Database::open(&p)?;
+    assert_eq!(db.load()?.0, state);
+    assert_eq!(db.conn.pragma_query_value(None,"user_version",|r|r.get::<_,i64>(0))?,10);
+    assert_eq!(Database::open(&p.with_extension("v3.bak.nexo"))?.load()?.0, old);
+    Ok(())
+}
+
+#[test]
+fn migracao_pinos_1100() -> Result<()> {
+    use crate::camera::Point;
+    use crate::model::Pin;
+    let pasta = tempfile::tempdir_in("target")?;
+    let path = pasta.path().join("Conexões.nexo");
+    let mut db = Database::open(&path)?;
+    let mut s = State::default();
+    let a = s.board.add_text(Point::default(), crate::rich::RichText::new("texto"));
+    s.board.image_mut(a).unwrap().camada = 4;
+    s.board.toggle_pin(a);
+    let b = s.board.add_pin(Point::new(500., 40.));
+    s.board.connect(a, b).unwrap();
+    db.save(&s, &Assets::new())?;
+    let versao = |db: &Database| db.conn.pragma_query_value(None,"user_version",|r| r.get::<_, i64>(0));
+    assert_eq!(versao(&db)?, 14);
+    assert!(db.backup.is_none());
+    let original = s.clone();
+    let extra = s.board.adicionar_pino(a, Pin { offset: Point::new(1.,0.6), color:0x3366ff, ..Pin::default() }).unwrap();
+    s.board.connect(extra, b).unwrap();
+    db.save(&s, &Assets::new())?;
+    assert_eq!(versao(&db)?, 15);
+    let bak = Database::open(&path.with_extension("v14.bak.nexo"))?;
+    assert_eq!(versao(&bak)?, 14);
+    assert_eq!(bak.load()?.0, original);
+    db.consolidate(&s, true)?;
+    drop(db);
+    let mut db = Database::open(&path)?;
+    assert_eq!(db.load()?.0, s);
+    db.save(&s, &Assets::new())?;
+    assert!(!path.with_extension("v14.bak.1.nexo").exists());
+    Ok(())
+}

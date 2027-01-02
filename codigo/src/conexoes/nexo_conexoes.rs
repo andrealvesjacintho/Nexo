@@ -221,6 +221,14 @@ impl App {
             let Some(path) = self.path_points(c, anchors, &mut buf) else {
                 continue;
             };
+            #[cfg(test)]
+            if self.board().cords.first().map(|f| f.id) == Some(c.id) {
+                crate::window::drag_bench::sample(
+                    path[path.len() / 2],
+                    path[0],
+                    matches!(self.gesture, Some(Gesture::Move { .. })),
+                );
+            }
             // Compartilha a máscara do elemento com a região entre a ponta e o pescoço.
             let ends = [c.from, c.to].map(|id| {
                 let (i, pin) = match &indice {
@@ -486,4 +494,10 @@ impl App {
         }
         true
     }
+}
+#[test]
+// Teste de regressão de ancoragem, estilos e edição das cordas com verificação das condições esperadas.
+fn control_moves_midpoint() {
+    let p = curve(Point::default(), Point::new(100., 0.), Point::new(0., 64.));
+    assert_eq!(p[p.len() / 2], Point::new(50., 64.));
 }

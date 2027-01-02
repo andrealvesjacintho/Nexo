@@ -113,7 +113,7 @@ impl App {
             || self.cord_menu
             || self.popup != 0
             || !self.settings.tips
-            || !self.settings.dicas_animadas
+            || !self.settings.animacoes || !self.settings.dicas_animadas
             || !self.tip.visible
         {
             return None;

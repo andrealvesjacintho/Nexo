@@ -8,6 +8,12 @@ fn realce_pino(cor: u32, base: u32, peso: u32) -> u32 {
     canal(16) | canal(8) | canal(0)
 }
 
+#[test]
+fn realce_acompanha_pino() {
+    assert_eq!(realce_pino(0x0000ff, 92, 163), 0x5c5cff);
+    assert_eq!(realce_pino(0x00ff00, 20, 24), 0x142c14);
+    assert_eq!(realce_pino(0xffffff, 92, 163), 0xffffff);
+}
 
 impl App {
     pub(super) fn switch_pin(&mut self, id: Id) {
@@ -236,17 +242,19 @@ impl App {
         let r = self.pins_box();
         let (x, y) = (r.left, r.top);
         let g = &self.graphics;
+        let _anim=self.expandir(abertura::Painel::Pinos,r);
+        let hover=if self.modal() || self.busy(){Point::new(-10000.,-10000.)}else{self.cursor};
         g.panel(r, self.settings.grain);
         for (k, icon) in [(1, 8), (3, 7), (0, 0)] {
             let cell = rect(x + 42. * k as f32 + 3., y + 4., 36., 36.);
-            if inside(self.cursor, cell) || k == 0 && pin.auto && !pos {
+            if inside(hover, cell) || k == 0 && pin.auto && !pos {
                 g.round(cell, 10., 0x292929, 0);
             }
             g.icon(cell.left + 18., y + 22., icon, 0xffffff);
         }
         // O destaque fica atrás da amostra, inclusive quando há várias cores.
         let amostra = rect(x + 171., y + 4., 36., 36.);
-        if inside(self.cursor, amostra) {
+        if inside(hover, amostra) {
             g.round(amostra, 10., 0x292929, 0);
         }
         g.dot(x + 189., y + 22., 11., 0x686868);
@@ -275,9 +283,11 @@ impl App {
             g.round(
                 cell,
                 10.,
-                if on {
-                    realce_pino(destaque, if inside(self.cursor, cell) { 34 } else { 20 }, 24)
-                } else if inside(self.cursor, cell) {
+                if on && g.claro.get() {
+                    realce_pino(destaque,if inside(hover,cell){170}else{198},40)
+                } else if on {
+                    realce_pino(destaque, if inside(hover, cell) { 34 } else { 20 }, 24)
+                } else if inside(hover, cell) {
                     0x292929
                 } else {
                     0x141414
@@ -290,7 +300,7 @@ impl App {
             // A seta do Nexo aponta para nordeste na orientação original.
             let angle = [-90., -45., 0., -135., 0., 45., 180., 135., 90.][k];
             if let Some((_,giro)) = moldura {
-                let sobre = inside(self.cursor,cell);
+                let sobre = inside(hover,cell);
                 let angulo = if k==4 {0.} else {angle+giro};
                 let icone = if k==4 {9} else {15};
                 let cor = if on {tint} else if sobre {0xffffff} else {0xdadada};
